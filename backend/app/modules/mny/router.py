@@ -85,6 +85,11 @@ class VendorPatch(BaseModel):
     website: ProfileText | None = None
     instagram: ProfileText | None = None
     facebook: ProfileText | None = None
+    follower_count: VendorCount | None = None
+    mailing_address: ProfileText | None = None
+    payment_subtotal_cents: VendorCount | None = None
+    payment_discount_cents: VendorCount | None = None
+    payment_paid_cents: VendorCount | None = None
     staff_note: (
         Annotated[str, StringConstraints(strip_whitespace=True, max_length=10000)] | None
     ) = None
@@ -325,9 +330,13 @@ def get_statistics(session: DbSession, event_year: EventYear) -> VendorStatistic
             facts = LegacyVendorFacts.from_snapshot(
                 responses.get("legacy_vendor"), responses.get("linked_spots")
             )
-            if facts.amount_paid is not None:
-                total_paid = (total_paid or Decimal(0)) + facts.amount_paid
             staff = responses.get("staff_details")
+            paid_cents = staff.get("payment_paid_cents") if isinstance(staff, dict) else None
+            paid_amount = (
+                Decimal(paid_cents) / 100 if type(paid_cents) is int else facts.amount_paid
+            )
+            if paid_amount is not None:
+                total_paid = (total_paid or Decimal(0)) + paid_amount
             requested = (
                 requested_spot_count(responses, facts.requested_count)
                 if isinstance(staff, dict) and "requested_spot_count" in staff
@@ -440,13 +449,15 @@ def update_vendor(
             for field in ("business_name", "category", "contact_name", "email", "phone"):
                 if field in changes:
                     setattr(record, field, changes.pop(field) or None)
+            if "follower_count" in changes:
+                record.follower_count = changes.pop("follower_count")
             if changes:
                 staff_details = record.responses.get("staff_details", {})
                 record.responses = {
                     **record.responses,
                     "staff_details": {
-                        **staff_details,
-                        **{field: value or None for field, value in changes.items()},
+                        **(staff_details if isinstance(staff_details, dict) else {}),
+                        **changes,
                     },
                 }
             session.flush()

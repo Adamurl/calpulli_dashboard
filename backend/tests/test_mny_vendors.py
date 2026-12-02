@@ -275,6 +275,34 @@ def test_staff_can_edit_a_vendor_without_changing_imported_responses(
             "requested_space": "10 x 20",
             "staff_note": "Call back.",
         }
+        payment = client.patch(
+            url,
+            params=params,
+            headers=headers,
+            json={
+                "payment_subtotal_cents": 25000,
+                "payment_discount_cents": 5000,
+                "payment_paid_cents": 0,
+            },
+        )
+        assert payment.status_code == 200
+        assert payment.json()["responses"]["staff_details"]["payment_paid_cents"] == 0
+        profile = client.patch(
+            url,
+            params=params,
+            headers=headers,
+            json={"mailing_address": "123 Main St", "follower_count": 0},
+        )
+        assert profile.status_code == 200
+        assert profile.json()["follower_count"] == 0
+        assert profile.json()["responses"]["staff_details"]["mailing_address"] == "123 Main St"
+        assert client.get(url, params=params, headers=headers).json()["follower_count"] == 0
+        assert (
+            client.patch(
+                url, params=params, headers=headers, json={"payment_paid_cents": -1}
+            ).status_code
+            == 422
+        )
 
 
 @pytest.mark.integration
