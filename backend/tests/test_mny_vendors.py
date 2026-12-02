@@ -1,10 +1,12 @@
 import csv
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.reporting import REPORTING_ZONE
@@ -21,6 +23,16 @@ from tests.conftest import UNAVAILABLE_URL
 from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
 
 API = "/api/v1/mny/vendors"
+
+
+def request_session(session: Session) -> Callable[[], Iterator[Session]]:
+    def override() -> Iterator[Session]:
+        try:
+            yield session
+        finally:
+            session.rollback()
+
+    return override
 
 
 @pytest.fixture
@@ -153,7 +165,7 @@ def test_vendor_filters_and_sort_apply_before_pagination(pg_session, database_ur
     app = create_app(
         Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
     )
-    app.dependency_overrides[get_session] = lambda: pg_session
+    app.dependency_overrides[get_session] = request_session(pg_session)
     with TestClient(app) as client:
         headers = {"Authorization": "Bearer vendor-test-token"}
 
@@ -290,7 +302,7 @@ def test_vendor_seasons_import_and_staff_reads(form_csv, pg_session, database_ur
             **staff_auth("vendor-test-token"),
         )
     )
-    app.dependency_overrides[get_session] = lambda: pg_session
+    app.dependency_overrides[get_session] = request_session(pg_session)
     headers = {"Authorization": "Bearer vendor-test-token"}
     with TestClient(app) as client:
         assert client.get(API, headers=headers).status_code == 422
@@ -386,7 +398,7 @@ def test_vendor_statistics_cover_year_and_table_search_is_paginated(
     app = create_app(
         Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
     )
-    app.dependency_overrides[get_session] = lambda: pg_session
+    app.dependency_overrides[get_session] = request_session(pg_session)
     headers = {"Authorization": "Bearer vendor-test-token"}
     with TestClient(app) as client:
         stats_url = f"{API}/statistics"
@@ -443,7 +455,7 @@ def test_vendor_decision_is_recorded_without_sending_email(pg_session, database_
     app = create_app(
         Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
     )
-    app.dependency_overrides[get_session] = lambda: pg_session
+    app.dependency_overrides[get_session] = request_session(pg_session)
     headers = {"Authorization": "Bearer vendor-test-token"}
     with TestClient(app) as client:
         vendor = client.get(API, params={"event_year": 2027}, headers=headers).json()["items"][0]
@@ -522,7 +534,7 @@ def test_bulk_edit_is_atomic_and_supports_reset_to_applied(pg_session, database_
     app = create_app(
         Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
     )
-    app.dependency_overrides[get_session] = lambda: pg_session
+    app.dependency_overrides[get_session] = request_session(pg_session)
     headers = {"Authorization": "Bearer vendor-test-token"}
     params = {"event_year": 2027}
     with TestClient(app) as client:
@@ -606,7 +618,7 @@ def test_detail_status_and_type_updates_reject_stale_changes(pg_session, databas
     app = create_app(
         Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
     )
-    app.dependency_overrides[get_session] = lambda: pg_session
+    app.dependency_overrides[get_session] = request_session(pg_session)
     headers = {"Authorization": "Bearer vendor-test-token"}
     params = {"event_year": 2027}
     with TestClient(app) as client:
@@ -758,7 +770,7 @@ def test_bulk_profile_edits_are_atomic_and_preserve_imported_history(
     app = create_app(
         Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
     )
-    app.dependency_overrides[get_session] = lambda: pg_session
+    app.dependency_overrides[get_session] = request_session(pg_session)
     headers = {"Authorization": "Bearer vendor-test-token"}
     params = {"event_year": 2027}
     with TestClient(app) as client:
