@@ -5,6 +5,49 @@ const index = "/mexica-new-year/vendors";
 const archive = "44444444-4444-4444-8444-444444444444";
 const historical = `${index}/${archive}?event_year=2026`;
 
+test("vendor detail saves decisions and normalized types without sending letters", async ({
+  page,
+}) => {
+  const id = "33333333-3333-4333-8333-000000000000";
+  await page.goto(
+    `/tests/live-fixture.html?path=${encodeURIComponent(`${index}/${id}`)}`,
+  );
+  const review = page.getByRole("region", { name: "Application review" });
+  await review.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(
+    review.getByRole("heading", { name: "Accepted", exact: true }),
+  ).toBeVisible();
+  await review.getByRole("button", { name: "Deny", exact: true }).click();
+  await expect(
+    review.getByRole("heading", { name: "Denied", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /^Vendor type:/ }).click();
+  await page.getByRole("menuitemradio", { name: "Food", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Vendor type: Food", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/Preview only/)).toHaveCount(0);
+  const writes = await page.evaluate(() =>
+    window.fixture.calls.filter((call) => call.method !== "GET"),
+  );
+  expect(writes.map((call) => call.path)).toEqual([
+    `/api/v1/mny/vendors/${id}/decision`,
+    `/api/v1/mny/vendors/${id}/decision`,
+    `/api/v1/mny/vendors/${id}`,
+  ]);
+  expect(JSON.parse(writes[2].body)).toMatchObject({
+    category: "Food",
+    expected_category: "Craft",
+  });
+  await review.getByRole("button", { name: "Send letter" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Send acceptance letter" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("menuitem", { name: "Send denial letter" }),
+  ).toBeDisabled();
+});
+
 test("the vendor table paginates and searches independently of year totals", async ({
   page,
 }) => {
@@ -34,7 +77,9 @@ test("the vendor table paginates and searches independently of year totals", asy
       .getByRole("cell")
       .nth(5),
   ).toHaveText("-");
-  await expect(page.getByLabel("Rows per page")).toHaveValue("25");
+  await expect(
+    page.getByRole("button", { name: "Rows per page", exact: true }),
+  ).toContainText("25");
   await expect(table.getByRole("row")).toHaveCount(22);
   await expect(page.getByText("Page 1 of 1")).toBeVisible();
   await page.getByRole("textbox", { name: "Search vendors" }).fill("Fixture");
@@ -164,6 +209,17 @@ test("a vendor profile keeps edits and notes when browsing neighboring records",
   await expect(overview.getByText("About 5k", { exact: true })).toHaveCount(0);
   await expect(overview.getByText("Fixture community")).toBeVisible();
   await expect(overview.getByText("Handmade baskets")).toBeVisible();
+  const onlinePresence = page.getByRole("region", { name: "Online Presence" });
+  await expect(
+    onlinePresence.getByRole("link", { name: /Instagram:/ }),
+  ).toBeVisible();
+  await expect(
+    onlinePresence.getByRole("link", { name: /Facebook:/ }),
+  ).toBeVisible();
+  await expect(
+    onlinePresence.getByRole("link", { name: /Website:/ }),
+  ).toBeVisible();
+  await expect(overview.getByText("Instagram")).toHaveCount(0);
   await expect(
     page.getByRole("group", { name: "Mexica New Year tools" }),
   ).toBeVisible();
@@ -172,8 +228,8 @@ test("a vendor profile keeps edits and notes when browsing neighboring records",
   ).toBeHidden();
   await expect(page.getByText("Application received")).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "@fixture.art" }),
-  ).toHaveAttribute("href", "https://www.instagram.com/fixture.art");
+    onlinePresence.getByRole("link", { name: "Instagram: @fixture.art" }),
+  ).toHaveAttribute("href", "https://www.instagram.com/fixture.art/");
   const actions = page.locator(".detail-actions").getByRole("button");
   await expect(actions.nth(0)).toHaveAccessibleName("Edit");
   await expect(actions.nth(1)).toHaveAccessibleName("Previous vendor");
@@ -226,7 +282,10 @@ test("vendor stage filters and sorting cover the complete year", async ({
   await expect(table.getByRole("link")).toHaveText(["Sample Vendor 3"]);
   await stage.click();
   await page.getByRole("menuitemradio", { name: "All", exact: true }).click();
-  await page.getByLabel("Rows per page").selectOption("5");
+  await page
+    .getByRole("button", { name: "Rows per page", exact: true })
+    .click();
+  await page.getByRole("menuitemradio", { name: "5", exact: true }).click();
   await expect(table.getByRole("link")).toHaveCount(5);
   await expect(page.getByText("Page 1 of 5")).toBeVisible();
   await page.getByRole("button", { name: "Sort by vendor" }).click();
@@ -296,15 +355,52 @@ test("selected vendors can be edited together", async ({ page }) => {
     .check();
   await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Bulk edit" }).click();
-  const editor = page.getByRole("dialog", { name: "Bulk edit 2 vendors" });
+  await expect(page).toHaveURL(/\/vendors\/bulk-edit\?/);
+  const editor = page.getByRole("region", { name: "Bulk edit 2 vendors" });
+  await expect(
+    page.getByText("Set application status for all selected"),
+  ).toHaveCount(0);
+  for (const name of ["Fixture Artisan", "Sample Vendor 1"]) {
+    await editor
+      .getByRole("button", {
+        name: `Application status for ${name}`,
+        exact: true,
+      })
+      .click();
+    await page
+      .getByRole("menuitemradio", { name: "Accepted", exact: true })
+      .click();
+  }
   await editor
-    .getByLabel("Set application status for all selected")
-    .selectOption("accepted");
-  await editor
+    .getByRole("button", {
+      name: "Vendor category for Fixture Artisan",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("menuitemradio", { name: "Arts & Crafts", exact: true })
+    .click();
+  await editor.getByLabel("Requested spots for Fixture Artisan").fill("2");
+  const bar = page.getByRole("region", { name: "Unsaved changes" });
+  await expect(bar).toBeVisible();
+  const changed = editor.getByRole("row").filter({
+    has: editor.getByRole("textbox", {
+      name: "Business name for Fixture Artisan",
+      exact: true,
+    }),
+  });
+  await expect(changed.locator(".vendor-cell-before")).toHaveText(["-"]);
+  await editor.getByLabel("Vendor category for Fixture Artisan").focus();
+  const cell = editor
     .getByLabel("Vendor category for Fixture Artisan")
-    .selectOption("ARTS_CRAFTS");
-  await editor.getByRole("button", { name: "Save changes" }).click();
-  await expect(editor).toBeHidden();
+    .locator("xpath=..")
+    .locator("xpath=..");
+  await expect(cell).toHaveCSS("outline-color", "rgb(75, 128, 255)");
+  await expect(cell).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await bar.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(bar).toBeHidden();
+  await expect(page.getByText("Saved changes to 2 vendors.")).toBeVisible();
+  await editor.getByRole("button", { name: "Back to vendors" }).click();
   await expect(
     page.getByRole("row").filter({ hasText: "Fixture Artisan" }),
   ).toContainText("Arts & Crafts");
@@ -315,4 +411,161 @@ test("selected vendors can be edited together", async ({ page }) => {
   await expect(
     page.getByRole("row").filter({ hasText: "Fixture Artisan" }),
   ).toContainText("Accepted");
+});
+
+test("bulk edits survive failed saves and Discard restores the saved values", async ({
+  page,
+}) => {
+  const id = "33333333-3333-4333-8333-000000000000";
+  const path = `${index}/bulk-edit?event_year=2027&ids=${id}`;
+  await page.goto(`/tests/live-fixture.html?path=${encodeURIComponent(path)}`);
+  const editor = page.getByRole("region", { name: "Bulk edit 1 vendors" });
+  const type = editor.getByLabel("Vendor category for Fixture Artisan");
+  await type.click();
+  await page.getByRole("menuitemradio", { name: "Food", exact: true }).click();
+  await page.evaluate(() => {
+    window.fixture.bulkFailure = true;
+  });
+  const bar = page.getByRole("region", { name: "Unsaved changes" });
+  await bar.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor.getByRole("alert")).toHaveText(
+    "Unable to save vendor changes",
+  );
+  await expect(type).toContainText("Food");
+  await bar.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(type).toContainText("Craft");
+  await expect(bar).toBeHidden();
+  await expect(editor.getByRole("alert")).toHaveCount(0);
+});
+
+test("bulk editor warns before sidebar navigation and browser Back discard edits", async ({
+  page,
+}) => {
+  await page.goto(`/tests/live-fixture.html?path=${encodeURIComponent(index)}`);
+  await page
+    .getByRole("checkbox", { name: "Select vendor Fixture Artisan" })
+    .check();
+  await page.getByRole("button", { name: "Bulk edit", exact: true }).click();
+  await page
+    .getByRole("button", {
+      name: "Vendor category for Fixture Artisan",
+      exact: true,
+    })
+    .click();
+  await page.getByRole("menuitemradio", { name: "Food", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: "Home", exact: true })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Unsaved changes" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/bulk-edit/);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.goBack();
+  await expect(page).toHaveURL(/bulk-edit/);
+  await expect(
+    page.getByLabel("Vendor category for Fixture Artisan"),
+  ).toContainText("Food");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: "Home", exact: true })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Unsaved changes" }),
+  ).toBeHidden();
+});
+
+test("bulk editing starts with icon navigation and edits text without old-value arrows", async ({
+  page,
+}) => {
+  const id = "33333333-3333-4333-8333-000000000000";
+  await page.goto(
+    `/tests/live-fixture.html?path=${encodeURIComponent(`${index}/bulk-edit?event_year=2027&ids=${id}`)}`,
+  );
+  await expect(page.locator(".app-shell")).toHaveClass(/sidebar-hidden/);
+  await page
+    .getByRole("button", { name: "Mexica New Year", exact: true })
+    .click();
+  const flyout = page.getByRole("menu", { name: "Mexica New Year pages" });
+  await expect(
+    flyout.getByRole("menuitem", { name: "Vendor Applications" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: "Expand sidebar", exact: true })
+    .click();
+  await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-hidden/);
+  const editor = page.getByRole("region", { name: "Bulk edit 1 vendors" });
+  await editor
+    .getByRole("textbox", {
+      name: "Business name for Fixture Artisan",
+      exact: true,
+    })
+    .fill("Renamed business");
+  await editor
+    .getByRole("textbox", {
+      name: "Contact name for Renamed business",
+      exact: true,
+    })
+    .fill("New contact");
+  await expect(editor.locator(".vendor-cell-before")).toHaveCount(0);
+  await editor
+    .getByRole("spinbutton", {
+      name: "Total followers for Renamed business",
+      exact: true,
+    })
+    .fill("6000");
+  await expect(editor.locator(".vendor-cell-before")).toHaveText(["5,000"]);
+  await page
+    .getByRole("region", { name: "Unsaved changes" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await expect(page.getByText("Saved changes to 1 vendor.")).toBeVisible();
+  const calls = await page.evaluate(() =>
+    window.fixture.calls.filter(
+      (call) => call.path.endsWith("/bulk-edit") && call.method === "POST",
+    ),
+  );
+  expect(JSON.parse(calls.at(-1).body).items[0]).toMatchObject({
+    business_name: "Renamed business",
+    expected_business_name: "Fixture Artisan",
+    contact_name: "New contact",
+    expected_contact_name: "Fixture Vendor Contact",
+    follower_count: 6000,
+    expected_follower_count: 5000,
+  });
+});
+
+test("pagination stays at the window bottom and its borderless size menu opens upward", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/tests/live-fixture.html?path=${encodeURIComponent(index)}`);
+  const trigger = page.getByRole("button", {
+    name: "Rows per page",
+    exact: true,
+  });
+  await expect(trigger).toContainText("25");
+  await expect(trigger).toBeEnabled();
+  const pagination = page.locator(".data-pagination");
+  const footer = await pagination.boundingBox();
+  expect(footer.y + footer.height).toBeCloseTo(893, 0);
+  await expect(trigger).toHaveCSS("border-top-width", "0px");
+  await trigger.hover();
+  await expect(trigger).toHaveCSS("background-color", "rgb(245, 245, 245)");
+  await trigger.click();
+  const menu = page.getByRole("menu", { name: "Rows per page", exact: true });
+  await expect(menu).toBeVisible();
+  const menuBox = await menu.boundingBox();
+  const triggerBox = await trigger.boundingBox();
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(triggerBox.y);
+  await menu.getByRole("menuitemradio", { name: "5", exact: true }).click();
+  await expect(
+    page.getByRole("table", { name: "Vendor applications" }).getByRole("row"),
+  ).toHaveCount(6);
+  const nextFooter = await pagination.boundingBox();
+  expect(nextFooter.y + nextFooter.height).toBeCloseTo(893, 0);
 });

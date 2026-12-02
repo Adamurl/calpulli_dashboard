@@ -78,6 +78,19 @@
       await wait(100);
     }
     async function field(label, value) {
+      if (label === "Rows per page") {
+        await click("Rows per page");
+        const option = await until(
+          () =>
+            [...doc().querySelectorAll('[role="menuitemradio"]')].find(
+              (item) => item.textContent.trim() === value,
+            ),
+          "page size option",
+        );
+        option.click();
+        await wait(150);
+        return;
+      }
       if (label === "Request status") {
         doc().querySelector('[aria-label^="Request status:"]').click();
         await wait(50);

@@ -308,7 +308,7 @@ export function Requests({
     }
   }
   return (
-    <div className="list-page">
+    <div className="list-page paginated-list-page">
       {exportTarget ? (
         createPortal(
           <button

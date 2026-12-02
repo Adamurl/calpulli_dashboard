@@ -206,7 +206,10 @@ test("collapsed navigation and data table controls", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Presentations",
   );
-  await page.getByRole("combobox", { name: "Rows per page" }).selectOption("5");
+  await page
+    .getByRole("button", { name: "Rows per page", exact: true })
+    .click();
+  await page.getByRole("menuitemradio", { name: "5", exact: true }).click();
   await expect(page.locator("tbody tr")).toHaveCount(5);
   const first = await page.locator("tbody tr").first().innerText();
   await page.getByRole("button", { name: "Next page", exact: true }).click();

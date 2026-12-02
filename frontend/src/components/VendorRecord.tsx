@@ -4,13 +4,16 @@ import type { FormEvent, ReactNode } from "react";
 import {
   ChevronDown,
   ChevronUp,
+  Check,
   Circle,
+  ClipboardCheck,
   Facebook,
   Globe,
   Instagram,
   Mail,
   Pencil,
   Phone,
+  X,
 } from "lucide-react";
 import { ApiError, apiFetch } from "../api";
 import {
@@ -21,9 +24,23 @@ import {
   vendorTypeLabel,
 } from "../vendorData";
 import type { VendorComment, VendorDetail } from "../vendorData";
+import {
+  vendorAddressLines,
+  vendorCategoryOptions,
+  vendorTypeOptions,
+} from "../vendorDisplay";
 import { CommentComposer } from "./CommentComposer";
 import { OutlookMailbox } from "./OutlookMailbox";
 import { Modal } from "./ui";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuRadioItemIndicator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 
 const profileFields = [
   ["business_name", "Business name"],
@@ -38,7 +55,7 @@ const profileFields = [
 ] as const;
 type ProfileField = (typeof profileFields)[number][0];
 type Profile = Record<ProfileField, string | null>;
-type VendorPatch = Partial<Profile>;
+type VendorPatch = Partial<Profile> & { expected_category?: string | null };
 
 const submittedDateTime = new Intl.DateTimeFormat("en-US", {
   dateStyle: "long",
@@ -93,6 +110,17 @@ function webLink(value: string, platform?: "instagram" | "facebook") {
   } catch {
     return undefined;
   }
+}
+
+function instagramDisplay(value: string) {
+  if (/^@?[\w.]+$/.test(value)) return `@${value.replace(/^@/, "")}`;
+  const href = webLink(value, "instagram");
+  if (!href) return value;
+  const url = new URL(href);
+  const match = url.pathname.match(/^\/([\w.]+)\/?$/);
+  return /^(?:www\.)?instagram\.com$/i.test(url.hostname) && match
+    ? `@${match[1]}`
+    : value;
 }
 
 function FactRows({ rows }: { rows: [string, ReactNode][] }) {
@@ -342,16 +370,20 @@ function VendorActivity({
 
 export function VendorRecord({
   initial,
+  categories,
   staffName,
   path,
+  decisionPath,
   commentPath,
   back,
   move,
   onSaved,
 }: {
   initial: VendorDetail;
+  categories: string[];
   staffName: string;
   path: `/api/v1/${string}`;
+  decisionPath: `/api/v1/${string}`;
   commentPath: `/api/v1/${string}`;
   back: ReactNode;
   move: (id: string) => void;
@@ -362,6 +394,7 @@ export function VendorRecord({
   const [editOpen, setEditOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const decision = record(vendor.responses.decision);
   const legacy = record(vendor.responses.legacy_vendor);
   const staff = record(vendor.responses.staff_details);
@@ -396,6 +429,13 @@ export function VendorRecord({
   const mailingAddress = optionalText(
     text(vendor.responses.mailing_address ?? legacy.mailing_address),
   );
+  const addressLines = vendorAddressLines(mailingAddress);
+  const displayedType = vendorTypeLabel(vendor.category) ?? "Not specified";
+  const typeOptions = vendorTypeOptions([
+    ...vendorCategoryOptions.map(([key]) => key),
+    ...categories,
+    vendor.category,
+  ]);
   const phoneLink = contactPhone?.replace(/[^+\d]/g, "");
   const profile: Profile = {
     business_name: vendor.business_name,
@@ -421,7 +461,10 @@ export function VendorRecord({
         : text(vendor.responses.facebook ?? legacy.facebook),
   };
   const requestedCount =
-    spotCountForSpace(profile.requested_space) ?? vendor.requested_spot_count;
+    "requested_spot_count" in staff
+      ? vendor.requested_spot_count
+      : (spotCountForSpace(profile.requested_space) ??
+        vendor.requested_spot_count);
   const paymentRows: [string, ReactNode][] = [
     [
       "Payment status",
@@ -457,7 +500,9 @@ export function VendorRecord({
     {
       label: "Instagram",
       Icon: Instagram,
-      value: optionalText(profile.instagram),
+      value: profile.instagram
+        ? instagramDisplay(profile.instagram)
+        : undefined,
       href: profile.instagram
         ? webLink(profile.instagram, "instagram")
         : undefined,
@@ -498,6 +543,7 @@ export function VendorRecord({
   async function save(changes: VendorPatch) {
     setSaving(true);
     setError("");
+    setNotice("");
     try {
       const response = await apiFetch(path, {
         method: "PATCH",
@@ -506,12 +552,39 @@ export function VendorRecord({
       });
       setVendor(vendorDetailSchema.parse(await response.json()));
       setEditOpen(false);
+      setNotice("Vendor updated.");
       onSaved();
     } catch (failure) {
       setError(
         failure instanceof ApiError
           ? failure.message
           : "Unable to save vendor changes. Try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function decide(status: "accepted" | "declined") {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await apiFetch(decisionPath, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status, expected_stage: vendor.stage }),
+      });
+      setVendor(vendorDetailSchema.parse(await response.json()));
+      setNotice(
+        status === "accepted" ? "Application accepted." : "Application denied.",
+      );
+      onSaved();
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to update application status. Try again.",
       );
     } finally {
       setSaving(false);
@@ -572,6 +645,65 @@ export function VendorRecord({
               </p>
             </div>
           </div>
+          <section
+            className="vendor-decision-bar"
+            aria-label="Application review"
+          >
+            <div className="vendor-decision-heading">
+              <span className={`vendor-decision-icon ${vendor.stage}`}>
+                <ClipboardCheck size={19} aria-hidden="true" />
+              </span>
+              <h3>
+                {vendor.stage === "accepted"
+                  ? "Accepted"
+                  : vendor.stage === "declined"
+                    ? "Denied"
+                    : "Awaiting decision"}
+              </h3>
+            </div>
+            <div className="vendor-decision-actions">
+              <button
+                type="button"
+                className="button vendor-decision-button"
+                disabled={saving || vendor.stage === "accepted"}
+                onClick={() => void decide("accepted")}
+              >
+                <Check size={14} aria-hidden="true" /> Accept
+              </button>
+              <button
+                type="button"
+                className="button vendor-decision-button"
+                disabled={saving || vendor.stage === "declined"}
+                onClick={() => void decide("declined")}
+              >
+                <X size={14} aria-hidden="true" /> Deny
+              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger className="button primary vendor-letter-button">
+                  <Mail size={14} aria-hidden="true" /> Send letter
+                  <ChevronDown size={13} aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" aria-label="Decision letter">
+                  <DropdownMenuItem className="dropdown-menu-item" disabled>
+                    Send acceptance letter
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="dropdown-menu-item" disabled>
+                    Send denial letter
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </section>
+          {!editOpen && error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p className="vendor-save-notice" role="status">
+              {notice}
+            </p>
+          )}
           <div className="presentation-overview presentation-overview--stacked">
             <section
               className="card detail-facts"
@@ -580,13 +712,6 @@ export function VendorRecord({
               <h3>Business overview</h3>
               <FactRows
                 rows={[
-                  ["Vendor type", vendorTypeLabel(vendor.category)],
-                  [
-                    "Social media followers",
-                    vendor.follower_count === null
-                      ? null
-                      : vendor.follower_count.toLocaleString("en-US"),
-                  ],
                   [
                     "Tribal affiliation",
                     text(
@@ -594,30 +719,6 @@ export function VendorRecord({
                         legacy.tribal_affiliation,
                     ),
                   ],
-                  ...links.flatMap<[string, ReactNode]>(
-                    ({ label, Icon, value, href }) =>
-                      value
-                        ? [
-                            [
-                              label,
-                              <span className="vendor-link">
-                                <Icon size={14} aria-hidden="true" />
-                                {href ? (
-                                  <a
-                                    href={href}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                  >
-                                    {value}
-                                  </a>
-                                ) : (
-                                  value
-                                )}
-                              </span>,
-                            ],
-                          ]
-                        : [],
-                  ),
                 ]}
               />
               {merchandise && (
@@ -712,6 +813,50 @@ export function VendorRecord({
           </div>
         </div>
         <aside className="client-sidebar vendor-sidebar">
+          <section
+            className="presentation-status vendor-type-section"
+            aria-label="Vendor type"
+          >
+            <div className="status-picker">
+              <h2 className="status-picker-label">Vendor type</h2>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="status-picker-trigger"
+                  aria-label={`Vendor type: ${displayedType}`}
+                  disabled={saving}
+                >
+                  <span>{displayedType}</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent aria-label="Vendor type">
+                  <DropdownMenuRadioGroup
+                    value={displayedType}
+                    onValueChange={(category) => {
+                      if (category !== displayedType)
+                        void save({
+                          category,
+                          expected_category: vendor.category,
+                        });
+                    }}
+                  >
+                    {typeOptions.map((label) => (
+                      <DropdownMenuRadioItem
+                        key={label}
+                        value={label}
+                        className="dropdown-menu-item"
+                        closeOnClick
+                      >
+                        {label}
+                        <DropdownMenuRadioItemIndicator>
+                          <Check size={14} aria-hidden="true" />
+                        </DropdownMenuRadioItemIndicator>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </section>
           {text(decision.status) && (
             <section>
               <h2>Application decision</h2>
@@ -742,7 +887,44 @@ export function VendorRecord({
                 {formatClientPhone(contactPhone)}
               </a>
             )}
-            {mailingAddress && <p>{mailingAddress}</p>}
+            {addressLines.length > 0 && (
+              <div className="vendor-business-address">
+                <h2>Business address</h2>
+                <address>
+                  {addressLines.map((line, index) => (
+                    <span key={index}>{line}</span>
+                  ))}
+                </address>
+              </div>
+            )}
+          </section>
+          <section aria-label="Online Presence">
+            <h2>Online Presence</h2>
+            <dl className="vendor-followers">
+              <dt>Total followers</dt>
+              <dd>{vendor.follower_count?.toLocaleString("en-US") ?? "-"}</dd>
+            </dl>
+            {links.map(({ label, Icon, value, href }) =>
+              value ? (
+                <div className="vendor-link" key={label}>
+                  <Icon size={14} aria-hidden="true" />
+                  <span>
+                    {href ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`${label}: ${value}`}
+                      >
+                        {value}
+                      </a>
+                    ) : (
+                      value
+                    )}
+                  </span>
+                </div>
+              ) : null,
+            )}
           </section>
         </aside>
       </div>

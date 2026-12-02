@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { allowWorkspaceNavigation } from "./navigationGuard";
 import type { Session } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
@@ -77,6 +78,9 @@ export function App() {
   return <WorkspaceApp />;
 }
 function WorkspaceApp() {
+  const committedLocation = useRef(
+    `${location.pathname}${location.search}${location.hash}`,
+  );
   const [session, setSession] = useState<Session | null>(null),
     [loading, setLoading] = useState(Boolean(supabase)),
     [demo, setDemo] = useState(false),
@@ -93,6 +97,9 @@ function WorkspaceApp() {
   const [vendor, setVendor] = useState(
     () => vendorFromLocation() ?? defaultVendorRoute,
   );
+  useEffect(() => {
+    committedLocation.current = `${location.pathname}${location.search}${location.hash}`;
+  }, [page, detail, vendor]);
   const [storageError, setStorageError] = useState(false);
   const [demoInitialStatus, setDemoInitialStatus] = useState<
     Inquiry["status"] | null
@@ -168,7 +175,11 @@ function WorkspaceApp() {
   }, []);
   useEffect(() => {
     if (loading) return;
-    const handler = () => {
+    const handler = (event?: Event) => {
+      if (event && !allowWorkspaceNavigation()) {
+        history.pushState(null, "", committedLocation.current);
+        return;
+      }
       const next = pageFromLocation();
       const nextDetail = next === "Presentations" ? detailFromLocation() : null;
       const nextVendor =
@@ -223,6 +234,7 @@ function WorkspaceApp() {
       navigateVendor({ year: vendor.year, id: null });
       return;
     }
+    if (!allowWorkspaceNavigation()) return;
     setPage(next);
     setDetail(null);
     setMobile(false);
@@ -230,6 +242,7 @@ function WorkspaceApp() {
     if (location.pathname !== path) history.pushState(null, "", path);
   }
   function navigateVendor(next: VendorRoute) {
+    if (!allowWorkspaceNavigation()) return;
     const path = vendorPath(next);
     setPage("Vendors");
     setDetail(null);
@@ -241,6 +254,7 @@ function WorkspaceApp() {
     }
   }
   function open(id: string) {
+    if (!allowWorkspaceNavigation()) return;
     setPage("Presentations");
     setDetail(id);
     const path = `/presentations/${encodeURIComponent(id)}`;
@@ -266,6 +280,7 @@ function WorkspaceApp() {
     );
   }
   async function logout() {
+    if (!allowWorkspaceNavigation()) return "You have unsaved vendor changes.";
     if (session && supabase) {
       try {
         const { error } = await supabase.auth.signOut();

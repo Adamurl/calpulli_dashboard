@@ -50,3 +50,27 @@ test("only workspace vendor paths and UUIDs are recognized", () => {
     assert.equal(pageFromLocation(login), "Home");
   }
 });
+
+test("bulk editor selection and year survive bookmarks and login", () => {
+  const route = { year: 2026, id: null, bulkIds: [id] };
+  const path = vendorPath(route);
+  for (const url of [
+    new URL(path, "http://localhost"),
+    new URL(`/login?next=${encodeURIComponent(path)}`, "http://localhost"),
+  ]) {
+    assert.deepEqual(vendorFromLocation(url), route);
+    assert.equal(pageFromLocation(url), "Vendors");
+  }
+  for (const query of [
+    "",
+    "?ids=invalid",
+    `?${Array.from({ length: 101 }, (_, index) => `ids=33333333-3333-4333-8333-${String(index).padStart(12, "0")}`).join("&")}`,
+  ]) {
+    assert.equal(
+      vendorFromLocation(
+        new URL(`${index}/bulk-edit${query}`, "http://localhost"),
+      ),
+      null,
+    );
+  }
+});

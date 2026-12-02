@@ -73,7 +73,11 @@ export function detailFromLocation(
 
 export const vendorYears = [2027, 2026] as const;
 export type VendorYear = (typeof vendorYears)[number];
-export type VendorRoute = { year: VendorYear; id: string | null };
+export type VendorRoute = {
+  year: VendorYear;
+  id: string | null;
+  bulkIds?: string[];
+};
 export const defaultVendorRoute: VendorRoute = {
   year: vendorYears[0],
   id: null,
@@ -82,7 +86,12 @@ export const defaultVendorRoute: VendorRoute = {
 const vendorPathPattern =
   /^\/mexica-new-year\/vendors(?:\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?\/?$/i;
 
-export function vendorPath({ year, id }: VendorRoute): string {
+export function vendorPath({ year, id, bulkIds }: VendorRoute): string {
+  if (bulkIds) {
+    const params = new URLSearchParams({ event_year: String(year) });
+    bulkIds.forEach((vendorId) => params.append("ids", vendorId));
+    return `${pagePaths.Vendors}/bulk-edit?${params}`;
+  }
   const path = id
     ? `${pagePaths.Vendors}/${encodeURIComponent(id)}`
     : pagePaths.Vendors;
@@ -97,6 +106,25 @@ export function vendorFromLocation(
       ? (new URLSearchParams(current.search).get("next") ?? "")
       : current.pathname + current.search;
   const [path, search] = destination.split("?");
+  if (path === `${pagePaths.Vendors}/bulk-edit`) {
+    const params = new URLSearchParams(search);
+    const ids = [...new Set(params.getAll("ids"))];
+    if (
+      !ids.length ||
+      ids.length > 100 ||
+      ids.some(
+        (id) =>
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            id,
+          ),
+      )
+    )
+      return null;
+    const year = vendorYears.find(
+      (candidate) => String(candidate) === params.get("event_year"),
+    );
+    return { year: year ?? defaultVendorRoute.year, id: null, bulkIds: ids };
+  }
   const match = vendorPathPattern.exec(path);
   if (!match) return null;
   const yearParam = new URLSearchParams(search).get("event_year");

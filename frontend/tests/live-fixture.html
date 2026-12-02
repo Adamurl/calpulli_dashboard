@@ -459,6 +459,8 @@
           url.pathname === `${vendorsPath}/bulk-edit` &&
           options.method === "POST"
         ) {
+          if (window.fixture.bulkFailure)
+            return reply(503, { detail: "Unable to save vendor changes" });
           const { items } = JSON.parse(options.body);
           for (const item of items) {
             const row = candidates.find(
@@ -475,6 +477,28 @@
             const row = candidates.find(
               (candidate) => candidate.id === item.id,
             );
+            for (const field of [
+              "business_name",
+              "contact_name",
+              "follower_count",
+              "requested_spot_count",
+            ]) {
+              if (field in item && row[field] !== item[`expected_${field}`])
+                return reply(409, { detail: "Vendor changed" });
+            }
+          }
+          for (const item of items) {
+            const row = candidates.find(
+              (candidate) => candidate.id === item.id,
+            );
+            for (const field of [
+              "business_name",
+              "contact_name",
+              "follower_count",
+              "requested_spot_count",
+            ]) {
+              if (field in item) row[field] = item[field];
+            }
             if ("stage" in item) row.stage = item.stage;
             if ("category" in item) row.category = item.category;
           }
@@ -482,6 +506,7 @@
         }
         if (window.fixture.vendorFailure) return reply(503, {});
         if (url.pathname === vendorsPath) {
+          const ids = url.searchParams.getAll("ids");
           const query = (url.searchParams.get("q") || "").toLowerCase();
           const stage = url.searchParams.get("stage");
           const sort = url.searchParams.get("sort");
@@ -490,6 +515,7 @@
           const stageOrder = ["applied", "accepted", "declined", "unknown"];
           const rows = candidates.filter(
             (vendor) =>
+              (!ids.length || ids.includes(vendor.id)) &&
               (!stage || vendor.stage === stage) &&
               `${vendor.business_name} ${vendor.contact_name || ""} ${vendor.category}`
                 .toLowerCase()
@@ -529,6 +555,7 @@
         const vendor = candidates.find(
           (row) =>
             url.pathname === `${vendorsPath}/${row.id}` ||
+            url.pathname === `${vendorsPath}/${row.id}/decision` ||
             url.pathname === `${vendorsPath}/${row.id}/comments`,
         );
         if (!vendor) return reply(404, {});
@@ -562,10 +589,21 @@
                 booth_size_requested: "10 x 10",
                 merchandise: "Handmade baskets",
                 tribal_affiliation: "Fixture community",
-                instagram: "@fixture.art",
+                instagram: "https://www.instagram.com/fixture.art/",
                 facebook: "https://www.facebook.com/fixture.art",
                 website: "fixture.example.invalid",
               });
+        if (options.method === "POST" && url.pathname.endsWith("/decision")) {
+          const { status, expected_stage } = JSON.parse(options.body);
+          if (vendor.stage !== expected_stage && vendor.stage !== status)
+            return reply(409, {
+              detail:
+                "Application status changed. Refresh the vendor and try again.",
+            });
+          vendor.stage = status;
+          responses.decision = { status, created_at: new Date().toISOString() };
+          vendorDetails.set(vendor.id, responses);
+        }
         if (options.method === "POST" && url.pathname.endsWith("/comments")) {
           const comment = {
             id: crypto.randomUUID(),
@@ -580,11 +618,19 @@
           const {
             business_name,
             category,
+            expected_category,
             contact_name,
             email,
             phone,
             ...staffDetails
           } = JSON.parse(options.body);
+          if (
+            expected_category !== undefined &&
+            vendor.category !== expected_category
+          )
+            return reply(409, {
+              detail: "Vendor type changed. Refresh the vendor and try again.",
+            });
           for (const [key, value] of Object.entries({
             business_name,
             category,

@@ -70,6 +70,9 @@ export function LiveWorkspace({
   const [indexVisited, setIndexVisited] = useState(page === "Presentations");
   const [mobile, setMobile] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    if (page === "Vendors" && vendor.bulkIds) setCollapsed(true);
+  }, [page, vendor.bulkIds]);
   const [search, setSearch] = useState(false);
   const [query, setQuery] = useState("");
   const [toast, setToast] = useState("");
@@ -242,7 +245,7 @@ export function LiveWorkspace({
               </div>
             ) : page === "Home" ? (
               <h1 className="sr-only">Home</h1>
-            ) : (
+            ) : page === "Vendors" && vendor.bulkIds ? null : (
               <h1 className="page-title">
                 <Icon size={17} aria-hidden="true" />
                 {detail

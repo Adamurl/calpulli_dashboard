@@ -10,8 +10,7 @@ import {
   Sun,
   Settings,
   Search,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PanelLeft,
   ChevronDown,
   LogOut,
   CircleHelp,
@@ -23,6 +22,58 @@ import { mexicaNewYearPages, presentationChildren } from "../navigation";
 import type { Page } from "../domain";
 import logo from "../assets/Calpulli_Logo.png";
 import { Avatar } from "./ui";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+
+function SidebarModuleMenu({
+  label,
+  active,
+  children,
+  navigate,
+}: {
+  label: string;
+  active: boolean;
+  children: Page[];
+  navigate: (page: Page) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        openOnHover
+        delay={100}
+        className={`nav-item sidebar-module-icon ${active ? "active" : ""}`}
+        aria-label={label}
+      >
+        {label === "Presentations" ? <FileText size={16} /> : <Sun size={16} />}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side="right"
+        sideOffset={17}
+        align="start"
+        className="dropdown-menu-content sidebar-module-menu"
+        aria-label={`${label} pages`}
+      >
+        {children.map((child) => (
+          <DropdownMenuItem
+            key={child}
+            className="dropdown-menu-item"
+            onClick={() => navigate(child)}
+          >
+            {child === "Vendors"
+              ? "Vendor Applications"
+              : child === "Assignments"
+                ? "Spot Assignments"
+                : child}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 export function Sidebar({
   page,
   navigate,
@@ -49,11 +100,11 @@ export function Sidebar({
   collapsed: boolean;
 }) {
   const mnyActive = mexicaNewYearPages.includes(page);
-  const mnyOpen = mnyActive && !collapsed;
+  const mnyOpen = mnyActive && (!collapsed || open);
   const [account, setAccount] = useState(false);
   const childActive = presentationChildren.includes(page);
   const presentationActive = page === "Presentations" || childActive;
-  const presentationOpen = presentationActive && !collapsed;
+  const presentationOpen = presentationActive && (!collapsed || open);
   return (
     <>
       <button
@@ -63,20 +114,32 @@ export function Sidebar({
       />
       <aside className={`sidebar ${open ? "open" : ""}`}>
         <div className="sidebar-brand">
-          <img className="sidebar-logo" src={logo} alt="Calpulli" />
+          {collapsed && !open ? (
+            <button
+              className="sidebar-logo-toggle"
+              onClick={close}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              aria-expanded={false}
+            >
+              <img className="sidebar-logo" src={logo} alt="Calpulli" />
+              <PanelLeft size={17} aria-hidden="true" />
+            </button>
+          ) : (
+            <img className="sidebar-logo" src={logo} alt="Calpulli" />
+          )}
           <b>calpulli</b>
-          <button
-            className="icon-button collapse"
-            onClick={close}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!collapsed}
-          >
-            {collapsed ? (
-              <PanelLeftOpen size={16} />
-            ) : (
-              <PanelLeftClose size={16} />
-            )}
-          </button>
+          {(!collapsed || open) && (
+            <button
+              className="icon-button sidebar-toggle"
+              onClick={close}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+            >
+              <PanelLeft size={17} />
+            </button>
+          )}
           <button
             className="icon-button mobile-close"
             onClick={close}
@@ -106,95 +169,116 @@ export function Sidebar({
             <Home size={16} />
             <span>Home</span>
           </button>
-          <Collapsible className="presentation-module" open={presentationOpen}>
-            <div className="module-nav-row">
-              <button
-                className={`nav-item ${page === "Presentations" ? "active" : ""}`}
-                aria-label="Presentations"
-                title="Presentations"
-                aria-current={page === "Presentations" ? "page" : undefined}
-                aria-expanded={presentationOpen}
-                aria-controls="presentation-tools"
-                onClick={() => {
-                  if (collapsed) close();
-                  navigate("Presentations");
-                }}
-              >
-                <FileText size={16} />
-                <span>Presentations</span>
-              </button>
-            </div>
-            <CollapsibleContent
-              keepMounted
-              className="presentation-children"
-              id="presentation-tools"
-              role="group"
-              aria-label="Presentation tools"
+          {collapsed && !open ? (
+            <SidebarModuleMenu
+              label="Presentations"
+              active={presentationActive}
+              children={["Presentations", ...presentationChildren]}
+              navigate={navigate}
+            />
+          ) : (
+            <Collapsible
+              className="presentation-module"
+              open={presentationOpen}
             >
-              {presentationChildren.map((child) => (
+              <div className="module-nav-row">
                 <button
-                  key={child}
-                  className={`nav-item nav-child ${page === child ? "active" : ""}`}
-                  aria-label={child}
-                  title={`Presentation ${child.toLowerCase()}`}
-                  aria-current={page === child ? "page" : undefined}
-                  onClick={() => navigate(child)}
+                  className={`nav-item ${presentationActive ? "active" : ""}`}
+                  aria-label="Presentations"
+                  title="Presentations"
+                  aria-current={page === "Presentations" ? "page" : undefined}
+                  aria-expanded={presentationOpen}
+                  aria-controls="presentation-tools"
+                  onClick={() => {
+                    if (collapsed) close();
+                    navigate("Presentations");
+                  }}
                 >
-                  <span>{child}</span>
-                  {child === "Drafts" && drafts > 0 && <b>{drafts}</b>}
+                  <FileText size={16} />
+                  <span>Presentations</span>
                 </button>
-              ))}
-            </CollapsibleContent>
-          </Collapsible>
-          <Collapsible className="mny-module" open={mnyOpen}>
-            <div className="module-nav-row">
-              <button
-                className="nav-item"
-                aria-label="Mexica New Year"
-                title="Mexica New Year"
-                aria-expanded={mnyOpen}
-                aria-controls="mny-tools"
-                onClick={() => {
-                  if (collapsed) close();
-                  navigate("Vendors");
-                }}
+              </div>
+              <CollapsibleContent
+                keepMounted
+                className="presentation-children"
+                id="presentation-tools"
+                role="group"
+                aria-label="Presentation tools"
               >
-                <Sun size={16} />
-                <span>Mexica New Year</span>
-              </button>
-            </div>
-            <CollapsibleContent
-              keepMounted
-              className="mny-children"
-              id="mny-tools"
-              role="group"
-              aria-label="Mexica New Year tools"
-            >
-              {mexicaNewYearPages.map((child) => (
+                {presentationChildren.map((child) => (
+                  <button
+                    key={child}
+                    className={`nav-item nav-child ${page === child ? "active" : ""}`}
+                    aria-label={child}
+                    title={`Presentation ${child.toLowerCase()}`}
+                    aria-current={page === child ? "page" : undefined}
+                    onClick={() => navigate(child)}
+                  >
+                    <span>{child}</span>
+                    {child === "Drafts" && drafts > 0 && <b>{drafts}</b>}
+                  </button>
+                ))}
+              </CollapsibleContent>
+            </Collapsible>
+          )}
+          {collapsed && !open ? (
+            <SidebarModuleMenu
+              label="Mexica New Year"
+              active={mnyActive}
+              children={mexicaNewYearPages}
+              navigate={navigate}
+            />
+          ) : (
+            <Collapsible className="mny-module" open={mnyOpen}>
+              <div className="module-nav-row">
                 <button
-                  key={child}
-                  className={`nav-item nav-child ${page === child ? "active" : ""}`}
-                  aria-label={
-                    child === "Vendors"
-                      ? "Vendor Applications"
-                      : child === "Assignments"
-                        ? "Spot Assignments"
-                        : child
-                  }
-                  aria-current={page === child ? "page" : undefined}
-                  onClick={() => navigate(child)}
+                  className={`nav-item ${mnyActive ? "active" : ""}`}
+                  aria-label="Mexica New Year"
+                  title="Mexica New Year"
+                  aria-expanded={mnyOpen}
+                  aria-controls="mny-tools"
+                  onClick={() => {
+                    if (collapsed) close();
+                    navigate("Vendors");
+                  }}
                 >
-                  <span>
-                    {child === "Vendors"
-                      ? "Vendor Applications"
-                      : child === "Assignments"
-                        ? "Spot Assignments"
-                        : child}
-                  </span>
+                  <Sun size={16} />
+                  <span>Mexica New Year</span>
                 </button>
-              ))}
-            </CollapsibleContent>
-          </Collapsible>
+              </div>
+              <CollapsibleContent
+                keepMounted
+                className="mny-children"
+                id="mny-tools"
+                role="group"
+                aria-label="Mexica New Year tools"
+              >
+                {mexicaNewYearPages.map((child) => (
+                  <button
+                    key={child}
+                    className={`nav-item nav-child ${page === child ? "active" : ""}`}
+                    aria-label={
+                      child === "Vendors"
+                        ? "Vendor Applications"
+                        : child === "Assignments"
+                          ? "Spot Assignments"
+                          : child
+                    }
+                    aria-current={page === child ? "page" : undefined}
+                    onClick={() => navigate(child)}
+                  >
+                    <span>
+                      {child === "Vendors"
+                        ? "Vendor Applications"
+                        : child === "Assignments"
+                          ? "Spot Assignments"
+                          : child}
+                    </span>
+                  </button>
+                ))}
+              </CollapsibleContent>
+            </Collapsible>
+          )}
           <button
             className={`nav-item ${page === "Inbox" ? "active" : ""}`}
             aria-label="Inbox"

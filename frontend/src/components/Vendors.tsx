@@ -20,7 +20,6 @@ import type { VendorRoute, VendorYear } from "../navigation";
 import type { LoadState } from "../presentations";
 import {
   vendorCategoriesSchema,
-  vendorCategoryOptions,
   vendorDetailSchema,
   vendorIndexPath as indexPath,
   vendorListSchema,
@@ -30,7 +29,7 @@ import {
   vendorTypeLabel,
 } from "../vendorData";
 import { VendorRecord } from "./VendorRecord";
-import { Modal } from "./ui";
+import { VendorBulkEditor } from "./VendorBulkEditor";
 import { Skeleton } from "./Skeleton";
 
 import type { VendorStage, VendorSummary } from "../vendorData";
@@ -311,210 +310,6 @@ function SelectionCheckbox({
   );
 }
 
-function BulkVendorEditor({
-  selected,
-  year,
-  close,
-  saved,
-}: {
-  selected: VendorSummary[];
-  year: VendorYear;
-  close: () => void;
-  saved: () => void;
-}) {
-  const [drafts, setDrafts] = useState(selected);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const { state } = useVendorResource(
-    "/api/v1/mny/vendors/categories",
-    vendorCategoriesSchema,
-  );
-  const categories = [
-    ...new Set([
-      ...vendorCategoryOptions.map(([value]) => value),
-      ...(state.kind === "ready" ? state.data : []),
-      ...selected.flatMap((vendor) =>
-        vendor.category ? [vendor.category] : [],
-      ),
-    ]),
-  ].sort();
-  const changes = drafts.flatMap((vendor, index) => {
-    const original = selected[index];
-    const stageChanged = vendor.stage !== original.stage;
-    const categoryChanged = vendor.category !== original.category;
-    if (!stageChanged && !categoryChanged) return [];
-    return [
-      {
-        id: vendor.id,
-        expected_stage: original.stage,
-        expected_category: original.category,
-        ...(stageChanged ? { stage: vendor.stage } : {}),
-        ...(categoryChanged ? { category: vendor.category } : {}),
-      },
-    ];
-  });
-  async function save() {
-    setSaving(true);
-    setError("");
-    try {
-      await apiFetch(`/api/v1/mny/vendors/bulk-edit?event_year=${year}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: changes }),
-      });
-      saved();
-    } catch (failure) {
-      setError(
-        failure instanceof ApiError
-          ? failure.message
-          : "Unable to save changes. Try again.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-  return (
-    <Modal
-      title={`Bulk edit ${selected.length} vendors`}
-      close={close}
-      wide
-      busy={saving}
-    >
-      <div className="vendor-bulk-content">
-        <label className="vendor-bulk-apply">
-          Set application status for all selected
-          <select
-            defaultValue=""
-            onChange={(event) => {
-              const value = event.target.value;
-              if (
-                value === "applied" ||
-                value === "accepted" ||
-                value === "declined"
-              )
-                setDrafts((current) =>
-                  current.map((item) => ({ ...item, stage: value })),
-                );
-            }}
-          >
-            <option value="" disabled>
-              Choose status
-            </option>
-            <option value="applied">Applied</option>
-            <option value="accepted">Accepted</option>
-            <option value="declined">Denied</option>
-          </select>
-        </label>
-        <p>
-          Changes are saved together. Changing application status does not send
-          email.
-        </p>
-        {state.kind === "error" && (
-          <p role="alert">
-            Unable to load vendor categories. Existing selected categories are
-            still available.
-          </p>
-        )}
-        <div className="vendor-bulk-scroll">
-          <table className="vendor-bulk-table">
-            <thead>
-              <tr>
-                <th>Vendor</th>
-                <th>Vendor category</th>
-                <th>Application status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {drafts.map((vendor, index) => (
-                <tr key={vendor.id}>
-                  <th scope="row">
-                    {vendor.business_name || "Unnamed vendor"}
-                  </th>
-                  <td>
-                    <select
-                      aria-label={`Vendor category for ${vendor.business_name || vendor.id}`}
-                      value={vendor.category ?? ""}
-                      onChange={(event) =>
-                        setDrafts((current) =>
-                          current.map((item, i) =>
-                            i === index
-                              ? {
-                                  ...item,
-                                  category: event.target.value || null,
-                                }
-                              : item,
-                          ),
-                        )
-                      }
-                    >
-                      <option value="">Not recorded</option>
-                      {categories.map((category) => (
-                        <option key={category} value={category}>
-                          {vendorTypeLabel(category)}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <select
-                      aria-label={`Application status for ${vendor.business_name || vendor.id}`}
-                      value={vendor.stage}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        if (
-                          value === "applied" ||
-                          value === "accepted" ||
-                          value === "declined"
-                        )
-                          setDrafts((current) =>
-                            current.map((item, i) =>
-                              i === index ? { ...item, stage: value } : item,
-                            ),
-                          );
-                      }}
-                    >
-                      <option value="unknown" disabled>
-                        Not recorded
-                      </option>
-                      <option value="applied">Applied</option>
-                      <option value="accepted">Accepted</option>
-                      <option value="declined">Denied</option>
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div className="modal-footer">
-        {changes.length > 100 && (
-          <p className="error" role="alert">
-            Select at most 100 changed vendors per save.
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        <div>
-          <button className="button" onClick={close} disabled={saving}>
-            Cancel
-          </button>
-          <button
-            className="button primary"
-            onClick={() => void save()}
-            disabled={saving || !changes.length || changes.length > 100}
-          >
-            {saving ? "Saving…" : "Save changes"}
-          </button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 function VendorIndex({
   year,
   navigate,
@@ -530,7 +325,6 @@ function VendorIndex({
 }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<VendorSummary[]>([]);
-  const [bulkOpen, setBulkOpen] = useState(false);
   const [stage, setStage] = useState<VendorStage | null>(null);
   const [sort, setSort] = useState<TableSort<VendorSort>>({
     field: "received",
@@ -708,7 +502,19 @@ function VendorIndex({
                       <span>{selected.length} selected</span>
                       <button
                         className="button"
-                        onClick={() => setBulkOpen(true)}
+                        disabled={selected.length > 100}
+                        title={
+                          selected.length > 100
+                            ? "Select at most 100 vendors to edit together"
+                            : undefined
+                        }
+                        onClick={() =>
+                          navigate({
+                            year,
+                            id: null,
+                            bulkIds: selected.map((vendor) => vendor.id),
+                          })
+                        }
                       >
                         Bulk edit
                       </button>
@@ -842,18 +648,6 @@ function VendorIndex({
           )}
         </TableBody>
       </Table>
-      {bulkOpen && (
-        <BulkVendorEditor
-          selected={selected}
-          year={year}
-          close={() => setBulkOpen(false)}
-          saved={() => {
-            setBulkOpen(false);
-            setSelected([]);
-            retry();
-          }}
-        />
-      )}
       <TablePagination
         index={pagination.index}
         size={pagination.size}
@@ -884,7 +678,7 @@ function VendorIndexPage({
     vendorStatsSchema,
   );
   return (
-    <div className="list-page" hidden={hidden}>
+    <div className="list-page paginated-list-page" hidden={hidden}>
       <VendorStatistics
         year={year}
         navigate={navigate}
@@ -899,6 +693,61 @@ function VendorIndexPage({
         yearTotal={state.kind === "ready" ? state.data.total_vendors : null}
         yearTotalLoading={state.kind === "loading"}
       />
+    </div>
+  );
+}
+
+function VendorBulkPage({
+  year,
+  ids,
+  navigate,
+  saved,
+}: {
+  year: VendorYear;
+  ids: string[];
+  navigate: VendorNavigate;
+  saved: () => void;
+}) {
+  const params = new URLSearchParams({
+    event_year: String(year),
+    limit: "100",
+  });
+  ids.forEach((id) => params.append("ids", id));
+  const { state, retry } = useVendorResource(
+    `${indexPath}?${params}`,
+    vendorListSchema,
+  );
+  const { state: categories } = useVendorResource(
+    "/api/v1/mny/vendors/categories",
+    vendorCategoriesSchema,
+  );
+  const close = () => navigate({ year, id: null });
+  if (state.kind === "ready" && state.data.items.length === ids.length)
+    return (
+      <VendorBulkEditor
+        selected={state.data.items}
+        categories={categories.kind === "ready" ? categories.data : []}
+        year={year}
+        close={close}
+        saved={saved}
+      />
+    );
+  return (
+    <div className="vendor-bulk-page">
+      <button className="text-button" onClick={close}>
+        <ArrowLeft size={16} />
+        Back to vendors
+      </button>
+      {state.kind === "loading" ? (
+        <p role="status">Loading selected vendors…</p>
+      ) : state.kind === "error" ? (
+        <LoadError message={state.message} retry={retry} />
+      ) : (
+        <p role="alert">
+          Some selected vendors are no longer available in this event year.
+          Return to the list and select them again.
+        </p>
+      )}
     </div>
   );
 }
@@ -919,6 +768,10 @@ function VendorDetailPage({
   const recordPath = `${indexPath}/${encodeURIComponent(id)}` as const;
   const path = `${recordPath}?event_year=${year}` as const;
   const { state, retry } = useVendorResource(path, vendorDetailSchema);
+  const { state: categoryState } = useVendorResource(
+    "/api/v1/mny/vendors/categories",
+    vendorCategoriesSchema,
+  );
   const indexRoute = { year, id: null };
   const back = (
     <a
@@ -935,7 +788,9 @@ function VendorDetailPage({
     return (
       <VendorRecord
         initial={state.data}
+        categories={categoryState.kind === "ready" ? categoryState.data : []}
         path={path}
+        decisionPath={`${recordPath}/decision?event_year=${year}`}
         commentPath={`${recordPath}/comments?event_year=${year}`}
         staffName={staffName}
         back={back}
@@ -969,12 +824,22 @@ export function VendorsWorkspace({
   staffName: string;
   navigate: VendorNavigate;
 }) {
-  const { year, id } = route;
+  const { year, id, bulkIds } = route;
   const [revision, setRevision] = useState(0);
   const [indexVisited, setIndexVisited] = useState(id === null);
   useEffect(() => {
     if (!id) setIndexVisited(true);
   }, [id]);
+  if (bulkIds)
+    return (
+      <VendorBulkPage
+        key={`${year}:${bulkIds.join(",")}`}
+        year={year}
+        ids={bulkIds}
+        navigate={navigate}
+        saved={() => setRevision((value) => value + 1)}
+      />
+    );
   return (
     <>
       {(!id || indexVisited) && (

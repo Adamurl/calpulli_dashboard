@@ -2,26 +2,7 @@ import { z } from "zod";
 import { apiFetch } from "./api";
 import type { VendorYear } from "./navigation";
 
-export const vendorCategoryOptions = [
-  ["FOOD", "Food"],
-  ["ARTS_CRAFTS", "Arts & Crafts"],
-  ["DANZANTE", "Danzante"],
-  ["NON_PROFIT", "Non-Profit"],
-  ["SCHOOL", "School"],
-  ["CORP", "Corporation"],
-  ["TRIBAL", "Tribal"],
-  ["SMALL", "Small"],
-  ["GOVT", "Government"],
-  ["OTHER", "Other"],
-] as const;
-
-export function vendorTypeLabel(category: string | null): string | null {
-  const value = category?.trim();
-  if (!value) return null;
-  if (value.toUpperCase() === "A&C") return "Arts & Crafts";
-  if (value === "DANZANTES") return "Danzante";
-  return vendorCategoryOptions.find(([key]) => key === value)?.[1] ?? value;
-}
+export { vendorCategoryOptions, vendorTypeLabel } from "./vendorDisplay";
 
 export const vendorIndexPath = "/api/v1/mny/vendors";
 

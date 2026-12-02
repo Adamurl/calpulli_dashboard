@@ -1,5 +1,62 @@
 import { test, expect } from "@playwright/test";
 
+test("sidebar panel button stays visible and toggles both directions", async ({
+  page,
+}) => {
+  await page.goto("/tests/live-fixture.html?path=/presentations");
+  const collapse = page.getByRole("button", {
+    name: "Collapse sidebar",
+    exact: true,
+  });
+  await expect(collapse).toBeVisible();
+  await expect(collapse).toHaveCSS("visibility", "visible");
+  await collapse.click();
+  await expect(page.locator(".app-shell")).toHaveClass(/sidebar-hidden/);
+  const expand = page.getByRole("button", {
+    name: "Expand sidebar",
+    exact: true,
+  });
+  await expand.hover();
+  await expect(expand.locator("svg")).toHaveCSS("opacity", "1");
+  await expect(expand.locator("img")).toHaveCSS("opacity", "0");
+  await expand.click();
+  await expect(collapse).toBeVisible();
+  await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-hidden/);
+});
+
+test("parent sections stay highlighted while a subsection is current", async ({
+  page,
+}) => {
+  await page.goto("/tests/live-fixture.html?path=/presentations");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  const presentations = nav.getByRole("button", {
+    name: "Presentations",
+    exact: true,
+  });
+  const mny = nav.getByRole("button", { name: "Mexica New Year", exact: true });
+
+  for (const child of ["Drafts", "Clients", "Templates"]) {
+    const button = nav.getByRole("button", { name: child, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-current", "page");
+    await expect(presentations).toHaveClass(/\bactive\b/);
+    await expect(presentations).not.toHaveAttribute("aria-current");
+  }
+
+  await mny.click();
+  for (const child of ["Vendor Applications", "Spot Assignments", "Outreach"]) {
+    const button = nav.getByRole("button", { name: child, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-current", "page");
+    await expect(mny).toHaveClass(/\bactive\b/);
+    await expect(presentations).not.toHaveClass(/\bactive\b/);
+  }
+
+  await nav.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(mny).not.toHaveClass(/\bactive\b/);
+  await expect(presentations).not.toHaveClass(/\bactive\b/);
+});
+
 test("presentation module hierarchy, aliases and responsive navigation", async ({
   page,
 }) => {
