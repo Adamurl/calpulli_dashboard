@@ -289,7 +289,7 @@
           Boolean(doc().querySelector(".live-detail")),
           "Clicking a neutral status cell opens the whole row",
         );
-        await click("Back to presentations");
+        await click("Go back");
         await until(tableReady, "back to index");
         doc()
           .querySelector("tbody .request-row")
@@ -307,7 +307,7 @@
           Boolean(doc().querySelector(".live-detail")),
           "A focused row supports Enter navigation",
         );
-        await click("Back to presentations");
+        await click("Go back");
         await until(tableReady, "back before mutation");
         doc().querySelector("tbody input").click();
         await wait(100);
@@ -321,7 +321,7 @@
           () => fixture().detail.status === "reviewing",
           "saved status",
         );
-        await click("Back to presentations");
+        await click("Go back");
         await until(tableReady, "refreshed index");
         check(
           !doc().querySelector("tbody input").checked &&
@@ -346,7 +346,7 @@
         check(Boolean(tableReady()), "Table errors can retry independently");
         fixture().statsFailure = true;
         doc()
-          .querySelector(".period-menu > [data-slot=collapsible-trigger]")
+          .querySelector(".period-menu [data-slot=collapsible-trigger]")
           .click();
         doc().querySelector('input[name="stats-period"][value="7"]').click();
         await until(
@@ -366,7 +366,7 @@
         check(
           Boolean(tableReady()) &&
             doc()
-              .querySelector(".period-menu > [data-slot=collapsible-trigger]")
+              .querySelector(".period-menu [data-slot=collapsible-trigger]")
               .textContent.trim() === "7 days",
           "Analytics retry keeps the chosen period without reloading the table",
         );

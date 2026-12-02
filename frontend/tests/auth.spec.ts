@@ -175,7 +175,7 @@ test("root, clean navigation, history, and logout follow the session", async ({
   ).toBeVisible();
   await page.goto("/login");
   await expect(page).toHaveURL("/");
-  await page.getByRole("button", { name: /staff Calpulli/ }).click();
+  await page.getByRole("button", { name: /Staff Calpulli/ }).click();
   await page.getByRole("button", { name: "Log out", exact: true }).click();
   await expect(page).toHaveURL("/login");
   await page.goBack();
@@ -186,8 +186,8 @@ for (const [path, destination, heading] of [
   ["/inbox", "/inbox", "Inbox"],
   ["/#inbox", "/inbox", "Inbox"],
   ["/#home", "/", "Home"],
-  ["/presentations/templates", "/presentations/templates", "Templates"],
-  ["/templates", "/presentations/templates", "Templates"],
+  ["/presentations/templates", "/presentations/templates", "Email templates"],
+  ["/templates", "/presentations/templates", "Email templates"],
   ["/#drafts", "/presentations/drafts", "Drafts"],
   ["/login?next=https://example.org", "/", "Home"],
   ["/login?next=constructor", "/", "Home"],

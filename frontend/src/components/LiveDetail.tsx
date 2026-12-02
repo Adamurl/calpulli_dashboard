@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { isValid, parseISO } from "date-fns";
 import {
-  ArrowLeft,
   ChevronDown,
   ChevronUp,
   Mail,
@@ -374,7 +373,7 @@ function Failure({ message, retry }: { message: string; retry: () => void }) {
 }
 export function LiveDetail({
   id,
-  back,
+  setHeaderActions,
   updated,
   saved,
   previousId,
@@ -385,7 +384,7 @@ export function LiveDetail({
 }: {
   id: string;
   staffName?: string;
-  back: () => void;
+  setHeaderActions: (actions: ReactNode) => void;
   updated: (item: Presentation) => void;
   saved: Presentation | null;
   previousId: string | null;
@@ -413,6 +412,8 @@ export function LiveDetail({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<SaveError | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const moveRef = useRef(move);
+  moveRef.current = move;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -420,6 +421,42 @@ export function LiveDetail({
       mounted.current = false;
     };
   }, []);
+  useEffect(() => {
+    if (record.kind !== "ready") {
+      setHeaderActions(null);
+      return;
+    }
+    const previousLabel = previousId
+      ? "Previous request"
+      : "No previous request on this page";
+    const nextLabel = nextId ? "Next request" : "No next request on this page";
+    setHeaderActions(
+      <div className="detail-actions">
+        <button className="button" onClick={() => setEditOpen(true)}>
+          <Pencil size={14} /> Edit
+        </button>
+        <button
+          className="icon-button"
+          aria-label={previousLabel}
+          title={previousLabel}
+          disabled={!previousId}
+          onClick={() => previousId && moveRef.current(previousId)}
+        >
+          <ChevronUp size={17} />
+        </button>
+        <button
+          className="icon-button"
+          aria-label={nextLabel}
+          title={nextLabel}
+          disabled={!nextId}
+          onClick={() => nextId && moveRef.current(nextId)}
+        >
+          <ChevronDown size={17} />
+        </button>
+      </div>,
+    );
+    return () => setHeaderActions(null);
+  }, [record.kind, setHeaderActions, previousId, nextId]);
   async function save(patch: DetailPatch): Promise<boolean> {
     setSaving(true);
     const area =
@@ -456,19 +493,6 @@ export function LiveDetail({
   if (record.kind !== "ready")
     return (
       <div className="detail-page live-detail">
-        <div className="detail-toolbar">
-          <button className="text-button" onClick={back}>
-            <ArrowLeft size={16} />
-            Back to presentations
-          </button>
-          {record.kind === "loading" && (
-            <div className="detail-actions" aria-hidden="true">
-              <Skeleton className="detail-skeleton-edit" />
-              <Skeleton className="detail-skeleton-action" />
-              <Skeleton className="detail-skeleton-action" />
-            </div>
-          )}
-        </div>
         {record.kind === "loading" ? (
           <PresentationSkeleton />
         ) : (
@@ -500,10 +524,6 @@ export function LiveDetail({
       if (success) setEditOpen(false);
     });
   };
-  const previousLabel = previousId
-    ? "Previous request"
-    : "No previous request on this page";
-  const nextLabel = nextId ? "Next request" : "No next request on this page";
   const activityTitle = (kind: string) => {
     const labels: Record<string, string> = {
       created: "Request received",
@@ -525,35 +545,6 @@ export function LiveDetail({
   };
   return (
     <div className="detail-page live-detail">
-      <div className="detail-toolbar">
-        <button className="text-button" onClick={back}>
-          <ArrowLeft size={16} />
-          Back to presentations
-        </button>
-        <div className="detail-actions">
-          <button className="button" onClick={() => setEditOpen(true)}>
-            <Pencil size={14} /> Edit
-          </button>
-          <button
-            className="icon-button"
-            aria-label={previousLabel}
-            title={previousLabel}
-            disabled={!previousId}
-            onClick={() => previousId && move(previousId)}
-          >
-            <ChevronUp size={17} />
-          </button>
-          <button
-            className="icon-button"
-            aria-label={nextLabel}
-            title={nextLabel}
-            disabled={!nextId}
-            onClick={() => nextId && move(nextId)}
-          >
-            <ChevronDown size={17} />
-          </button>
-        </div>
-      </div>
       <div className="detail-grid">
         <div className="detail-main">
           <div className="detail-title presentation-title">

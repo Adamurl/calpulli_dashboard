@@ -1,8 +1,9 @@
 import { staffDisplayName } from "../staff";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   Menu,
+  ArrowLeft,
   Search,
   X,
   FileText,
@@ -17,6 +18,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import type { Inquiry, Page } from "../domain";
+import type { ReactNode } from "react";
 import { errorMessage, fetchPresentations, toInquiry } from "../presentations";
 import type { LoadState, Presentation } from "../presentations";
 import { mexicaNewYearPages } from "../navigation";
@@ -86,6 +88,8 @@ export function LiveWorkspace({
   const needsOverview = !detail && page === "Inbox";
   const [newRequestsOnly, setNewRequestsOnly] = useState(false);
   const [exportTarget, setExportTarget] = useState<HTMLDivElement | null>(null);
+  const [headerActions, setHeaderActions] = useState<ReactNode>(null);
+  const detailOrigin = useRef<Page>("Presentations");
   useEffect(() => {
     if (!needsOverview) return;
     const controller = new AbortController();
@@ -164,6 +168,7 @@ export function LiveWorkspace({
     navigate(next);
   }
   function open(id: string) {
+    if (!detail) detailOrigin.current = page;
     openPresentation(id);
     setSearch(false);
     setMobile(false);
@@ -176,7 +181,7 @@ export function LiveWorkspace({
       id={detail}
       staffName={name}
       saved={savedPresentation?.id === detail ? savedPresentation : null}
-      back={() => go("Presentations")}
+      setHeaderActions={setHeaderActions}
       previousId={previousId}
       nextId={nextId}
       move={open}
@@ -221,54 +226,63 @@ export function LiveWorkspace({
         }}
       />
       <main className="workspace">
-        <header
-          className={`topbar ${!detail && page === "Templates" ? "templates-topbar" : ""}${page === "Home" ? " home-topbar" : ""}`}
-        >
-          <div>
-            <button
-              className="icon-button menu-toggle"
-              aria-label="Open navigation"
-              onClick={() => {
-                setCollapsed(false);
-                setMobile(!mobile);
-              }}
-            >
-              <Menu size={18} />
-            </button>
-            {!detail && page === "Templates" ? (
-              <div className="templates-heading">
-                <h1>Email templates</h1>
-                <p>
-                  Edit the reusable messages staff can choose for each
-                  presentation.
-                </p>
-              </div>
-            ) : page === "Home" ? (
-              <h1 className="sr-only">Home</h1>
-            ) : page === "Vendors" && vendor.bulkIds ? null : (
-              <h1 className="page-title">
-                <Icon size={17} aria-hidden="true" />
-                {detail
-                  ? `Presentation #${detail.slice(0, 8)}`
-                  : page === "Vendors" && vendor.id
-                    ? "Vendor details"
-                    : page}
-              </h1>
-            )}
-          </div>
-          <div>
-            <div className="header-export" ref={setExportTarget} />
-            {!detail && page !== "Home" && (
+        {!(page === "Vendors" && vendor.bulkIds) && (
+          <header
+            className={`topbar ${!detail && page === "Templates" ? "templates-topbar" : ""}${page === "Home" ? " home-topbar" : ""}`}
+          >
+            <div>
               <button
-                className="icon-button"
-                aria-label="Search workspace"
-                onClick={() => setSearch(true)}
+                className="icon-button menu-toggle"
+                aria-label="Open navigation"
+                onClick={() => {
+                  setCollapsed(false);
+                  setMobile(!mobile);
+                }}
               >
-                <Search size={17} />
+                <Menu size={18} />
               </button>
-            )}
-          </div>
-        </header>
+              {!detail && page === "Templates" ? (
+                <div className="templates-heading">
+                  <h1>Email templates</h1>
+                  <p>
+                    Edit the reusable messages staff can choose for each
+                    presentation.
+                  </p>
+                </div>
+              ) : page === "Home" ? (
+                <h1 className="sr-only">Home</h1>
+              ) : page === "Vendors" && vendor.bulkIds ? null : (
+                <div className="topbar-page-heading">
+                  {(detail || (page === "Vendors" && vendor.id)) && (
+                    <button
+                      className="topbar-back-button"
+                      aria-label="Go back"
+                      onClick={() =>
+                        detail
+                          ? go(detailOrigin.current)
+                          : navigateVendor({ year: vendor.year, id: null })
+                      }
+                    >
+                      <ArrowLeft size={17} aria-hidden="true" />
+                    </button>
+                  )}
+                  <h1 className="page-title">
+                    <Icon size={17} aria-hidden="true" />
+                    {detail
+                      ? `Presentation #${detail.slice(0, 8)}`
+                      : page === "Vendors" && vendor.id
+                        ? "Vendor details"
+                        : page}
+                  </h1>
+                </div>
+              )}
+            </div>
+            <div className="topbar-right">
+              {headerActions}
+              <div className="header-export" ref={setExportTarget} />
+            </div>
+          </header>
+        )}
         {page === "Presentations" ? (
           <>
             {indexVisited && (
@@ -369,6 +383,7 @@ export function LiveWorkspace({
             route={vendor}
             staffName={name}
             navigate={navigateVendor}
+            setHeaderActions={setHeaderActions}
           />
         ) : mexicaNewYearPages.includes(page) ? null : page === "Templates" ? (
           <LiveTemplates notify={setToast} />

@@ -277,9 +277,9 @@ test("reopening and saving an email draft preserves placeholders", async ({
   await expect(editor.getByLabel("Subject", { exact: true })).toHaveValue(
     "Hello [Name]",
   );
-  await expect(editor.getByLabel("Message", { exact: true })).toHaveValue(
-    "Thanks, [Name]",
-  );
+  await expect(
+    editor.getByRole("textbox", { name: "Message", exact: true }),
+  ).toHaveValue("Thanks, [Name]");
   await editor.locator(".email-variable-inputs input").fill("Updated");
   await editor.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(editor).toHaveCount(0);
@@ -287,9 +287,9 @@ test("reopening and saving an email draft preserves placeholders", async ({
     "Thanks, Updated",
   );
   await page.getByRole("button", { name: "Edit draft", exact: true }).click();
-  await expect(editor.getByLabel("Message", { exact: true })).toHaveValue(
-    "Thanks, [Name]",
-  );
+  await expect(
+    editor.getByRole("textbox", { name: "Message", exact: true }),
+  ).toHaveValue("Thanks, [Name]");
   await expect(editor.locator(".email-variable-inputs input")).toHaveValue(
     "Updated",
   );
@@ -347,7 +347,7 @@ test("calendar keyboard selection, clearing and Escape preserve the editor", asy
   await expect(chip).toHaveAttribute("aria-pressed", "true");
 });
 
-test("template heading sits left of search on desktop and mobile", async ({
+test("template heading fits desktop and mobile without a header search button", async ({
   page,
 }) => {
   await page.goto("/tests/live-fixture.html?path=/presentations/templates");
@@ -357,27 +357,18 @@ test("template heading sits left of search on desktop and mobile", async ({
       name: "Email templates",
       exact: true,
     });
-    const search = page.getByRole("button", {
-      name: "Search workspace",
-      exact: true,
-    });
     await expect(heading).toBeVisible();
-    await expect(search).toBeVisible();
+    await expect(
+      page.locator(".topbar").getByRole("button", { name: "Search workspace" }),
+    ).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Preview TEST_INQUIRY" }),
     ).toHaveCount(0);
-    const headingBox = await heading.boundingBox();
-    const searchBox = await search.boundingBox();
-    if (!headingBox || !searchBox)
-      throw new Error("Template header is not visible");
-    expect(headingBox.x + headingBox.width).toBeLessThan(searchBox.x);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
   }
-  await page
-    .getByRole("button", { name: "Search workspace", exact: true })
-    .click();
+  await page.keyboard.press("Control+k");
   await expect(
     page.getByRole("dialog", { name: "Search your workspace" }),
   ).toBeVisible();

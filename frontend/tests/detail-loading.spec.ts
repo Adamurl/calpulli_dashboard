@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 
 const id = "11111111-1111-4111-8111-111111111111";
@@ -34,9 +33,7 @@ test("direct details prioritize the record and progressively fill independent se
     "aria-busy",
     "true",
   );
-  await expect(
-    page.getByRole("button", { name: "Back to presentations" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Go back" })).toBeVisible();
   await expect(page.locator(".client-sidebar h3")).toHaveText(
     "Fixture Contact",
   );
@@ -72,20 +69,16 @@ test("conversation loads on demand and remains loaded between tab changes", asyn
   page,
 }) => {
   await fixture(page, "email-delay=800");
+  await expect(page.getByRole("tab", { name: "Email thread" })).toBeVisible();
+  await page.getByRole("tab", { name: "Email thread" }).click();
   await expect(
-    page.getByRole("tab", { name: "Conversation thread" }),
-  ).toBeVisible();
-  await page.getByRole("tab", { name: "Conversation thread" }).click();
-  await expect(
-    page.getByLabel("Loading conversation history", { exact: true }),
+    page.getByText("Loading email history…", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "No conversation history yet" }),
+    page.getByRole("heading", { name: "No email history yet" }),
   ).toBeVisible();
-  await page
-    .getByRole("tab", { name: "Presentation details", exact: true })
-    .click();
-  await page.getByRole("tab", { name: "Conversation thread" }).click();
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  await page.getByRole("tab", { name: "Email thread" }).click();
   expect(
     await page.evaluate(
       () =>
@@ -140,10 +133,9 @@ test("section retry preserves the loaded record and unsaved note", async ({
 test("detail URLs support history, refresh, and returning to the filtered index", async ({
   page,
 }) => {
-  const html = await readFile(
-    new URL("./live-fixture.html", import.meta.url),
-    "utf8",
-  );
+  const html = await (
+    await page.request.get("/tests/live-fixture.html")
+  ).text();
   await page.route("**/presentations/**", (route) =>
     route.request().isNavigationRequest()
       ? route.fulfill({ contentType: "text/html", body: html })
@@ -182,7 +174,7 @@ test("detail URLs support history, refresh, and returning to the filtered index"
       ),
     ),
   ).toBe(false);
-  await page.getByRole("button", { name: "Back to presentations" }).click();
+  await page.getByRole("button", { name: "Go back" }).click();
   await expect(page).toHaveURL("/presentations");
   await expect(
     page.getByRole("textbox", { name: "Search presentations" }),
@@ -289,8 +281,8 @@ test("leaving during a save still refreshes the preserved index after it settles
       window.fixture.calls.filter((call) => call.path.endsWith("/index"))
         .length,
   );
-  await page.getByRole("button", { name: "Add note", exact: true }).click();
-  await page.getByRole("button", { name: "Back to presentations" }).click();
+  await page.getByRole("button", { name: "Post", exact: true }).click();
+  await page.getByRole("button", { name: "Go back" }).click();
   await page
     .getByRole("button", { name: "Fictional Operations School", exact: true })
     .click();
@@ -306,7 +298,7 @@ test("leaving during a save still refreshes the preserved index after it settles
       ),
     )
     .toBeGreaterThan(before);
-  await expect(page.locator(".timeline")).toContainText(
+  await expect(page.locator(".shopify-timeline")).toContainText(
     "Saved while returning to the list",
   );
 });

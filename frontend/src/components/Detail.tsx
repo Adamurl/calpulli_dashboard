@@ -1,5 +1,4 @@
 import {
-  ArrowLeft,
   Mail,
   MoreHorizontal,
   CalendarDays,
@@ -41,21 +40,6 @@ export function Detail({
     [tab, setTab] = useState("Presentation details");
   return (
     <div className="detail-page">
-      <div className="detail-toolbar">
-        <button className="text-button" onClick={back}>
-          <ArrowLeft size={16} />
-          Back to workspace
-        </button>
-        <div>
-          <button className="button" onClick={archive}>
-            Archive conversation
-          </button>
-          <button className="button primary" onClick={compose}>
-            <Plus size={14} />
-            New email
-          </button>
-        </div>
-      </div>
       <div className="detail-grid">
         <div className="detail-main">
           <div className="detail-title">
@@ -67,7 +51,18 @@ export function Detail({
                 {item.title} · {item.organization}
               </p>
             </div>
-            <span className="muted">Sample request</span>
+            <div className="detail-title-actions">
+              <span className="muted">Sample request</span>
+              <div className="detail-actions">
+                <button className="button" onClick={archive}>
+                  Archive conversation
+                </button>
+                <button className="button primary" onClick={compose}>
+                  <Plus size={14} />
+                  New email
+                </button>
+              </div>
+            </div>
           </div>
           <div className="detail-tabs">
             {["Presentation details", "Conversation thread", "Activity"].map(
