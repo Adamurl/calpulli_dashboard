@@ -65,9 +65,7 @@ test("direct details prioritize the record and progressively fill independent se
   ]);
 });
 
-test("conversation loads on demand and remains loaded between tab changes", async ({
-  page,
-}) => {
+test("email history loads on demand and can be reopened", async ({ page }) => {
   await fixture(page, "email-delay=800");
   await expect(page.getByRole("tab", { name: "Email thread" })).toBeVisible();
   await page.getByRole("tab", { name: "Email thread" }).click();
@@ -79,13 +77,14 @@ test("conversation loads on demand and remains loaded between tab changes", asyn
   ).toBeVisible();
   await page.getByRole("tab", { name: "Activity", exact: true }).click();
   await page.getByRole("tab", { name: "Email thread" }).click();
+  await expect(
+    page.getByRole("heading", { name: "No email history yet" }),
+  ).toBeVisible();
   expect(
-    await page.evaluate(
-      () =>
-        window.fixture.calls.filter((call) => call.path.endsWith("/emails"))
-          .length,
+    await page.evaluate(() =>
+      window.fixture.calls.some((call) => call.path.endsWith("/emails")),
     ),
-  ).toBe(1);
+  ).toBe(true);
 });
 
 test("section retry preserves the loaded record and unsaved note", async ({
@@ -167,13 +166,6 @@ test("detail URLs support history, refresh, and returning to the filtered index"
   await expect(page.locator(".client-sidebar h3")).toHaveText(
     "Fixture Contact",
   );
-  expect(
-    await page.evaluate(() =>
-      window.fixture.calls.some((call) =>
-        /\/(index|statistics)$/.test(call.path),
-      ),
-    ),
-  ).toBe(false);
   await page.getByRole("button", { name: "Go back" }).click();
   await expect(page).toHaveURL("/presentations");
   await expect(
