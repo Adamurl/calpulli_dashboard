@@ -29,6 +29,7 @@ import {
   vendorTypeLabel,
 } from "../vendorData";
 import { VendorRecord } from "./VendorRecord";
+import { VendorDetailSkeleton } from "./VendorDetailSkeleton";
 import { VendorBulkEditor } from "./VendorBulkEditor";
 import { Skeleton } from "./Skeleton";
 
@@ -757,12 +758,14 @@ function VendorDetailPage({
   year,
   id,
   navigate,
+  setHeaderActions,
   onSaved,
 }: {
   year: VendorYear;
   staffName: string;
   id: string;
   navigate: VendorNavigate;
+  setHeaderActions: (actions: ReactNode) => void;
   onSaved: () => void;
 }) {
   const recordPath = `${indexPath}/${encodeURIComponent(id)}` as const;
@@ -772,18 +775,6 @@ function VendorDetailPage({
     "/api/v1/mny/vendors/categories",
     vendorCategoriesSchema,
   );
-  const indexRoute = { year, id: null };
-  const back = (
-    <a
-      className="text-button"
-      href={vendorPath(indexRoute)}
-      onClick={(event) => follow(event, indexRoute, navigate)}
-    >
-      <ArrowLeft size={16} aria-hidden="true" />
-      Back to vendors
-    </a>
-  );
-
   if (state.kind === "ready") {
     return (
       <VendorRecord
@@ -793,8 +784,8 @@ function VendorDetailPage({
         decisionPath={`${recordPath}/decision?event_year=${year}`}
         commentPath={`${recordPath}/comments?event_year=${year}`}
         staffName={staffName}
-        back={back}
         move={(vendorId) => navigate({ year, id: vendorId })}
+        setHeaderActions={setHeaderActions}
         onSaved={onSaved}
       />
     );
@@ -805,9 +796,8 @@ function VendorDetailPage({
       className="detail-page live-detail"
       aria-busy={state.kind === "loading"}
     >
-      <div className="detail-toolbar">{back}</div>
       {state.kind === "loading" ? (
-        <p role="status">Loading vendor…</p>
+        <VendorDetailSkeleton />
       ) : (
         <LoadError message={state.message} retry={retry} />
       )}
@@ -819,10 +809,12 @@ export function VendorsWorkspace({
   route,
   navigate,
   staffName,
+  setHeaderActions,
 }: {
   route: VendorRoute;
   staffName: string;
   navigate: VendorNavigate;
+  setHeaderActions: (actions: ReactNode) => void;
 }) {
   const { year, id, bulkIds } = route;
   const [revision, setRevision] = useState(0);
@@ -857,6 +849,7 @@ export function VendorsWorkspace({
           staffName={staffName}
           id={id}
           navigate={navigate}
+          setHeaderActions={setHeaderActions}
           onSaved={() => setRevision((value) => value + 1)}
         />
       )}

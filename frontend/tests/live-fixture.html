@@ -622,6 +622,7 @@
             contact_name,
             email,
             phone,
+            follower_count,
             ...staffDetails
           } = JSON.parse(options.body);
           if (
@@ -637,6 +638,7 @@
             contact_name,
             email,
             phone,
+            follower_count,
           })) {
             if (value !== undefined) vendor[key] = value;
           }

@@ -18,6 +18,7 @@ import {
 import { vendorBulkChanges } from "../vendorBulk";
 import { beforeWorkspaceNavigation } from "../navigationGuard";
 import { toast, Toaster } from "./ui/toast";
+import { EditConfirmationBar } from "./EditConfirmationBar";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -234,33 +235,20 @@ export function VendorBulkEditor({
           <RotateCcw size={17} />
         </button>
       </header>
-      {dirty && (
-        <div
-          className="vendor-unsaved-bar"
-          role="region"
-          aria-label="Unsaved changes"
-        >
-          <span role="status">
-            {saving ? "Saving changes…" : "Unsaved changes"}
-          </span>
-          <span className="vendor-change-count">
-            {changes.length} {changes.length === 1 ? "vendor" : "vendors"}
-          </span>
-          <button
-            className="vendor-discard"
-            disabled={saving}
-            onClick={discard}
-          >
-            Discard
-          </button>
-          <button
-            className="vendor-save"
-            disabled={saving || changes.length > 100}
-            onClick={() => void save()}
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
-        </div>
+      {dirty && !leaving && (
+        <EditConfirmationBar
+          message={saving ? "Saving changes…" : "Unsaved changes"}
+          detail={
+            <span className="vendor-change-count">
+              {changes.length} {changes.length === 1 ? "vendor" : "vendors"}
+            </span>
+          }
+          cancelLabel="Discard"
+          saving={saving}
+          saveDisabled={changes.length > 100}
+          onCancel={discard}
+          onSave={() => void save()}
+        />
       )}
       {leaving && (
         <div className="vendor-bulk-leave" role="alert">

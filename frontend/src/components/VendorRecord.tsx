@@ -1,5 +1,6 @@
 import { formatClientPhone, optionalText } from "../display";
-import { useState } from "react";
+import { vendorBoothPrice } from "../vendorPricing";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   ChevronDown,
@@ -11,6 +12,7 @@ import {
   Globe,
   Instagram,
   Mail,
+  MoreHorizontal,
   Pencil,
   Phone,
   X,
@@ -30,6 +32,8 @@ import {
   vendorTypeOptions,
 } from "../vendorDisplay";
 import { CommentComposer } from "./CommentComposer";
+import { EditConfirmationBar } from "./EditConfirmationBar";
+import { beforeWorkspaceNavigation } from "../navigationGuard";
 import { OutlookMailbox } from "./OutlookMailbox";
 import { Modal } from "./ui";
 import {
@@ -49,13 +53,34 @@ const profileFields = [
   ["contact_name", "Contact name"],
   ["email", "Email"],
   ["phone", "Phone"],
+  ["mailing_address", "Business address"],
   ["website", "Website"],
   ["instagram", "Instagram"],
   ["facebook", "Facebook"],
+  ["follower_count", "Total followers"],
 ] as const;
 type ProfileField = (typeof profileFields)[number][0];
 type Profile = Record<ProfileField, string | null>;
-type VendorPatch = Partial<Profile> & { expected_category?: string | null };
+type VendorPatch = Partial<Omit<Profile, "follower_count">> & {
+  follower_count?: number | null;
+  expected_category?: string | null;
+  payment_subtotal_cents?: number | null;
+  payment_discount_cents?: number | null;
+  payment_paid_cents?: number | null;
+};
+type ProfileFieldList = readonly (readonly [ProfileField, string])[];
+const contactFields = [
+  ["contact_name", "Contact name"],
+  ["email", "Email"],
+  ["phone", "Phone"],
+  ["mailing_address", "Business address"],
+] as const satisfies ProfileFieldList;
+const onlineFields = [
+  ["website", "Website"],
+  ["instagram", "Instagram"],
+  ["facebook", "Facebook"],
+  ["follower_count", "Total followers"],
+] as const satisfies ProfileFieldList;
 
 const submittedDateTime = new Intl.DateTimeFormat("en-US", {
   dateStyle: "long",
@@ -139,53 +164,85 @@ function FactRows({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 function VendorEdit({
+  title,
+  fields,
   profile,
   close,
   save,
   saving,
   error,
 }: {
+  title: string;
+  fields: ProfileFieldList;
   profile: Profile;
   close: () => void;
   save: (changes: VendorPatch) => void;
   saving: boolean;
   error: string;
 }) {
+  const [draft, setDraft] = useState(profile);
+  const changed = fields.some(
+    ([field]) => (draft[field] ?? "") !== (profile[field] ?? ""),
+  );
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = new FormData(event.currentTarget);
     const changes: VendorPatch = {};
-    for (const [key] of profileFields) {
-      const original = profile[key] ?? "";
-      const value = text(values.get(key));
-      if ((value ?? "") !== original) changes[key] = value;
+    for (const [field] of fields) {
+      const original = profile[field] ?? "";
+      const value = text(draft[field]);
+      if ((value ?? "") === original) continue;
+      if (field === "follower_count") {
+        changes.follower_count = value === null ? null : Number(value);
+      } else {
+        changes[field] = value;
+      }
     }
     if (Object.keys(changes).length) save(changes);
     else close();
   }
 
   return (
-    <Modal title="Edit vendor" close={close} wide>
+    <Modal title={title} close={close} wide>
       <form onSubmit={submit}>
         <fieldset
           className="composer-body vendor-edit-fields"
           disabled={saving}
         >
-          {profileFields.map(([field, label]) => (
+          {fields.map(([field, label]) => (
             <label key={field}>
               {label}
-              <input
-                name={field}
-                defaultValue={profile[field] ?? ""}
-                inputMode={
-                  field === "email"
-                    ? "email"
-                    : field === "phone"
-                      ? "tel"
-                      : undefined
-                }
-                maxLength={500}
-              />
+              {field === "mailing_address" ? (
+                <textarea
+                  name={field}
+                  value={draft[field] ?? ""}
+                  onChange={(event) =>
+                    setDraft({ ...draft, [field]: event.currentTarget.value })
+                  }
+                  maxLength={500}
+                  rows={3}
+                />
+              ) : (
+                <input
+                  name={field}
+                  type={field === "follower_count" ? "number" : "text"}
+                  min={field === "follower_count" ? 0 : undefined}
+                  max={field === "follower_count" ? 2147483647 : undefined}
+                  step={field === "follower_count" ? 1 : undefined}
+                  value={draft[field] ?? ""}
+                  onChange={(event) =>
+                    setDraft({ ...draft, [field]: event.currentTarget.value })
+                  }
+                  inputMode={
+                    field === "email"
+                      ? "email"
+                      : field === "phone"
+                        ? "tel"
+                        : undefined
+                  }
+                  maxLength={500}
+                />
+              )}
             </label>
           ))}
         </fieldset>
@@ -196,11 +253,18 @@ function VendorEdit({
             </p>
           )}
           <div>
-            <button className="button" type="button" onClick={close}>
+            <button
+              className="button vendor-modal-cancel"
+              type="button"
+              onClick={close}
+            >
               Cancel
             </button>
-            <button className="button primary" disabled={saving}>
-              {saving ? "Saving…" : "Save changes"}
+            <button
+              className="button vendor-modal-save"
+              disabled={saving || !changed}
+            >
+              {saving ? "Saving…" : "Save"}
             </button>
           </div>
         </div>
@@ -375,8 +439,8 @@ export function VendorRecord({
   path,
   decisionPath,
   commentPath,
-  back,
   move,
+  setHeaderActions,
   onSaved,
 }: {
   initial: VendorDetail;
@@ -385,13 +449,31 @@ export function VendorRecord({
   path: `/api/v1/${string}`;
   decisionPath: `/api/v1/${string}`;
   commentPath: `/api/v1/${string}`;
-  back: ReactNode;
   move: (id: string) => void;
+  setHeaderActions: (actions: ReactNode) => void;
   onSaved: () => void;
 }) {
   const [vendor, setVendor] = useState(initial);
+  const [pricingTime, setPricingTime] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setPricingTime(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const moveRef = useRef(move);
+  moveRef.current = move;
   const [view, setView] = useState<"Activity" | "Email thread">("Activity");
   const [editOpen, setEditOpen] = useState(false);
+  const [paymentEdit, setPaymentEdit] = useState<"details" | "partial" | null>(
+    null,
+  );
+  const [paymentDiscount, setPaymentDiscount] = useState("");
+  const [paymentPaid, setPaymentPaid] = useState("");
+  const [sectionEdit, setSectionEdit] = useState<"contact" | "online" | null>(
+    null,
+  );
+  const [categoryDraft, setCategoryDraft] = useState<string | null | undefined>(
+    undefined,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -400,14 +482,6 @@ export function VendorRecord({
   const staff = record(vendor.responses.staff_details);
   const submitted = timestamp(vendor.submitted_at ?? legacy.submitted_at);
   const accepted = timestamp(legacy.acceptance_email_sent_at);
-  const hasAcceptance =
-    Boolean(accepted) || legacy.acceptance_email_sent === true;
-  const payment = optionalText(text(legacy.payment_status));
-  const paid = payment?.toLowerCase() === "paid";
-  const zelle = amount(legacy.zelle_amount);
-  const cash = amount(legacy.cash_amount);
-  const paymentMethod = optionalText(text(legacy.payment_method));
-  const reportedMethod = paymentMethod?.toLowerCase();
   const importedNotes = [
     ...new Set(
       [
@@ -427,10 +501,33 @@ export function VendorRecord({
   const contactEmail = optionalText(vendor.email);
   const contactPhone = optionalText(vendor.phone);
   const mailingAddress = optionalText(
-    text(vendor.responses.mailing_address ?? legacy.mailing_address),
+    "mailing_address" in staff
+      ? text(staff.mailing_address)
+      : text(vendor.responses.mailing_address ?? legacy.mailing_address),
   );
   const addressLines = vendorAddressLines(mailingAddress);
-  const displayedType = vendorTypeLabel(vendor.category) ?? "Not specified";
+  const activeCategory =
+    categoryDraft === undefined ? vendor.category : categoryDraft;
+  const displayedType = vendorTypeLabel(activeCategory) ?? "Not specified";
+  const categoryChanged =
+    categoryDraft !== undefined && categoryDraft !== vendor.category;
+  useEffect(() => {
+    if (!categoryChanged) return;
+    const guard = (event: Event) => {
+      if (!window.confirm("Discard the unsaved vendor type change?"))
+        event.preventDefault();
+    };
+    const unload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener(beforeWorkspaceNavigation, guard);
+    window.addEventListener("beforeunload", unload);
+    return () => {
+      window.removeEventListener(beforeWorkspaceNavigation, guard);
+      window.removeEventListener("beforeunload", unload);
+    };
+  }, [categoryChanged]);
   const typeOptions = vendorTypeOptions([
     ...vendorCategoryOptions.map(([key]) => key),
     ...categories,
@@ -459,40 +556,18 @@ export function VendorRecord({
       "facebook" in staff
         ? text(staff.facebook)
         : text(vendor.responses.facebook ?? legacy.facebook),
+    mailing_address:
+      "mailing_address" in staff
+        ? text(staff.mailing_address)
+        : text(vendor.responses.mailing_address ?? legacy.mailing_address),
+    follower_count:
+      vendor.follower_count === null ? null : String(vendor.follower_count),
   };
   const requestedCount =
     "requested_spot_count" in staff
       ? vendor.requested_spot_count
       : (spotCountForSpace(profile.requested_space) ??
         vendor.requested_spot_count);
-  const paymentRows: [string, ReactNode][] = [
-    [
-      "Payment status",
-      payment
-        ? payment
-            .replace(/[_-]/g, " ")
-            .replace(/^./, (character) => character.toUpperCase())
-        : null,
-    ],
-    ["Total paid", amount(legacy.amount_paid)],
-    ["Requested spots", requestedCount],
-    [
-      "Paid before deadline",
-      vendor.paid_before_deadline === null
-        ? null
-        : vendor.paid_before_deadline
-          ? "Yes"
-          : "No",
-    ],
-  ];
-  if (hasAcceptance || paid)
-    paymentRows.push(["Amount due", amount(legacy.amount_due)]);
-  const methodRows: [string, ReactNode][] = [
-    ["Zelle", zelle ?? (reportedMethod === "zelle" ? "Recorded" : null)],
-    ["Cash", cash ?? (reportedMethod === "cash" ? "Recorded" : null)],
-  ];
-  if (paymentMethod && reportedMethod !== "cash" && reportedMethod !== "zelle")
-    methodRows.push(["Other method", paymentMethod]);
   const merchandise = optionalText(
     text(vendor.responses.merchandise ?? legacy.merchandise),
   );
@@ -534,7 +609,90 @@ export function VendorRecord({
       if (label) spots.set(label, spot);
     }
   }
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(pricingTime));
+  const boothPrice = vendorBoothPrice(
+    vendor.category,
+    profile.requested_space,
+    vendor.event_year,
+    today,
+  );
+  const subtotal =
+    typeof staff.payment_subtotal_cents === "number"
+      ? staff.payment_subtotal_cents
+      : legacy.amount_paid != null && !("payment_paid_cents" in staff)
+        ? null
+        : boothPrice;
+  const discount =
+    typeof staff.payment_discount_cents === "number"
+      ? staff.payment_discount_cents
+      : null;
+  const total =
+    subtotal === null ? null : Math.max(0, subtotal - (discount ?? 0));
+  const legacyPaid =
+    legacy.amount_paid == null || legacy.amount_paid === ""
+      ? null
+      : Number(legacy.amount_paid);
+  const paidCents =
+    typeof staff.payment_paid_cents === "number"
+      ? staff.payment_paid_cents
+      : legacyPaid !== null && Number.isFinite(legacyPaid)
+        ? Math.round(legacyPaid * 100)
+        : null;
+  const displayCents = (value: number | null) =>
+    value === null ? "-" : money.format(value / 100);
+  function openPayment(mode: "details" | "partial") {
+    setError("");
+    setPaymentDiscount(discount === null ? "" : (discount / 100).toFixed(2));
+    setPaymentPaid(paidCents === null ? "" : (paidCents / 100).toFixed(2));
+    setPaymentEdit(mode);
+  }
   const stage = vendorStages[vendor.stage];
+
+  useEffect(() => {
+    setHeaderActions(
+      <div className="detail-actions">
+        <button
+          className="button"
+          onClick={openEditor}
+          disabled={saving || categoryChanged}
+        >
+          <Pencil size={14} aria-hidden="true" /> Edit
+        </button>
+        <button
+          className="icon-button"
+          aria-label="Previous vendor"
+          title="Previous vendor"
+          disabled={!vendor.previous_id || saving || categoryChanged}
+          onClick={() =>
+            vendor.previous_id && moveRef.current(vendor.previous_id)
+          }
+        >
+          <ChevronUp size={17} aria-hidden="true" />
+        </button>
+        <button
+          className="icon-button"
+          aria-label="Next vendor"
+          title="Next vendor"
+          disabled={!vendor.next_id || saving || categoryChanged}
+          onClick={() => vendor.next_id && moveRef.current(vendor.next_id)}
+        >
+          <ChevronDown size={17} aria-hidden="true" />
+        </button>
+      </div>,
+    );
+    return () => setHeaderActions(null);
+  }, [
+    setHeaderActions,
+    saving,
+    categoryChanged,
+    vendor.previous_id,
+    vendor.next_id,
+  ]);
 
   function openEditor() {
     setError("");
@@ -552,6 +710,8 @@ export function VendorRecord({
       });
       setVendor(vendorDetailSchema.parse(await response.json()));
       setEditOpen(false);
+      setSectionEdit(null);
+      setPaymentEdit(null);
       setNotice("Vendor updated.");
       onSaved();
     } catch (failure) {
@@ -559,6 +719,34 @@ export function VendorRecord({
         failure instanceof ApiError
           ? failure.message
           : "Unable to save vendor changes. Try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveCategory() {
+    if (!categoryChanged || categoryDraft === undefined || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await apiFetch(path, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: categoryDraft,
+          expected_category: vendor.category,
+        }),
+      });
+      setVendor(vendorDetailSchema.parse(await response.json()));
+      setCategoryDraft(undefined);
+      setNotice("");
+      onSaved();
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to save vendor type. Try again.",
       );
     } finally {
       setSaving(false);
@@ -593,32 +781,6 @@ export function VendorRecord({
 
   return (
     <div className="detail-page live-detail vendor-detail">
-      <div className="detail-toolbar">
-        {back}
-        <div className="detail-actions">
-          <button className="button" onClick={openEditor} disabled={saving}>
-            <Pencil size={14} aria-hidden="true" /> Edit
-          </button>
-          <button
-            className="icon-button"
-            aria-label="Previous vendor"
-            title="Previous vendor"
-            disabled={!vendor.previous_id || saving}
-            onClick={() => vendor.previous_id && move(vendor.previous_id)}
-          >
-            <ChevronUp size={17} aria-hidden="true" />
-          </button>
-          <button
-            className="icon-button"
-            aria-label="Next vendor"
-            title="Next vendor"
-            disabled={!vendor.next_id || saving}
-            onClick={() => vendor.next_id && move(vendor.next_id)}
-          >
-            <ChevronDown size={17} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
       <div className="detail-grid">
         <div className="detail-main">
           <div className="detail-title">
@@ -637,10 +799,10 @@ export function VendorRecord({
                     <time dateTime={submitted.toISOString()}>
                       {submittedDateTime.format(submitted)}
                     </time>{" "}
-                    from Mexica New Year {vendor.event_year}
+                    from MNY ’{String(vendor.event_year).slice(-2)}
                   </>
                 ) : (
-                  <>Mexica New Year {vendor.event_year}</>
+                  <>MNY ’{String(vendor.event_year).slice(-2)}</>
                 )}
               </p>
             </div>
@@ -694,12 +856,12 @@ export function VendorRecord({
               </DropdownMenu>
             </div>
           </section>
-          {!editOpen && error && (
+          {!editOpen && !sectionEdit && !categoryChanged && error && (
             <p className="error" role="alert">
               {error}
             </p>
           )}
-          {notice && (
+          {notice && !categoryChanged && (
             <p className="vendor-save-notice" role="status">
               {notice}
             </p>
@@ -710,31 +872,94 @@ export function VendorRecord({
               aria-label="Business overview"
             >
               <h3>Business overview</h3>
-              <FactRows
-                rows={[
-                  [
-                    "Tribal affiliation",
-                    text(
-                      vendor.responses.tribal_affiliation ??
-                        legacy.tribal_affiliation,
-                    ),
-                  ],
-                ]}
-              />
-              {merchandise && (
-                <dl className="vendor-merchandise">
-                  <div className="fact-pair">
-                    <dt>Merchandise</dt>
-                    <dd>{merchandise}</dd>
-                  </div>
-                </dl>
-              )}
+              <p className="vendor-business-description">
+                {merchandise ?? "-"}
+              </p>
             </section>
             <section className="card detail-facts" aria-label="Payment">
-              <h3>Payment</h3>
-              <FactRows rows={paymentRows} />
-              <h4 className="vendor-payment-methods">Payment methods</h4>
-              <FactRows rows={methodRows} />
+              <div className="vendor-payment-heading">
+                <h3>Payment</h3>
+              </div>
+              <div className="vendor-payment-summary">
+                <div>
+                  <span className="vendor-payment-label">Subtotal</span>
+                  <span>
+                    {requestedCount === null
+                      ? ""
+                      : `${requestedCount} ${requestedCount === 1 ? "booth" : "booths"}`}
+                  </span>
+                  <span>{displayCents(subtotal)}</span>
+                </div>
+                {discount !== null && discount > 0 && (
+                  <div>
+                    <span>Discount</span>
+                    <span />
+                    <span>−{displayCents(discount)}</span>
+                  </div>
+                )}
+                <div className="vendor-payment-total">
+                  <span>Total</span>
+                  <span />
+                  <span>{displayCents(total)}</span>
+                </div>
+                <div className="vendor-payment-paid">
+                  <span className="vendor-payment-label">Paid</span>
+                  <span />
+                  <span>{displayCents(paidCents)}</span>
+                  <div className="vendor-payment-control">
+                    {paidCents !== null &&
+                    (paidCents > 0 ||
+                      typeof staff.payment_subtotal_cents === "number") ? (
+                      <button
+                        className="button vendor-payment-action"
+                        disabled={saving}
+                        onClick={() => openPayment("partial")}
+                      >
+                        Update
+                      </button>
+                    ) : (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          className="button vendor-payment-action"
+                          disabled={saving}
+                        >
+                          Mark as paid <ChevronDown size={14} />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          aria-label="Payment options"
+                        >
+                          <DropdownMenuItem
+                            className="dropdown-menu-item"
+                            disabled={total === null}
+                            onClick={() =>
+                              total !== null &&
+                              void save({
+                                payment_paid_cents: total,
+                                payment_subtotal_cents: subtotal,
+                              })
+                            }
+                          >
+                            Paid in full
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="dropdown-menu-item"
+                            onClick={() => openPayment("partial")}
+                          >
+                            Partial payment
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="dropdown-menu-item"
+                            onClick={() => openPayment("details")}
+                          >
+                            Add or edit discount
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
+                </div>
+              </div>
             </section>
           </div>
           <section
@@ -821,7 +1046,7 @@ export function VendorRecord({
               <h2 className="status-picker-label">Vendor type</h2>
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  className="status-picker-trigger"
+                  className="status-picker-trigger vendor-type-trigger"
                   aria-label={`Vendor type: ${displayedType}`}
                   disabled={saving}
                 >
@@ -832,11 +1057,16 @@ export function VendorRecord({
                   <DropdownMenuRadioGroup
                     value={displayedType}
                     onValueChange={(category) => {
-                      if (category !== displayedType)
-                        void save({
-                          category,
-                          expected_category: vendor.category,
-                        });
+                      if (category !== displayedType) {
+                        setError("");
+                        setNotice("");
+                        setCategoryDraft(
+                          vendorTypeLabel(category) ===
+                            vendorTypeLabel(vendor.category)
+                            ? undefined
+                            : category,
+                        );
+                      }
                     }}
                   >
                     {typeOptions.map((label) => (
@@ -866,8 +1096,22 @@ export function VendorRecord({
               </p>
             </section>
           )}
-          <section>
-            <h2>Contact</h2>
+          <section className="vendor-contact-section">
+            <div className="vendor-sidebar-section-head">
+              <h2>Contact</h2>
+              <button
+                className="icon-button vendor-section-edit"
+                aria-label="Edit contact and business address"
+                title="Edit contact and business address"
+                disabled={saving || categoryChanged}
+                onClick={() => {
+                  setError("");
+                  setSectionEdit("contact");
+                }}
+              >
+                <MoreHorizontal size={17} aria-hidden="true" />
+              </button>
+            </div>
             <h3>{contactName ?? "-"}</h3>
             {contactEmail && (
               <a
@@ -899,7 +1143,21 @@ export function VendorRecord({
             )}
           </section>
           <section aria-label="Online Presence">
-            <h2>Online Presence</h2>
+            <div className="vendor-sidebar-section-head">
+              <h2>Online Presence</h2>
+              <button
+                className="icon-button vendor-section-edit"
+                aria-label="Edit online presence"
+                title="Edit online presence"
+                disabled={saving || categoryChanged}
+                onClick={() => {
+                  setError("");
+                  setSectionEdit("online");
+                }}
+              >
+                <MoreHorizontal size={17} aria-hidden="true" />
+              </button>
+            </div>
             <dl className="vendor-followers">
               <dt>Total followers</dt>
               <dd>{vendor.follower_count?.toLocaleString("en-US") ?? "-"}</dd>
@@ -930,11 +1188,122 @@ export function VendorRecord({
       </div>
       {editOpen && (
         <VendorEdit
+          title="Edit vendor"
+          fields={profileFields}
           profile={profile}
           close={() => setEditOpen(false)}
           save={(changes) => void save(changes)}
           saving={saving}
           error={error}
+        />
+      )}
+      {paymentEdit && (
+        <Modal
+          title={paymentEdit === "partial" ? "Partial payment" : "Edit payment"}
+          close={() => setPaymentEdit(null)}
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const cents = (value: string) =>
+                value === "" ? null : Math.round(Number(value) * 100);
+              if (paymentEdit === "partial") {
+                const paid = cents(paymentPaid);
+                const nextDiscount = cents(paymentDiscount);
+                const nextTotal =
+                  subtotal === null
+                    ? null
+                    : Math.max(0, subtotal - (nextDiscount ?? 0));
+                void save({
+                  payment_paid_cents: paid,
+                  payment_discount_cents: nextDiscount,
+                  ...(paid !== null && nextTotal !== null && paid >= nextTotal
+                    ? { payment_subtotal_cents: subtotal }
+                    : { payment_subtotal_cents: null }),
+                });
+              } else
+                void save({
+                  payment_discount_cents: cents(paymentDiscount),
+                });
+            }}
+          >
+            <div className="composer-body vendor-payment-form">
+              {paymentEdit === "details" || paidCents !== null ? (
+                <>
+                  <label>
+                    Discount (optional)
+                    <input
+                      type="number"
+                      min="0"
+                      max={subtotal === null ? undefined : subtotal / 100}
+                      step="0.01"
+                      value={paymentDiscount}
+                      onChange={(event) =>
+                        setPaymentDiscount(event.target.value)
+                      }
+                    />
+                  </label>
+                </>
+              ) : null}
+              {paymentEdit === "partial" && (
+                <label>
+                  Total amount paid
+                  <input
+                    type="number"
+                    min="0"
+                    max="21474836.47"
+                    step="0.01"
+                    required
+                    value={paymentPaid}
+                    onChange={(event) => setPaymentPaid(event.target.value)}
+                  />
+                </label>
+              )}
+              {error && (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="button"
+                onClick={() => setPaymentEdit(null)}
+              >
+                Cancel
+              </button>
+              <button className="button primary" disabled={saving}>
+                Save
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {sectionEdit && (
+        <VendorEdit
+          title={
+            sectionEdit === "contact"
+              ? "Edit contact and business address"
+              : "Edit online presence"
+          }
+          fields={sectionEdit === "contact" ? contactFields : onlineFields}
+          profile={profile}
+          close={() => setSectionEdit(null)}
+          save={(changes) => void save(changes)}
+          saving={saving}
+          error={error}
+        />
+      )}
+      {categoryChanged && (
+        <EditConfirmationBar
+          message={error || "Unsaved changes"}
+          saving={saving}
+          onCancel={() => {
+            setCategoryDraft(undefined);
+            setError("");
+          }}
+          onSave={() => void saveCategory()}
         />
       )}
     </div>
