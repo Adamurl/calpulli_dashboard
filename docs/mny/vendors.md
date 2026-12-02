@@ -28,6 +28,10 @@ Historical detail contains the original vendor under `responses.legacy_vendor` a
 
 Profile edits accept `business_name`, `category`, `contact_name`, `email`, `phone`, `requested_space`, `website`, `instagram`, and `facebook`. The `staff_note` field remains available for editing the previous single-note format. An omitted field keeps its value. A null or blank value clears the field. Requested space, links, and the note are stored under `responses.staff_details` alongside the imported responses.
 
+The vendor detail type selector saves the displayed, normalized category through the profile PATCH endpoint. It includes `expected_category`, which must match the stored value, including null, or the server returns 409 without applying changes.
+
+Accept and Deny save the application decision through `POST /api/v1/mny/vendors/{id}/decision?event_year=2027`. The detail page includes `expected_stage` so staff can correct a previous decision. The server locks the record and returns 409 if its stage changed since loading. Repeating the same decision is safe and preserves its timestamp. Requests without `expected_stage` can only decide an application awaiting review, or repeat its recorded decision. These actions do not send email or modify imported email history. Acceptance and denial letter sending remains disabled.
+
 Post a comment with a nonblank `body` of at most 10,000 characters. Vendor detail includes saved comments in `responses.comments`.
 
 ## Data tables
@@ -55,6 +59,14 @@ Revision 0008 adds year-scoped booth inventory. Rerun the 2026 archive after upg
 
 ## Bulk editing
 
-Select vendors in the table and choose **Bulk edit** to change each vendor's category or application status. The status control above the grid sets one status for all selected vendors. Save up to 100 changed records at once. The server saves the group in one transaction and rejects it if a selected record has changed since selection. Refresh the list and select the records again after a conflict. Changing application status does not send email.
+Select up to 100 vendors in the table and choose **Bulk edit** to open a dedicated spreadsheet page. The URL preserves the selected IDs and event year for refresh and login. `GET /api/v1/mny/vendors` accepts repeated `ids` query parameters, up to 100 UUIDs, to load this selection within the requested year.
+
+Edit business name, contact name, vendor type, application status, total followers, and requested spots in the grid. Booth assignments and payment history remain read-only. Text and dropdown edits show the new value directly. Only numeric edits show the previous value and an arrow to the new value. A floating Save/Discard bar stays visible while changes are pending. Focused cells have a blue outline and white background. Arrow keys move between cells; Enter focuses the cell's editor. Discard restores the last saved values. Save keeps the editor open and confirms success with a toast. Failed saves preserve edits and show an error. The editor's Back button warns before discarding pending edits. Sidebar navigation, browser Back, and browser reload also warn while edits are unsaved. Navigation is blocked during a save.
+
+The server saves the group in one transaction and rejects it if a selected record has changed since loading. Refresh the list and select the records again after a conflict. Changing application status does not send email.
 
 `GET /api/v1/mny/vendors/categories` returns recorded category values. `POST /api/v1/mny/vendors/bulk-edit?event_year=2027` accepts `items` with each vendor's ID, expected stage and category, and the changed stage or category. The category options include values from the previous MNY vendor dashboard. Staff authorization is required for both endpoints.
+
+The sidebar automatically switches to icon mode when entering bulk editing. The panel icon expands or collapses it. In icon mode, the Presentations and Mexica New Year icons open menus to their right on hover or click, preserving access to each subpage.
+
+Additional bulk fields are `business_name`, `contact_name`, `follower_count`, and `requested_spot_count`. Each supplied field requires its corresponding `expected_business_name`, `expected_contact_name`, `expected_follower_count`, or `expected_requested_spot_count`. Counts accept null or integers from 0 through 2147483647. Stale values reject the entire batch. Requested spot counts are staff overrides stored under `responses.staff_details.requested_spot_count`; explicit null and zero are honored by vendor detail and statistics. Imported responses, actual booth assignments, and payment history are preserved.

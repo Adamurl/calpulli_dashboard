@@ -587,3 +587,266 @@ def test_bulk_edit_validates_records_and_rejects_duplicate_ids():
     with pytest.raises(ValidationError):
         VendorBulkEdit.model_validate({"items": [{**item, "stage": None}]})
     assert VendorBulkEdit.model_validate({"items": [item]}).items[0].stage == "accepted"
+
+
+@pytest.mark.integration
+def test_detail_status_and_type_updates_reject_stale_changes(pg_session, database_url, staff_auth):
+    apply_import(
+        pg_session,
+        [
+            {
+                "event_year": 2027,
+                "source": "form_csv",
+                "source_key": "detail-update-test",
+                "category": "A&C",
+                "responses": {"merchandise": "Fictional baskets"},
+            }
+        ],
+    )
+    app = create_app(
+        Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
+    )
+    app.dependency_overrides[get_session] = lambda: pg_session
+    headers = {"Authorization": "Bearer vendor-test-token"}
+    params = {"event_year": 2027}
+    with TestClient(app) as client:
+        vendor = client.get(API, params=params, headers=headers).json()["items"][0]
+        path = f"{API}/{vendor['id']}"
+        for year, selected_id, total in [
+            (2027, vendor["id"], 1),
+            (2026, vendor["id"], 0),
+            (2027, "99999999-9999-4999-8999-999999999999", 0),
+        ]:
+            filtered = client.get(
+                API, params={"event_year": year, "ids": selected_id}, headers=headers
+            )
+            assert filtered.status_code == 200
+            assert filtered.json()["total"] == total
+        for status, expected in [("accepted", "applied"), ("declined", "accepted")]:
+            response = client.post(
+                f"{path}/decision",
+                params=params,
+                headers=headers,
+                json={"status": status, "expected_stage": expected},
+            )
+            assert response.status_code == 200
+            assert response.json()["stage"] == status
+            assert set(response.json()["responses"]) == {"merchandise", "decision"}
+        assert (
+            client.post(
+                f"{path}/decision",
+                params=params,
+                headers=headers,
+                json={"status": "accepted", "expected_stage": "applied"},
+            ).status_code
+            == 409
+        )
+        assert client.get(path, params=params, headers=headers).json()["stage"] == "declined"
+        change = {"category": "Food", "expected_category": "A&C"}
+        assert client.patch(path, params=params, headers=headers, json=change).status_code == 200
+        assert (
+            client.patch(
+                path,
+                params=params,
+                headers=headers,
+                json={"category": "Other", "expected_category": "A&C"},
+            ).status_code
+            == 409
+        )
+        saved = client.get(path, params=params, headers=headers).json()
+        assert saved["category"] == "Food"
+        assert "expected_category" not in saved["responses"].get("staff_details", {})
+        assert (
+            client.patch(
+                path, params={"event_year": 2026}, headers=headers, json=change
+            ).status_code
+            == 404
+        )
+        assert client.patch(path, params=params, json=change).status_code == 401
+
+
+def test_vendor_id_filter_rejects_invalid_and_oversized_selection(staff_auth):
+    app = create_app(
+        Settings(_env_file=None, database_url=UNAVAILABLE_URL, **staff_auth("vendor-test-token"))
+    )
+    headers = {"Authorization": "Bearer vendor-test-token"}
+    with TestClient(app) as client:
+        for ids in [["invalid"], ["99999999-9999-4999-8999-999999999999"] * 101]:
+            response = client.get(API, params={"event_year": 2027, "ids": ids}, headers=headers)
+            assert response.status_code == 422
+
+
+def test_bulk_profile_fields_require_expected_values_and_strict_counts():
+    from pydantic import ValidationError
+
+    from app.modules.mny.router import VendorBulkEditItem
+
+    base = {
+        "id": "33333333-3333-4333-8333-000000000000",
+        "expected_stage": "applied",
+        "expected_category": None,
+    }
+    for field in ("business_name", "contact_name", "follower_count", "requested_spot_count"):
+        with pytest.raises(ValidationError):
+            VendorBulkEditItem.model_validate({**base, field: None})
+        with pytest.raises(ValidationError):
+            VendorBulkEditItem.model_validate(
+                {**base, "stage": "accepted", f"expected_{field}": None}
+            )
+        item = VendorBulkEditItem.model_validate({**base, field: None, f"expected_{field}": None})
+        assert getattr(item, field) is None
+    for field in ("follower_count", "requested_spot_count"):
+        for invalid in (-1, True, 1.5, "2", 2147483648):
+            with pytest.raises(ValidationError):
+                VendorBulkEditItem.model_validate(
+                    {**base, field: invalid, f"expected_{field}": None}
+                )
+        assert (
+            getattr(
+                VendorBulkEditItem.model_validate({**base, field: 0, f"expected_{field}": None}),
+                field,
+            )
+            == 0
+        )
+
+
+@pytest.mark.parametrize("value,expected", [(0, 0), (5, 5), (None, None), (True, None), (-1, None)])
+def test_requested_count_override_takes_precedence_over_space_and_history(value, expected):
+    from app.modules.mny.legacy import requested_spot_count
+
+    assert (
+        requested_spot_count(
+            {
+                "booth_size_requested": "20 x 20",
+                "staff_details": {"requested_space": "10 x 20", "requested_spot_count": value},
+            },
+            7,
+        )
+        == expected
+    )
+
+
+@pytest.mark.integration
+def test_bulk_profile_edits_are_atomic_and_preserve_imported_history(
+    pg_session, database_url, staff_auth
+):
+    imported = {
+        "booth_size_requested": "20 x 10",
+        "legacy_vendor": {"requested_spot_count": 7, "spot_numbers": ["A1"], "amount_paid": "125"},
+    }
+    apply_import(
+        pg_session,
+        [
+            {
+                "event_year": 2027,
+                "source": "form_csv",
+                "source_key": "profile-a",
+                "business_name": "A",
+                "contact_name": "Original Contact",
+                "follower_count": 10,
+                "responses": imported,
+            },
+            {
+                "event_year": 2027,
+                "source": "form_csv",
+                "source_key": "profile-b",
+                "business_name": "B",
+                "responses": {},
+            },
+        ],
+    )
+    app = create_app(
+        Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
+    )
+    app.dependency_overrides[get_session] = lambda: pg_session
+    headers = {"Authorization": "Bearer vendor-test-token"}
+    params = {"event_year": 2027}
+    with TestClient(app) as client:
+        first, second = client.get(API, params=params, headers=headers).json()["items"]
+        changes = [
+            {
+                "id": first["id"],
+                "expected_stage": first["stage"],
+                "expected_category": first["category"],
+                "business_name": " Updated Vendor ",
+                "expected_business_name": "A",
+                "contact_name": "Updated Contact",
+                "expected_contact_name": "Original Contact",
+                "follower_count": 0,
+                "expected_follower_count": 10,
+                "requested_spot_count": 5,
+                "expected_requested_spot_count": 2,
+            },
+            {
+                "id": second["id"],
+                "expected_stage": second["stage"],
+                "expected_category": second["category"],
+                "business_name": "Updated B",
+                "expected_business_name": "Stale B",
+            },
+        ]
+        endpoint = f"{API}/bulk-edit"
+        assert (
+            client.post(
+                endpoint, params=params, headers=headers, json={"items": changes}
+            ).status_code
+            == 409
+        )
+        unchanged = client.get(f"{API}/{first['id']}", params=params, headers=headers).json()
+        assert unchanged["business_name"] == "A"
+        assert unchanged["follower_count"] == 10
+        changes[1]["expected_business_name"] = "B"
+        assert (
+            client.post(
+                endpoint, params=params, headers=headers, json={"items": changes}
+            ).status_code
+            == 200
+        )
+        saved = client.get(f"{API}/{first['id']}", params=params, headers=headers).json()
+        assert saved["business_name"] == "Updated Vendor"
+        assert saved["contact_name"] == "Updated Contact"
+        assert saved["follower_count"] == 0
+        assert saved["requested_spot_count"] == 5
+        assert saved["responses"]["legacy_vendor"] == imported["legacy_vendor"]
+        assert saved["responses"]["booth_size_requested"] == "20 x 10"
+        assert saved["assigned_spot_labels"] == ["A1"]
+        assert (
+            client.get(f"{API}/statistics", params=params, headers=headers).json()[
+                "requested_spots"
+            ]
+            == 5
+        )
+        assert (
+            client.post(
+                endpoint, params=params, headers=headers, json={"items": changes}
+            ).status_code
+            == 409
+        )
+        clear = {
+            "id": first["id"],
+            "expected_stage": saved["stage"],
+            "expected_category": saved["category"],
+            "business_name": "",
+            "expected_business_name": "Updated Vendor",
+            "contact_name": None,
+            "expected_contact_name": "Updated Contact",
+            "follower_count": None,
+            "expected_follower_count": 0,
+            "requested_spot_count": None,
+            "expected_requested_spot_count": 5,
+        }
+        assert (
+            client.post(
+                endpoint, params=params, headers=headers, json={"items": [clear]}
+            ).status_code
+            == 200
+        )
+        cleared = client.get(f"{API}/{first['id']}", params=params, headers=headers).json()
+        assert all(
+            cleared[field] is None
+            for field in ("business_name", "contact_name", "follower_count", "requested_spot_count")
+        )
+        statistics = client.get(f"{API}/statistics", params=params, headers=headers).json()
+        assert statistics["requested_spots"] is None
+        assert statistics["assigned_spots"] == 1
+        assert statistics["total_paid"] == 125.0

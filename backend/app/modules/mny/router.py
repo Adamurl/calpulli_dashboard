@@ -68,6 +68,8 @@ class VendorDetail(VendorSummary):
 
 
 ProfileText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+VendorCount = Annotated[int, Field(strict=True, ge=0, le=2147483647)]
+BULK_PROFILE_FIELDS = ("business_name", "contact_name", "follower_count", "requested_spot_count")
 
 
 class VendorPatch(BaseModel):
@@ -75,6 +77,7 @@ class VendorPatch(BaseModel):
 
     business_name: ProfileText | None = None
     category: ProfileText | None = None
+    expected_category: str | None = None
     contact_name: ProfileText | None = None
     email: ProfileText | None = None
     phone: ProfileText | None = None
@@ -91,6 +94,7 @@ class VendorDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["accepted", "declined"]
+    expected_stage: VendorStage | None = None
 
 
 class VendorBulkEditItem(BaseModel):
@@ -101,13 +105,24 @@ class VendorBulkEditItem(BaseModel):
     expected_category: str | None
     stage: Literal["applied", "accepted", "declined"] | None = None
     category: ProfileText | None = None
+    business_name: ProfileText | None = None
+    expected_business_name: str | None = None
+    contact_name: ProfileText | None = None
+    expected_contact_name: str | None = None
+    follower_count: VendorCount | None = None
+    expected_follower_count: VendorCount | None = None
+    requested_spot_count: VendorCount | None = None
+    expected_requested_spot_count: VendorCount | None = None
 
     @model_validator(mode="after")
     def validate_changes(self):
-        if not self.model_fields_set.intersection({"stage", "category"}):
+        if not self.model_fields_set.intersection({"stage", "category", *BULK_PROFILE_FIELDS}):
             raise ValueError("At least one change is required")
         if "stage" in self.model_fields_set and self.stage is None:
             raise ValueError("Stage cannot be null")
+        for field in BULK_PROFILE_FIELDS:
+            if (field in self.model_fields_set) != (f"expected_{field}" in self.model_fields_set):
+                raise ValueError(f"{field} and expected_{field} must be supplied together")
         return self
 
 
@@ -163,11 +178,14 @@ def list_vendors(
     stage: VendorStage | None = None,
     sort: Literal["name", "received", "contact", "category", "stage"] = "name",
     direction: Literal["asc", "desc"] = "asc",
+    ids: Annotated[list[UUID] | None, Query(max_length=100)] = None,
 ) -> VendorList:
     stage_value = vendor_stage()
     matching = select(VendorApplication, stage_value).where(
         VendorApplication.event_year == event_year
     )
+    if ids is not None:
+        matching = matching.where(VendorApplication.id.in_(ids))
     if stage is not None:
         matching = matching.where(stage_value == stage.value)
     if term := q.strip():
@@ -254,10 +272,31 @@ def bulk_edit_vendors(
                     raise HTTPException(
                         409, "A selected vendor changed. Refresh the list and try again."
                     )
+                current = VendorSummary.from_record(record, VendorStage(stages[item.id]))
+                for field in BULK_PROFILE_FIELDS:
+                    if field in item.model_fields_set and getattr(current, field) != getattr(
+                        item, f"expected_{field}"
+                    ):
+                        raise HTTPException(
+                            409, "A selected vendor changed. Refresh the list and try again."
+                        )
             for item in payload.items:
                 record = by_id[item.id]
                 if "category" in item.model_fields_set:
                     record.category = item.category or None
+                for field in ("business_name", "contact_name", "follower_count"):
+                    if field in item.model_fields_set:
+                        value = getattr(item, field)
+                        setattr(record, field, value if value != "" else None)
+                if "requested_spot_count" in item.model_fields_set:
+                    staff = record.responses.get("staff_details")
+                    record.responses = {
+                        **record.responses,
+                        "staff_details": {
+                            **(staff if isinstance(staff, dict) else {}),
+                            "requested_spot_count": item.requested_spot_count,
+                        },
+                    }
                 if item.stage is not None and item.stage != stages[item.id]:
                     record.responses = {
                         **record.responses,
@@ -275,22 +314,27 @@ def bulk_edit_vendors(
 def get_statistics(session: DbSession, event_year: EventYear) -> VendorStatistics:
     try:
         rows = session.execute(
-            select(
-                VendorApplication.responses["legacy_vendor"],
-                VendorApplication.responses["linked_spots"],
-            ).where(VendorApplication.event_year == event_year)
+            select(VendorApplication.responses).where(VendorApplication.event_year == event_year)
         )
         total_vendors = 0
         total_paid: Decimal | None = None
         requested_spots: int | None = None
         assigned_spots: int | None = None
-        for vendor, links in rows:
+        for (responses,) in rows:
             total_vendors += 1
-            facts = LegacyVendorFacts.from_snapshot(vendor, links)
+            facts = LegacyVendorFacts.from_snapshot(
+                responses.get("legacy_vendor"), responses.get("linked_spots")
+            )
             if facts.amount_paid is not None:
                 total_paid = (total_paid or Decimal(0)) + facts.amount_paid
-            if facts.requested_count is not None:
-                requested_spots = (requested_spots or 0) + facts.requested_count
+            staff = responses.get("staff_details")
+            requested = (
+                requested_spot_count(responses, facts.requested_count)
+                if isinstance(staff, dict) and "requested_spot_count" in staff
+                else facts.requested_count
+            )
+            if requested is not None:
+                requested_spots = (requested_spots or 0) + requested
             if facts.assigned_count is not None:
                 assigned_spots = (assigned_spots or 0) + facts.assigned_count
     except OperationalError:
@@ -388,6 +432,11 @@ def update_vendor(
         with session.begin():
             record = vendor_record(vendor_id, session, event_year, lock=True)
             changes = payload.model_dump(exclude_unset=True)
+            if "expected_category" in changes:
+                if record.category != changes.pop("expected_category"):
+                    raise HTTPException(
+                        409, "Vendor type changed. Refresh the vendor and try again."
+                    )
             for field in ("business_name", "category", "contact_name", "email", "phone"):
                 if field in changes:
                     setattr(record, field, changes.pop(field) or None)
@@ -419,7 +468,11 @@ def decide_vendor(
             decision = record.responses.get("decision")
             if isinstance(decision, dict) and decision.get("status") == payload.status:
                 return vendor_detail(record, session)
-            if current != VendorStage.APPLIED.value:
+            if payload.expected_stage is not None and current != payload.expected_stage.value:
+                raise HTTPException(
+                    409, "Application status changed. Refresh the vendor and try again."
+                )
+            if payload.expected_stage is None and current != VendorStage.APPLIED.value:
                 raise HTTPException(409, "This application is no longer awaiting a decision")
             record.responses = {
                 **record.responses,

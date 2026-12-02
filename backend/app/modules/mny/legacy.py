@@ -75,6 +75,9 @@ def requested_spot_count(responses: dict, recorded: int | None) -> int | None:
     legacy = responses.get("legacy_vendor")
     staff = staff if isinstance(staff, dict) else {}
     legacy = legacy if isinstance(legacy, dict) else {}
+    if "requested_spot_count" in staff:
+        count = staff["requested_spot_count"]
+        return count if type(count) is int and count >= 0 else None
     space = (
         staff.get("requested_space")
         if "requested_space" in staff
