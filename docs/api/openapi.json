@@ -151,6 +151,122 @@
         "title": "AuthenticatedUser",
         "type": "object"
       },
+      "ContactMessagePage": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ContactMessageRead"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "previous_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Offset"
+          }
+        },
+        "required": [
+          "messages",
+          "previous_offset",
+          "next_offset"
+        ],
+        "title": "ContactMessagePage",
+        "type": "object"
+      },
+      "ContactMessageRead": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "first_name": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "message": {
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "id",
+          "received_at"
+        ],
+        "title": "ContactMessageRead",
+        "type": "object"
+      },
       "DraftEdit": {
         "additionalProperties": false,
         "properties": {
@@ -214,6 +330,31 @@
           }
         },
         "title": "DraftEdit",
+        "type": "object"
+      },
+      "EmailBody": {
+        "additionalProperties": false,
+        "properties": {
+          "body_text": {
+            "maxLength": 30000,
+            "minLength": 1,
+            "title": "Body Text",
+            "type": "string"
+          },
+          "format": {
+            "default": "plain",
+            "enum": [
+              "plain",
+              "markdown"
+            ],
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body_text"
+        ],
+        "title": "EmailBody",
         "type": "object"
       },
       "EmailEvent": {
@@ -609,6 +750,159 @@
           "status"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "MailboxAttachment": {
+        "properties": {
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "size",
+          "content_type"
+        ],
+        "title": "MailboxAttachment",
+        "type": "object"
+      },
+      "MailboxMessage": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "body_text": {
+            "title": "Body Text",
+            "type": "string"
+          },
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "has_attachments": {
+            "title": "Has Attachments",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "recipients": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recipients",
+            "type": "array"
+          },
+          "reply_to": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reply To",
+            "type": "array"
+          },
+          "sender": {
+            "title": "Sender",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "conversation_id",
+          "subject",
+          "sender",
+          "recipients",
+          "at",
+          "body_text",
+          "has_attachments"
+        ],
+        "title": "MailboxMessage",
+        "type": "object"
+      },
+      "MailboxPage": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/MailboxMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "next_skip": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Skip"
+          }
+        },
+        "required": [
+          "messages",
+          "next_skip"
+        ],
+        "title": "MailboxPage",
+        "type": "object"
+      },
+      "MailboxStatistics": {
+        "properties": {
+          "awaiting_reply": {
+            "title": "Awaiting Reply",
+            "type": "integer"
+          },
+          "daily_received": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Daily Received",
+            "type": "array"
+          },
+          "previously_received": {
+            "title": "Previously Received",
+            "type": "integer"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "received",
+          "previously_received",
+          "awaiting_reply",
+          "daily_received"
+        ],
+        "title": "MailboxStatistics",
         "type": "object"
       },
       "ManualDraftCreate": {
@@ -1982,11 +2276,8 @@
       "PresentationStatistics": {
         "properties": {
           "days": {
-            "enum": [
-              1,
-              7,
-              30
-            ],
+            "maximum": 92.0,
+            "minimum": 1.0,
             "title": "Days",
             "type": "integer"
           },
@@ -2211,6 +2502,30 @@
         "title": "PresentationSummary",
         "type": "object"
       },
+      "SendReceipt": {
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "message_id": {
+            "title": "Message Id",
+            "type": "string"
+          },
+          "status": {
+            "const": "accepted",
+            "default": "accepted",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id",
+          "conversation_id"
+        ],
+        "title": "SendReceipt",
+        "type": "object"
+      },
       "SpotList": {
         "properties": {
           "event_year": {
@@ -2331,7 +2646,7 @@
             "items": {
               "type": "integer"
             },
-            "maxItems": 30,
+            "maxItems": 92,
             "minItems": 1,
             "title": "Current",
             "type": "array"
@@ -2350,7 +2665,7 @@
             "items": {
               "type": "integer"
             },
-            "maxItems": 30,
+            "maxItems": 92,
             "minItems": 1,
             "title": "Previous",
             "type": "array"
@@ -2443,6 +2758,247 @@
         "title": "TemplateRead",
         "type": "object"
       },
+      "TestEmail": {
+        "additionalProperties": false,
+        "properties": {
+          "body_html": {
+            "anyOf": [
+              {
+                "maxLength": 100000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Html"
+          },
+          "body_text": {
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Body Text",
+            "type": "string"
+          },
+          "recipient": {
+            "maxLength": 320,
+            "title": "Recipient",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient",
+          "subject",
+          "body_text"
+        ],
+        "title": "TestEmail",
+        "type": "object"
+      },
+      "VendorActivity": {
+        "properties": {
+          "current": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Current",
+            "type": "array"
+          },
+          "previous": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Previous",
+            "type": "array"
+          }
+        },
+        "required": [
+          "current",
+          "previous"
+        ],
+        "title": "VendorActivity",
+        "type": "object"
+      },
+      "VendorBulkEdit": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VendorBulkEditItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "VendorBulkEdit",
+        "type": "object"
+      },
+      "VendorBulkEditItem": {
+        "additionalProperties": false,
+        "properties": {
+          "business_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Name"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "contact_name": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Name"
+          },
+          "expected_business_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Business Name"
+          },
+          "expected_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Category"
+          },
+          "expected_contact_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Contact Name"
+          },
+          "expected_follower_count": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Follower Count"
+          },
+          "expected_requested_spot_count": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Requested Spot Count"
+          },
+          "expected_stage": {
+            "$ref": "#/components/schemas/VendorStage"
+          },
+          "follower_count": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follower Count"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "requested_spot_count": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested Spot Count"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "applied",
+                  "accepted",
+                  "declined"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "id",
+          "expected_stage",
+          "expected_category"
+        ],
+        "title": "VendorBulkEditItem",
+        "type": "object"
+      },
       "VendorComment": {
         "additionalProperties": false,
         "properties": {
@@ -2485,6 +3041,34 @@
           "body"
         ],
         "title": "VendorCommentCreate",
+        "type": "object"
+      },
+      "VendorDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_stage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VendorStage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "accepted",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "VendorDecision",
         "type": "object"
       },
       "VendorDetail": {
@@ -2769,6 +3353,17 @@
             ],
             "title": "Email"
           },
+          "expected_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Category"
+          },
           "facebook": {
             "anyOf": [
               {
@@ -2781,6 +3376,19 @@
             ],
             "title": "Facebook"
           },
+          "follower_count": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follower Count"
+          },
           "instagram": {
             "anyOf": [
               {
@@ -2792,6 +3400,57 @@
               }
             ],
             "title": "Instagram"
+          },
+          "mailing_address": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mailing Address"
+          },
+          "payment_discount_cents": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Discount Cents"
+          },
+          "payment_paid_cents": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Paid Cents"
+          },
+          "payment_subtotal_cents": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Subtotal Cents"
           },
           "phone": {
             "anyOf": [
@@ -2849,8 +3508,7 @@
         "enum": [
           "applied",
           "accepted",
-          "paid",
-          "spot_assigned",
+          "declined",
           "unknown"
         ],
         "title": "VendorStage",
@@ -3051,6 +3709,195 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/gmail/callback": {
+      "get": {
+        "operationId": "callback_api_gmail_callback_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 8192,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Callback",
+        "tags": [
+          "gmail"
+        ]
+      }
+    },
+    "/api/gmail/connect": {
+      "post": {
+        "operationId": "connect_api_gmail_connect_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Connect",
+        "tags": [
+          "gmail"
+        ]
+      }
+    },
+    "/api/gmail/status": {
+      "get": {
+        "operationId": "status_api_gmail_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Status",
+        "tags": [
+          "gmail"
+        ]
+      }
+    },
+    "/api/gmail/test-send": {
+      "post": {
+        "operationId": "test_send_api_gmail_test_send_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Test Send",
+        "tags": [
+          "gmail"
+        ]
+      }
+    },
     "/api/v1/auth/me": {
       "get": {
         "operationId": "current_user_api_v1_auth_me_get",
@@ -3084,6 +3931,56 @@
         "summary": "Current User",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/contact-messages": {
+      "get": {
+        "operationId": "list_contact_messages_api_v1_contact_messages_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483628,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactMessagePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Contact Messages",
+        "tags": [
+          "contact-messages"
         ]
       }
     },
@@ -3156,6 +4053,53 @@
         "summary": "Ready",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/v1/integrations/wix/contact": {
+      "post": {
+        "operationId": "receive_contact_message_api_v1_integrations_wix_contact_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "enum": [
+                          "created",
+                          "duplicate"
+                        ],
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "title": "Response Receive Contact Message Api V1 Integrations Wix Contact Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Receive Contact Message",
+        "tags": [
+          "wix"
         ]
       }
     },
@@ -3351,6 +4295,27 @@
               "title": "Direction",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ids"
+            }
           }
         ],
         "responses": {
@@ -3381,6 +4346,170 @@
           }
         ],
         "summary": "List Vendors",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/vendors/activity": {
+      "get": {
+        "operationId": "get_vendor_activity_api_v1_mny_vendors_activity_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_year",
+            "required": true,
+            "schema": {
+              "maximum": 9999,
+              "minimum": 2000,
+              "title": "Event Year",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 92,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorActivity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Vendor Activity",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/vendors/bulk-edit": {
+      "post": {
+        "operationId": "bulk_edit_vendors_api_v1_mny_vendors_bulk_edit_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_year",
+            "required": true,
+            "schema": {
+              "maximum": 9999,
+              "minimum": 2000,
+              "title": "Event Year",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorBulkEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Bulk Edit Vendors Api V1 Mny Vendors Bulk Edit Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Bulk Edit Vendors",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/vendors/categories": {
+      "get": {
+        "operationId": "vendor_categories_api_v1_mny_vendors_categories_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Vendor Categories Api V1 Mny Vendors Categories Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Vendor Categories",
         "tags": [
           "mny"
         ]
@@ -3627,6 +4756,490 @@
         "summary": "Add Vendor Comment",
         "tags": [
           "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/vendors/{vendor_id}/decision": {
+      "post": {
+        "operationId": "decide_vendor_api_v1_mny_vendors__vendor_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vendor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vendor Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_year",
+            "required": true,
+            "schema": {
+              "maximum": 9999,
+              "minimum": 2000,
+              "title": "Event Year",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VendorDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Decide Vendor",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/outlook/capabilities": {
+      "get": {
+        "operationId": "capabilities_api_v1_outlook_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Capabilities",
+        "tags": [
+          "outlook"
+        ]
+      }
+    },
+    "/api/v1/outlook/conversations/{conversation_id}": {
+      "get": {
+        "operationId": "conversation_api_v1_outlook_conversations__conversation_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "title": "Conversation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MailboxMessage"
+                  },
+                  "title": "Response Conversation Api V1 Outlook Conversations  Conversation Id  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Conversation",
+        "tags": [
+          "outlook"
+        ]
+      }
+    },
+    "/api/v1/outlook/messages": {
+      "get": {
+        "operationId": "messages_api_v1_outlook_messages_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "default": "inbox",
+              "enum": [
+                "inbox",
+                "sentitems"
+              ],
+              "title": "Folder",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "skip",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Skip",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "contact",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 320,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contact"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Messages",
+        "tags": [
+          "outlook"
+        ]
+      }
+    },
+    "/api/v1/outlook/messages/{message_id}/attachments": {
+      "get": {
+        "operationId": "attachments_api_v1_outlook_messages__message_id__attachments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "title": "Message Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MailboxAttachment"
+                  },
+                  "title": "Response Attachments Api V1 Outlook Messages  Message Id  Attachments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Attachments",
+        "tags": [
+          "outlook"
+        ]
+      }
+    },
+    "/api/v1/outlook/messages/{message_id}/attachments/{attachment_id}": {
+      "get": {
+        "operationId": "download_api_v1_outlook_messages__message_id__attachments__attachment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "message_id",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "title": "Message Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "maxLength": 2048,
+              "minLength": 1,
+              "title": "Attachment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download",
+        "tags": [
+          "outlook"
+        ]
+      }
+    },
+    "/api/v1/outlook/preview": {
+      "post": {
+        "operationId": "preview_api_v1_outlook_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Preview Api V1 Outlook Preview Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview",
+        "tags": [
+          "outlook"
+        ]
+      }
+    },
+    "/api/v1/outlook/send": {
+      "post": {
+        "operationId": "send_api_v1_outlook_send_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send",
+        "tags": [
+          "outlook"
+        ]
+      }
+    },
+    "/api/v1/outlook/statistics": {
+      "get": {
+        "operationId": "statistics_api_v1_outlook_statistics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 92,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxStatistics"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Statistics",
+        "tags": [
+          "outlook"
         ]
       }
     },
@@ -4097,7 +5710,7 @@
             "required": false,
             "schema": {
               "default": 1,
-              "maximum": 30,
+              "maximum": 92,
               "minimum": 1,
               "title": "Days",
               "type": "integer"

@@ -19,7 +19,7 @@ The snapshots use explicit synthetic settings with environment-file loading disa
 
 The current OpenAPI document does not declare the streaming Wix request body, typed email panel/capability output, or every runtime HTTP error. Some response schemas are consequently empty objects in the declaration. `TaskRead` and `WixFields` are supplied separately in the schema catalog. Workflow action eligibility and custom validators are specified in the feature documents.
 
-The staff HTML shell is explicitly excluded from OpenAPI. Historical import and Gmail provider functions are internal interfaces rather than missing public routes. A schema snapshot does not establish that migrations, production access controls, OAuth, or live delivery have been verified.
+The staff HTML shell is explicitly excluded from OpenAPI. Historical import and Gmail provider functions are internal interfaces rather than missing public routes. Gmail connection and controlled test-send routes are declared separately. A schema snapshot does not establish that migrations, production access controls, OAuth, or live delivery have been verified.
 
 ## Regeneration
 
@@ -38,6 +38,7 @@ from app.integrations.supabase_auth import AuthenticatedUser
 from app.integrations.wix import WixFields
 from app.main import create_app
 from app.modules.health.router import HealthResponse
+from app.modules.gmail.router import TestEmail
 from app.modules.mny.router import (
     VendorComment, VendorCommentCreate, VendorDetail, VendorList, VendorPatch,
     VendorStatistics, VendorSummary,
@@ -63,7 +64,7 @@ settings = Settings(
 app = create_app(settings)
 inputs = [
     NewPresentation, PresentationPatch, EventInput, DraftEdit,
-    TemplateEdit, ManualDraftCreate, WixFields, VendorPatch, VendorCommentCreate,
+    TemplateEdit, ManualDraftCreate, WixFields, VendorPatch, VendorCommentCreate, TestEmail,
 ]
 outputs = [
     AuthenticatedUser, HealthResponse, PresentationSummary, PresentationRead, PresentationList,
@@ -94,6 +95,7 @@ Field tables in the feature references mirror these model properties. Runtime va
 | [Email workflow](../email/api.md) | `email_router.py`, `email_schemas.py`, `email_registry.py`, `email_service.py` |
 | [Templates](../email/templates.md) | Template models, validators, and update service |
 | [Gmail provider](../email/gmail-provider.md) | `app/integrations/gmail.py` |
+| [Gmail OAuth connection](../email/gmail-oauth.md) | `app/modules/gmail/router.py`, `oauth.py`, `models.py` |
 | [Wix receiver](../presentations/wix-webhook.md) | `app/integrations/wix.py` |
 | [Historical import](../presentations/legacy-import.md) | `app/imports/legacy_presentations.py` |
 
