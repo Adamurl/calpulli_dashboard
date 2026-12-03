@@ -3,6 +3,7 @@
 import base64
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from email import policy
@@ -218,9 +219,15 @@ def _json(result: HttpResult, *, sending: bool) -> dict[str, object]:
 class GmailProvider:
     provider_name = "gmail"
 
-    def __init__(self, settings: GmailSettings, transport: Transport | None = None) -> None:
+    def __init__(
+        self,
+        settings: GmailSettings,
+        transport: Transport | None = None,
+        refresh_token_supplier: Callable[[], str] | None = None,
+    ) -> None:
         self.settings = settings
         self.transport = transport or UrllibTransport()
+        self.refresh_token_supplier = refresh_token_supplier
 
     def send_email(self, message: OutgoingEmail) -> SendResult:
         if message.thread_id or message.in_reply_to or message.references:
@@ -245,14 +252,24 @@ class GmailProvider:
         client_secret = settings.google_client_secret
         refresh_token = settings.google_refresh_token
         sender = settings.gmail_sender_email
-        if not client_id or client_secret is None or refresh_token is None or not sender:
+        if (
+            not client_id
+            or client_secret is None
+            or (refresh_token is None and self.refresh_token_supplier is None)
+            or not sender
+        ):
             raise _configuration_error()
+        refresh = (
+            self.refresh_token_supplier()
+            if self.refresh_token_supplier is not None
+            else refresh_token.get_secret_value()
+        )
         raw = build_mime(prepared, sender, settings.gmail_sender_name)
         form = urlencode(
             {
                 "client_id": client_id,
                 "client_secret": client_secret.get_secret_value(),
-                "refresh_token": refresh_token.get_secret_value(),
+                "refresh_token": refresh,
                 "grant_type": "refresh_token",
                 "scope": GMAIL_SEND_SCOPE,
             }
