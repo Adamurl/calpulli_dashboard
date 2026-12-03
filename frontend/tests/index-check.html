@@ -345,10 +345,21 @@
         await until(tableReady, "table retry");
         check(Boolean(tableReady()), "Table errors can retry independently");
         fixture().statsFailure = true;
-        doc()
-          .querySelector(".period-menu [data-slot=collapsible-trigger]")
-          .click();
-        doc().querySelector('input[name="stats-period"][value="7"]').click();
+        (
+          await until(
+            () =>
+              doc().querySelector(
+                ".period-menu [data-slot=collapsible-trigger]",
+              ),
+            "statistics period control",
+          )
+        ).click();
+        (
+          await until(
+            () => doc().querySelector('input[name="stats-period"][value="7"]'),
+            "seven-day period option",
+          )
+        ).click();
         await until(
           () => text().includes("Retry statistics"),
           "statistics failure",
