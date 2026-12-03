@@ -16,9 +16,11 @@ from app.core.errors import ErrorResponse, error_response
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.db.session import build_engine
-from app.integrations.gmail import make_provider
+from app.integrations.gmail import GmailProvider, make_provider
 from app.integrations.microsoft_graph import MicrosoftGraph
 from app.integrations.outlook_delivery import OutlookDelivery
+from app.modules.gmail.oauth import stored_refresh_token
+from app.modules.gmail.router import router as gmail_router
 from app.modules.presentations.email_ui import router as email_ui_router
 
 
@@ -37,6 +39,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 httpx.Client(timeout=12, follow_redirects=False, trust_env=False) as graph_client,
             ):
                 app.state.auth_client = auth_client
+                app.state.gmail_oauth_client = graph_client
+                app.state.gmail_provider = (
+                    make_provider(config.model_copy(update={"email_provider": "gmail"}))
+                    if config.app_env == "test"
+                    else GmailProvider(
+                        config,
+                        refresh_token_supplier=lambda: stored_refresh_token(
+                            config, app.state.session_factory
+                        ),
+                    )
+                )
                 graph = None
                 if (
                     config.app_env != "test"
@@ -58,6 +71,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     app.state.email_provider = app.state.outlook_delivery
                 else:
                     app.state.email_provider = make_provider(config)
+                    if (
+                        config.app_env != "test"
+                        and config.email_provider == "gmail"
+                        and config.gmail_token_encryption_key
+                    ):
+                        app.state.email_provider = GmailProvider(
+                            config,
+                            refresh_token_supplier=lambda: stored_refresh_token(
+                                config, app.state.session_factory
+                            ),
+                        )
                 yield
         finally:
             engine.dispose()
@@ -97,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(router)
     app.include_router(email_ui_router)
+    app.include_router(gmail_router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=config.cors_origins,

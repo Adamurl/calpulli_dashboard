@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None
     google_refresh_token: SecretStr | None = None
+    gmail_admin_user_ids: frozenset[UUID] = frozenset()
+    gmail_token_encryption_key: SecretStr | None = None
     gmail_sender_email: str | None = None
     gmail_sender_name: str = "Calpulli Tonalehqueh"
     microsoft_tenant_id: UUID | None = None
@@ -42,6 +44,45 @@ class Settings(BaseSettings):
     db_pool_timeout: int = Field(default=5, ge=1, le=60)
     db_connect_timeout: int = Field(default=3, ge=1, le=30)
     db_statement_timeout_ms: int = Field(default=3000, ge=1, le=60000)
+
+    @field_validator("google_redirect_uri", "gmail_token_encryption_key", mode="before")
+    @classmethod
+    def blank_google_setting(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @field_validator("gmail_token_encryption_key")
+    @classmethod
+    def gmail_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            from cryptography.fernet import Fernet
+
+            try:
+                Fernet(value.get_secret_value().encode("ascii"))
+            except (ValueError, UnicodeError):
+                raise ValueError("Use a Fernet encryption key") from None
+        return value
+
+    @field_validator("google_redirect_uri")
+    @classmethod
+    def gmail_redirect(cls, value: str | None) -> str | None:
+        from urllib.parse import urlsplit
+
+        if value is not None:
+            parsed = urlsplit(value)
+            if (
+                not parsed.hostname
+                or parsed.username
+                or parsed.password
+                or parsed.query
+                or parsed.fragment
+                or parsed.path != "/api/gmail/callback"
+                or not (
+                    parsed.scheme == "https"
+                    or (parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"})
+                )
+            ):
+                raise ValueError("Use HTTPS (or local HTTP) with /api/gmail/callback")
+        return value
 
     @field_validator("microsoft_mailbox")
     @classmethod

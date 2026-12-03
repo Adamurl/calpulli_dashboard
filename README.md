@@ -207,6 +207,8 @@ The future Wix target is `https://<your-api-host>/api/v1/integrations/wix/presen
 
 The presentations module now supports application drafts, staff approval, timeline records, mock/Gmail providers, and a small staff page at `/staff/presentations/INQUIRY_UUID`. Apply migration 0004 first. Temporary reference templates start disabled until reviewed. See [Email workflow](docs/email/README.md) for policy, template editing, Gmail setup, API actions, and the explicitly deferred background sending.
 
+The backend also provides an administrator-only [Gmail OAuth connection and controlled test-send flow](docs/email/gmail-oauth.md). Apply migration 0013 before connecting. The callback is `/api/gmail/callback`; refresh tokens are encrypted in PostgreSQL with a separate backend key. Vendor application submission delivery and live Gmail activation remain separate steps.
+
 ## Backend API documentation
 
 The [documentation index](docs/README.md) groups presentations, email, health, and dashboard documentation by feature.

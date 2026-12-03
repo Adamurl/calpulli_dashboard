@@ -96,7 +96,9 @@ Configure these through the existing server-only environment/settings pattern:
 - `GOOGLE_CLIENT_ID`
 - `GOOGLE_CLIENT_SECRET`
 - `GOOGLE_REDIRECT_URI`
-- `GOOGLE_REFRESH_TOKEN`
+- `GMAIL_TOKEN_ENCRYPTION_KEY`
+- `GMAIL_ADMIN_USER_IDS` (approved staff UUIDs for connection management)
+- `GOOGLE_REFRESH_TOKEN` (legacy environment-token delivery only)
 - `GMAIL_SENDER_EMAIL`
 - `GMAIL_SENDER_NAME`
 - `EMAIL_PROVIDER` (`mock`, `gmail`, or `microsoft`)
@@ -104,7 +106,7 @@ Configure these through the existing server-only environment/settings pattern:
 - `EMAIL_TEST_RECIPIENT`
 - `EMAIL_SEND_AGAIN_TOKEN` (optional separate staff capability)
 
-Obtain a refresh token for the organizational sender with only `https://www.googleapis.com/auth/gmail.send`. Enable Gmail API and complete the OAuth consent/administrator review appropriate to that mailbox. OAuth consent and code exchange happen outside this first version; `GOOGLE_REDIRECT_URI` documents the URI used during that setup. The adapter refreshes the token and calls `users.messages.send` with a base64url MIME multipart message. It does not create Gmail drafts or request read/modify permissions.
+Use the [Gmail OAuth connection guide](gmail-oauth.md) to connect the organizational sender, store an encrypted refresh token, and send a controlled test. The adapter refreshes the token and calls `users.messages.send` with a base64url MIME multipart message. It does not create Gmail drafts or request read/modify permissions. Vendor submission delivery is not automatically enabled.
 
 When test mode is enabled, all outgoing mail redirects to `EMAIL_TEST_RECIPIENT`, with the original recipient in `X-Calpulli-Original-Recipient`. Missing test recipient blocks delivery. No client email address is logged. Redirected tests omit original client thread headers and IDs so the test recipient cannot join a real client conversation.
 

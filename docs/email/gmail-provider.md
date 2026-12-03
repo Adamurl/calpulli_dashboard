@@ -49,12 +49,14 @@ Mock results use a `mock-` message ID and a `mock-thread-` thread ID for a new c
 | `EMAIL_TEST_RECIPIENT` | None | Required at delivery time when test mode is enabled |
 | `GOOGLE_CLIENT_ID` | None | OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | None | Server-only `SecretStr` |
-| `GOOGLE_REFRESH_TOKEN` | None | Server-only `SecretStr` |
-| `GOOGLE_REDIRECT_URI` | None | OAuth setup metadata; refresh delivery does not consume it |
+| `GOOGLE_REFRESH_TOKEN` | None | Legacy server-only token when no encryption key is configured |
+| `GMAIL_TOKEN_ENCRYPTION_KEY` | None | Fernet key for database credentials |
+| `GMAIL_ADMIN_USER_IDS` | Empty | Staff UUIDs allowed to connect and test Gmail |
+| `GOOGLE_REDIRECT_URI` | None | Exact backend `/api/gmail/callback` URI for OAuth connection |
 | `GMAIL_SENDER_EMAIL` | None | Organizational sender address |
 | `GMAIL_SENDER_NAME` | `Calpulli Tonalehqueh` | Sender display name |
 
-Settings use the existing typed environment configuration. Real delivery requires client ID, client secret, refresh token, and sender email. Missing test-recipient configuration fails closed. The adapter does not implement an OAuth consent callback or initial authorization-code exchange.
+Settings use the existing typed environment configuration. Real delivery requires client ID, client secret, a refresh token from the selected source, and sender email. Missing test-recipient configuration fails closed. The separate [OAuth module](gmail-oauth.md) implements consent initiation, callback, authorization-code exchange, and encrypted database storage.
 
 ## Gmail request and MIME format
 
@@ -69,7 +71,7 @@ Each call has a 15-second transport timeout and reads at most 1,000,000 response
 
 `raw` is base64url-encoded MIME produced with SMTP policy. It includes To, From, Subject, Message-ID, Date, a plain-text part, and an HTML alternative when supplied. Replies set `threadId` in the Google request and `In-Reply-To` plus `References` in MIME. The application retains the parent subject to satisfy Gmail conversation grouping.
 
-The only requested OAuth scope is `https://www.googleapis.com/auth/gmail.send`. Mailbox ingestion or Gmail-side drafts are outside this capability.
+The only Gmail scope is `https://www.googleapis.com/auth/gmail.send`. The connection flow also requests `openid` and `email` to verify the exact sender account. Mailbox ingestion or Gmail-side drafts are outside this capability.
 
 ## Test-recipient redirection
 
