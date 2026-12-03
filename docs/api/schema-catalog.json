@@ -2022,11 +2022,8 @@
     "PresentationStatistics": {
       "properties": {
         "days": {
-          "enum": [
-            1,
-            7,
-            30
-          ],
+          "maximum": 92,
+          "minimum": 1,
           "title": "Days",
           "type": "integer"
         },
@@ -2371,7 +2368,7 @@
           "items": {
             "type": "integer"
           },
-          "maxItems": 30,
+          "maxItems": 92,
           "minItems": 1,
           "title": "Current",
           "type": "array"
@@ -2390,7 +2387,7 @@
           "items": {
             "type": "integer"
           },
-          "maxItems": 30,
+          "maxItems": 92,
           "minItems": 1,
           "title": "Previous",
           "type": "array"
@@ -2528,6 +2525,48 @@
         "updated_at"
       ],
       "title": "TemplateRead",
+      "type": "object"
+    },
+    "TestEmail": {
+      "additionalProperties": false,
+      "properties": {
+        "body_html": {
+          "anyOf": [
+            {
+              "maxLength": 100000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Body Html"
+        },
+        "body_text": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "title": "Body Text",
+          "type": "string"
+        },
+        "recipient": {
+          "maxLength": 320,
+          "title": "Recipient",
+          "type": "string"
+        },
+        "subject": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recipient",
+        "subject",
+        "body_text"
+      ],
+      "title": "TestEmail",
       "type": "object"
     },
     "VendorComment": {
@@ -2860,6 +2899,18 @@
           "default": null,
           "title": "Email"
         },
+        "expected_category": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Category"
+        },
         "facebook": {
           "anyOf": [
             {
@@ -2873,6 +2924,20 @@
           "default": null,
           "title": "Facebook"
         },
+        "follower_count": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Follower Count"
+        },
         "instagram": {
           "anyOf": [
             {
@@ -2885,6 +2950,61 @@
           ],
           "default": null,
           "title": "Instagram"
+        },
+        "mailing_address": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mailing Address"
+        },
+        "payment_discount_cents": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payment Discount Cents"
+        },
+        "payment_paid_cents": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payment Paid Cents"
+        },
+        "payment_subtotal_cents": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payment Subtotal Cents"
         },
         "phone": {
           "anyOf": [
@@ -2946,8 +3066,7 @@
       "enum": [
         "applied",
         "accepted",
-        "paid",
-        "spot_assigned",
+        "declined",
         "unknown"
       ],
       "title": "VendorStage",

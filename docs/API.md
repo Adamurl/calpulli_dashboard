@@ -1,6 +1,6 @@
 # Backend API reference
 
-This reference describes the implemented backend in this checkout. It does not establish that the routes are deployed or that Gmail/Wix is activated. JSON routes use `/api/v1`; the staff HTML page uses `/staff/presentations/{inquiry_id}`.
+This reference describes the implemented backend in this checkout. It does not establish that the routes are deployed or that Gmail/Wix is activated. Business JSON routes use `/api/v1`; Gmail OAuth routes use `/api/gmail`. The staff HTML page uses `/staff/presentations/{inquiry_id}`.
 
 ## Feature references
 
@@ -15,10 +15,11 @@ Each feature reference defines its inputs, outputs, validation, side effects, er
 | Email recommendations, drafts, approvals, sends, retries, tasks, and staff panel | [Email workflow API](email/api.md) | [Email setup and staff guide](email/README.md) |
 | Reference templates and copy readiness | [Email template API](email/templates.md) | [Template editing](email/README.md#temporary-templates-and-staff-page) |
 | Gmail and mock delivery boundary | [Gmail provider interface](email/gmail-provider.md) | [Gmail setup](email/README.md#gmail-setup) |
+| Gmail authorization, connection status, and controlled test sending | [Gmail OAuth routes](email/gmail-oauth.md) | [Connect the vendor mailbox](email/gmail-oauth.md) |
 | Normalized Wix presentation ingestion | [Wix webhook API](presentations/wix-webhook.md) | [Integration setup](INTEGRATIONS.md) |
 | Historical CSV parsing and import | [Import CLI and Python interface](presentations/legacy-import.md) | [Historical field mapping](presentations/README.md#historical-field-mapping) |
 
-Historical import and Gmail delivery are internal interfaces, not additional public HTTP endpoints. There is no general CSV upload, provider-send, incoming-reply, or staff-task mutation endpoint.
+Historical import and the Gmail delivery adapter are internal interfaces. Gmail connection management and controlled test sending have separate HTTP endpoints. There is no general CSV upload, unrestricted provider-send, incoming-reply, or staff-task mutation endpoint.
 
 ## Authentication
 
@@ -42,12 +43,18 @@ Missing, invalid, or unconfigured send-again access returns HTTP 403 on that act
 
 Health endpoints and the empty staff HTML shell are public in FastAPI. The Wix webhook uses its own `data.webhook_token` and configured form ID rather than a user JWT. The Vercel rewrites expose `/api/...` but do not expose the staff HTML shell. Gmail OAuth secrets remain server-only and are never API-client inputs.
 
+Gmail connect, status, and test-send routes require both verified staff membership and membership in `GMAIL_ADMIN_USER_IDS`. The public callback verifies a matching browser cookie and single-use expiring state, then rechecks the initiating administrator's allowlists. See [Gmail connection setup](email/gmail-oauth.md).
+
 ## Endpoint index
 
-The current application has 33 JSON operations. `{request_id}` and `{inquiry_id}` both identify a presentation request. `{message_id}` identifies a stored email scoped to that inquiry. All three are UUID strings.
+The [OpenAPI snapshot](api/openapi.json) declares the current operations. `{request_id}` and `{inquiry_id}` both identify a presentation request. `{message_id}` identifies a stored email scoped to that inquiry. All three are UUID strings.
 
 | Method | Path | Successful response | Reference |
 | --- | --- | --- | --- |
+| POST | `/api/gmail/connect` | 200, authorization URL and browser binding cookie | [Gmail OAuth](email/gmail-oauth.md) |
+| GET | `/api/gmail/callback` | 303, clean success or failure URL | [Gmail OAuth](email/gmail-oauth.md) |
+| GET | `/api/gmail/status` | 200, saved connection status | [Gmail OAuth](email/gmail-oauth.md) |
+| POST | `/api/gmail/test-send` | 200, message and thread IDs | [Gmail OAuth](email/gmail-oauth.md) |
 | GET | `/api/v1/health` | 200, health object | [Health](health/README.md) |
 | GET | `/api/v1/health/ready` | 200, readiness object | [Health](health/README.md) |
 | GET | `/api/v1/mny/vendors` | 200, year-scoped vendor page | [Vendors](mny/vendors.md#staff-api) |
@@ -133,6 +140,6 @@ Responses include `X-Request-ID`. A valid supplied UUID is accepted and normaliz
 - [Schema catalog](api/schema-catalog.json) contains Pydantic request and serialized response schemas, including models not declared in OpenAPI routes.
 - [Schema generation and limitations](api/README.md) gives regeneration commands and identifies missing automatic declarations.
 
-Swagger UI is `/docs` and runtime OpenAPI is `/openapi.json` when enabled. Documentation defaults to enabled in development only; `DOCS_ENABLED` overrides it. ReDoc is disabled. The public JSON API version prefix remains `/api/v1`.
+Swagger UI is `/docs` and runtime OpenAPI is `/openapi.json` when enabled. Documentation defaults to enabled in development only; `DOCS_ENABLED` overrides it. ReDoc is disabled. Business JSON routes use `/api/v1`; Gmail OAuth routes use `/api/gmail`.
 
 Generated schemas do not describe every runtime validator, authorization error, workflow refusal, or delivery outcome. The streaming Wix body and dynamic email panel/capability outputs require the feature references. The snapshot is the code's declaration, not proof of deployment or exhaustive runtime behavior.
