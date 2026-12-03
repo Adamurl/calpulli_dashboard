@@ -4,7 +4,7 @@ import {
   vendorAddressLines,
   vendorTypeLabel,
   vendorTypeOptions,
-} from "../src/vendorDisplay.ts";
+} from "../src/modules/vendors/utils/vendorDisplay.ts";
 
 test("vendor types use consistent names and do not repeat aliases", () => {
   assert.deepEqual(

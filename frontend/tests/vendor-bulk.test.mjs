@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { vendorBulkChanges } from "../src/vendorBulk.ts";
+import { vendorBulkChanges } from "../src/modules/vendors/utils/vendorBulkChanges.ts";
 
 const original = {
   id: "one",

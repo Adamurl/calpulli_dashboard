@@ -1,0 +1,981 @@
+import { useVendorPayment } from "../hooks/useVendorPayment";
+import { VendorActivityPanel } from "./VendorActivityPanel";
+import { VendorProfileEditor } from "./VendorProfileEditor";
+import {
+  profileFields,
+  contactFields,
+  onlineFields,
+} from "../types/vendorProfile";
+import type { Profile, VendorPatch } from "../types/vendorProfile";
+import { formatClientPhone, optionalText } from "../../../shared/utils/display";
+
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Check,
+  Circle,
+  ClipboardCheck,
+  Facebook,
+  Globe,
+  Instagram,
+  Mail,
+  MoreHorizontal,
+  Pencil,
+  Phone,
+  X,
+} from "lucide-react";
+import { ApiError, apiFetch } from "../../../shared/api/apiClient";
+import {
+  spotCountForSpace,
+  vendorCommentSchema,
+  vendorDetailSchema,
+  vendorStages,
+  vendorTypeLabel,
+} from "../api/vendorApi";
+import type { VendorDetail } from "../api/vendorApi";
+import {
+  vendorAddressLines,
+  vendorCategoryOptions,
+  vendorTypeOptions,
+} from "../utils/vendorDisplay";
+
+import { EditConfirmationBar } from "../../../shared/components/EditConfirmationBar";
+import { beforeWorkspaceNavigation } from "../../../app/navigationGuard";
+import { OutlookMailbox } from "../../email/pages/MailboxPage";
+import { Modal } from "../../../shared/components/WorkspacePrimitives";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuRadioItemIndicator,
+  DropdownMenuTrigger,
+} from "../../../shared/ui/dropdown-menu";
+
+const submittedDateTime = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "long",
+  timeStyle: "short",
+});
+
+const money = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : {};
+}
+
+function text(value: unknown) {
+  return typeof value === "string" ? value.trim() || null : null;
+}
+
+function amount(value: unknown) {
+  const raw = typeof value === "number" ? value : text(value);
+  return raw !== null && Number.isFinite(Number(raw))
+    ? money.format(Number(raw))
+    : null;
+}
+
+function timestamp(value: unknown) {
+  const raw = text(value);
+  if (!raw) return null;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function webLink(value: string, platform?: "instagram" | "facebook") {
+  const handle = /^@?[\w.]+$/.test(value);
+  const candidate =
+    platform && handle
+      ? `https://www.${platform}.com/${value.replace(/^@/, "")}`
+      : /^[a-z][a-z\d+.-]*:/i.test(value)
+        ? value
+        : `https://${value}`;
+  try {
+    const url = new URL(candidate);
+    return ["http:", "https:"].includes(url.protocol) &&
+      url.hostname.includes(".") &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function instagramDisplay(value: string) {
+  if (/^@?[\w.]+$/.test(value)) return `@${value.replace(/^@/, "")}`;
+  const href = webLink(value, "instagram");
+  if (!href) return value;
+  const url = new URL(href);
+  const match = url.pathname.match(/^\/([\w.]+)\/?$/);
+  return /^(?:www\.)?instagram\.com$/i.test(url.hostname) && match
+    ? `@${match[1]}`
+    : value;
+}
+
+function FactRows({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl>
+      {rows.map(([label, value]) => (
+        <div className="fact-pair" key={label}>
+          <dt>{label}</dt>
+          <dd>
+            {(typeof value === "string" ? optionalText(value) : value) ?? "-"}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function VendorRecord({
+  initial,
+  categories,
+  staffName,
+  path,
+  decisionPath,
+  commentPath,
+  move,
+  setHeaderActions,
+  onSaved,
+}: {
+  initial: VendorDetail;
+  categories: string[];
+  staffName: string;
+  path: `/api/v1/${string}`;
+  decisionPath: `/api/v1/${string}`;
+  commentPath: `/api/v1/${string}`;
+  move: (id: string) => void;
+  setHeaderActions: (actions: ReactNode) => void;
+  onSaved: () => void;
+}) {
+  const [vendor, setVendor] = useState(initial);
+  const moveRef = useRef(move);
+  moveRef.current = move;
+  const [view, setView] = useState<"Activity" | "Email thread">("Activity");
+  const [editOpen, setEditOpen] = useState(false);
+  const [sectionEdit, setSectionEdit] = useState<"contact" | "online" | null>(
+    null,
+  );
+  const [categoryDraft, setCategoryDraft] = useState<string | null | undefined>(
+    undefined,
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const decision = record(vendor.responses.decision);
+  const legacy = record(vendor.responses.legacy_vendor);
+  const staff = record(vendor.responses.staff_details);
+  const submitted = timestamp(vendor.submitted_at ?? legacy.submitted_at);
+  const accepted = timestamp(legacy.acceptance_email_sent_at);
+  const importedNotes = [
+    ...new Set(
+      [
+        text(staff.staff_note),
+        text(legacy.internal_notes),
+        text(legacy.additional_notes),
+      ].filter((note) => note !== null),
+    ),
+  ];
+  const comments = Array.isArray(initial.responses.comments)
+    ? initial.responses.comments.flatMap((entry) => {
+        const parsed = vendorCommentSchema.safeParse(entry);
+        return parsed.success ? [parsed.data] : [];
+      })
+    : [];
+  const contactName = optionalText(vendor.contact_name);
+  const contactEmail = optionalText(vendor.email);
+  const contactPhone = optionalText(vendor.phone);
+  const mailingAddress = optionalText(
+    "mailing_address" in staff
+      ? text(staff.mailing_address)
+      : text(vendor.responses.mailing_address ?? legacy.mailing_address),
+  );
+  const addressLines = vendorAddressLines(mailingAddress);
+  const activeCategory =
+    categoryDraft === undefined ? vendor.category : categoryDraft;
+  const displayedType = vendorTypeLabel(activeCategory) ?? "Not specified";
+  const categoryChanged =
+    categoryDraft !== undefined && categoryDraft !== vendor.category;
+  useEffect(() => {
+    if (!categoryChanged) return;
+    const guard = (event: Event) => {
+      if (!window.confirm("Discard the unsaved vendor type change?"))
+        event.preventDefault();
+    };
+    const unload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener(beforeWorkspaceNavigation, guard);
+    window.addEventListener("beforeunload", unload);
+    return () => {
+      window.removeEventListener(beforeWorkspaceNavigation, guard);
+      window.removeEventListener("beforeunload", unload);
+    };
+  }, [categoryChanged]);
+  const typeOptions = vendorTypeOptions([
+    ...vendorCategoryOptions.map(([key]) => key),
+    ...categories,
+    vendor.category,
+  ]);
+  const phoneLink = contactPhone?.replace(/[^+\d]/g, "");
+  const profile: Profile = {
+    business_name: vendor.business_name,
+    category: vendor.category,
+    contact_name: vendor.contact_name,
+    email: vendor.email,
+    phone: vendor.phone,
+    requested_space:
+      "requested_space" in staff
+        ? text(staff.requested_space)
+        : text(vendor.responses.booth_size_requested ?? legacy.requested_space),
+    website:
+      "website" in staff
+        ? text(staff.website)
+        : text(vendor.responses.website ?? legacy.website),
+    instagram:
+      "instagram" in staff
+        ? text(staff.instagram)
+        : text(vendor.responses.instagram ?? legacy.instagram),
+    facebook:
+      "facebook" in staff
+        ? text(staff.facebook)
+        : text(vendor.responses.facebook ?? legacy.facebook),
+    mailing_address:
+      "mailing_address" in staff
+        ? text(staff.mailing_address)
+        : text(vendor.responses.mailing_address ?? legacy.mailing_address),
+    follower_count:
+      vendor.follower_count === null ? null : String(vendor.follower_count),
+  };
+  const requestedCount =
+    "requested_spot_count" in staff
+      ? vendor.requested_spot_count
+      : (spotCountForSpace(profile.requested_space) ??
+        vendor.requested_spot_count);
+  const merchandise = optionalText(
+    text(vendor.responses.merchandise ?? legacy.merchandise),
+  );
+  const links = [
+    {
+      label: "Instagram",
+      Icon: Instagram,
+      value: profile.instagram
+        ? instagramDisplay(profile.instagram)
+        : undefined,
+      href: profile.instagram
+        ? webLink(profile.instagram, "instagram")
+        : undefined,
+    },
+    {
+      label: "Facebook",
+      Icon: Facebook,
+      value: optionalText(profile.facebook),
+      href: profile.facebook
+        ? webLink(profile.facebook, "facebook")
+        : undefined,
+    },
+    {
+      label: "Website",
+      Icon: Globe,
+      value: optionalText(profile.website),
+      href: profile.website ? webLink(profile.website) : undefined,
+    },
+  ];
+  const spots = new Map<string, Record<string, unknown>>(
+    (vendor.assigned_spot_labels ?? []).map((label) => [label, {}]),
+  );
+  const linked = vendor.responses.linked_spots;
+  if (Array.isArray(linked)) {
+    for (const entry of linked) {
+      const spot = record(record(entry).spot);
+      const label =
+        typeof spot.label === "number" ? String(spot.label) : text(spot.label);
+      if (label) spots.set(label, spot);
+    }
+  }
+  const {
+    paymentEdit,
+    setPaymentEdit,
+    paymentDiscount,
+    setPaymentDiscount,
+    paymentPaid,
+    setPaymentPaid,
+    subtotal,
+    discount,
+    total,
+    paidCents,
+    displayCents,
+    openPayment: initializePayment,
+  } = useVendorPayment(vendor, profile.requested_space, staff, legacy);
+  function openPayment(mode: "details" | "partial") {
+    setError("");
+    initializePayment(mode);
+  }
+  const stage = vendorStages[vendor.stage];
+
+  useEffect(() => {
+    setHeaderActions(
+      <div className="detail-actions">
+        <button
+          className="button"
+          onClick={openEditor}
+          disabled={saving || categoryChanged}
+        >
+          <Pencil size={14} aria-hidden="true" /> Edit
+        </button>
+        <button
+          className="icon-button"
+          aria-label="Previous vendor"
+          title="Previous vendor"
+          disabled={!vendor.previous_id || saving || categoryChanged}
+          onClick={() =>
+            vendor.previous_id && moveRef.current(vendor.previous_id)
+          }
+        >
+          <ChevronUp size={17} aria-hidden="true" />
+        </button>
+        <button
+          className="icon-button"
+          aria-label="Next vendor"
+          title="Next vendor"
+          disabled={!vendor.next_id || saving || categoryChanged}
+          onClick={() => vendor.next_id && moveRef.current(vendor.next_id)}
+        >
+          <ChevronDown size={17} aria-hidden="true" />
+        </button>
+      </div>,
+    );
+    return () => setHeaderActions(null);
+  }, [
+    setHeaderActions,
+    saving,
+    categoryChanged,
+    vendor.previous_id,
+    vendor.next_id,
+  ]);
+
+  function openEditor() {
+    setError("");
+    setEditOpen(true);
+  }
+  async function save(changes: VendorPatch) {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await apiFetch(path, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes),
+      });
+      setVendor(vendorDetailSchema.parse(await response.json()));
+      setEditOpen(false);
+      setSectionEdit(null);
+      setPaymentEdit(null);
+      setNotice("Vendor updated.");
+      onSaved();
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to save vendor changes. Try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveCategory() {
+    if (!categoryChanged || categoryDraft === undefined || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await apiFetch(path, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: categoryDraft,
+          expected_category: vendor.category,
+        }),
+      });
+      setVendor(vendorDetailSchema.parse(await response.json()));
+      setCategoryDraft(undefined);
+      setNotice("");
+      onSaved();
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to save vendor type. Try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function decide(status: "accepted" | "declined") {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await apiFetch(decisionPath, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status, expected_stage: vendor.stage }),
+      });
+      setVendor(vendorDetailSchema.parse(await response.json()));
+      setNotice(
+        status === "accepted" ? "Application accepted." : "Application denied.",
+      );
+      onSaved();
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : "Unable to update application status. Try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="detail-page live-detail vendor-detail">
+      <div className="detail-grid">
+        <div className="detail-main">
+          <div className="detail-title">
+            <div>
+              <h2>
+                {optionalText(vendor.business_name) ?? "-"}
+                <span className={`badge ${stage.color}`}>
+                  <Circle size={8} aria-hidden="true" />
+                  {vendor.stage === "unknown" ? "-" : stage.label}
+                </span>
+              </h2>
+              <p className="presentation-source">
+                {submitted ? (
+                  <>
+                    Submitted{" "}
+                    <time dateTime={submitted.toISOString()}>
+                      {submittedDateTime.format(submitted)}
+                    </time>{" "}
+                    from MNY ’{String(vendor.event_year).slice(-2)}
+                  </>
+                ) : (
+                  <>MNY ’{String(vendor.event_year).slice(-2)}</>
+                )}
+              </p>
+            </div>
+          </div>
+          <section
+            className="vendor-decision-bar"
+            aria-label="Application review"
+          >
+            <div className="vendor-decision-heading">
+              <span className={`vendor-decision-icon ${vendor.stage}`}>
+                <ClipboardCheck size={19} aria-hidden="true" />
+              </span>
+              <h3>
+                {vendor.stage === "accepted"
+                  ? "Accepted"
+                  : vendor.stage === "declined"
+                    ? "Denied"
+                    : "Awaiting decision"}
+              </h3>
+            </div>
+            <div className="vendor-decision-actions">
+              <button
+                type="button"
+                className="button vendor-decision-button"
+                disabled={saving || vendor.stage === "accepted"}
+                onClick={() => void decide("accepted")}
+              >
+                <Check size={14} aria-hidden="true" /> Accept
+              </button>
+              <button
+                type="button"
+                className="button vendor-decision-button"
+                disabled={saving || vendor.stage === "declined"}
+                onClick={() => void decide("declined")}
+              >
+                <X size={14} aria-hidden="true" /> Deny
+              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger className="button primary vendor-letter-button">
+                  <Mail size={14} aria-hidden="true" /> Send letter
+                  <ChevronDown size={13} aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" aria-label="Decision letter">
+                  <DropdownMenuItem className="dropdown-menu-item" disabled>
+                    Send acceptance letter
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="dropdown-menu-item" disabled>
+                    Send denial letter
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </section>
+          {!editOpen && !sectionEdit && !categoryChanged && error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {notice && !categoryChanged && (
+            <p className="vendor-save-notice" role="status">
+              {notice}
+            </p>
+          )}
+          <div className="presentation-overview presentation-overview--stacked">
+            <section
+              className="card detail-facts"
+              aria-label="Business overview"
+            >
+              <h3>Business overview</h3>
+              <p className="vendor-business-description">
+                {merchandise ?? "-"}
+              </p>
+            </section>
+            <section className="card detail-facts" aria-label="Payment">
+              <div className="vendor-payment-heading">
+                <h3>Payment</h3>
+              </div>
+              <div className="vendor-payment-summary">
+                <div>
+                  <span className="vendor-payment-label">Subtotal</span>
+                  <span>
+                    {requestedCount === null
+                      ? ""
+                      : `${requestedCount} ${requestedCount === 1 ? "booth" : "booths"}`}
+                  </span>
+                  <span>{displayCents(subtotal)}</span>
+                </div>
+                {discount !== null && discount > 0 && (
+                  <div>
+                    <span>Discount</span>
+                    <span />
+                    <span>−{displayCents(discount)}</span>
+                  </div>
+                )}
+                <div className="vendor-payment-total">
+                  <span>Total</span>
+                  <span />
+                  <span>{displayCents(total)}</span>
+                </div>
+                <div className="vendor-payment-paid">
+                  <span className="vendor-payment-label">Paid</span>
+                  <span />
+                  <span>{displayCents(paidCents)}</span>
+                  <div className="vendor-payment-control">
+                    {paidCents !== null &&
+                    (paidCents > 0 ||
+                      typeof staff.payment_subtotal_cents === "number") ? (
+                      <button
+                        className="button vendor-payment-action"
+                        disabled={saving}
+                        onClick={() => openPayment("partial")}
+                      >
+                        Update
+                      </button>
+                    ) : (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          className="button vendor-payment-action"
+                          disabled={saving}
+                        >
+                          Mark as paid <ChevronDown size={14} />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          aria-label="Payment options"
+                        >
+                          <DropdownMenuItem
+                            className="dropdown-menu-item"
+                            disabled={total === null}
+                            onClick={() =>
+                              total !== null &&
+                              void save({
+                                payment_paid_cents: total,
+                                payment_subtotal_cents: subtotal,
+                              })
+                            }
+                          >
+                            Paid in full
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="dropdown-menu-item"
+                            onClick={() => openPayment("partial")}
+                          >
+                            Partial payment
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="dropdown-menu-item"
+                            onClick={() => openPayment("details")}
+                          >
+                            Add or edit discount
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <section
+            className="card detail-facts vendor-spots"
+            aria-label="Assigned spots"
+          >
+            <h3>Assigned spots</h3>
+            <FactRows rows={[["Requested space", profile.requested_space]]} />
+            <div className="template-table-wrap">
+              <table className="template-table" aria-label="Assigned spots">
+                <thead>
+                  <tr>
+                    <th scope="col">Spot</th>
+                    <th scope="col">Ring</th>
+                    <th scope="col">Spot status</th>
+                    <th scope="col">Price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...spots].map(([label, spot]) => (
+                    <tr key={label}>
+                      <th scope="row">{label}</th>
+                      <td>
+                        {typeof spot.ring === "number"
+                          ? spot.ring
+                          : (optionalText(text(spot.ring)) ?? "-")}
+                      </td>
+                      <td>{optionalText(text(spot.status)) ?? "-"}</td>
+                      <td>{amount(spot.price) ?? "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <div
+            className="detail-tabs"
+            role="tablist"
+            aria-label="Vendor sections"
+          >
+            {(["Activity", "Email thread"] as const).map((name, index) => (
+              <button
+                key={name}
+                role="tab"
+                id={`vendor-tab-${index}`}
+                aria-controls={`vendor-panel-${index}`}
+                aria-selected={view === name}
+                className={view === name ? "selected" : ""}
+                onClick={() => setView(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <div
+            role="tabpanel"
+            id={`vendor-panel-${view === "Activity" ? 0 : 1}`}
+            aria-labelledby={`vendor-tab-${view === "Activity" ? 0 : 1}`}
+          >
+            {view === "Activity" ? (
+              <VendorActivityPanel
+                submitted={submitted}
+                created={timestamp(legacy.created_at)}
+                accepted={accepted}
+                comments={comments}
+                importedNotes={importedNotes}
+                staffName={staffName}
+                commentPath={commentPath}
+              />
+            ) : (
+              <OutlookMailbox
+                key={vendor.email}
+                contact={{ address: vendor.email ?? "", kind: "vendor" }}
+              />
+            )}
+          </div>
+        </div>
+        <aside className="client-sidebar vendor-sidebar">
+          <section
+            className="presentation-status vendor-type-section"
+            aria-label="Vendor type"
+          >
+            <div className="status-picker">
+              <h2 className="status-picker-label">Vendor type</h2>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="status-picker-trigger vendor-type-trigger"
+                  aria-label={`Vendor type: ${displayedType}`}
+                  disabled={saving}
+                >
+                  <span>{displayedType}</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent aria-label="Vendor type">
+                  <DropdownMenuRadioGroup
+                    value={displayedType}
+                    onValueChange={(category) => {
+                      if (category !== displayedType) {
+                        setError("");
+                        setNotice("");
+                        setCategoryDraft(
+                          vendorTypeLabel(category) ===
+                            vendorTypeLabel(vendor.category)
+                            ? undefined
+                            : category,
+                        );
+                      }
+                    }}
+                  >
+                    {typeOptions.map((label) => (
+                      <DropdownMenuRadioItem
+                        key={label}
+                        value={label}
+                        className="dropdown-menu-item"
+                        closeOnClick
+                      >
+                        {label}
+                        <DropdownMenuRadioItemIndicator>
+                          <Check size={14} aria-hidden="true" />
+                        </DropdownMenuRadioItemIndicator>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </section>
+          {text(decision.status) && (
+            <section>
+              <h2>Application decision</h2>
+              <p>
+                {text(decision.status) === "accepted" ? "Accepted" : "Denied"}.
+                No email was sent by this action.
+              </p>
+            </section>
+          )}
+          <section className="vendor-contact-section">
+            <div className="vendor-sidebar-section-head">
+              <h2>Contact</h2>
+              <button
+                className="icon-button vendor-section-edit"
+                aria-label="Edit contact and business address"
+                title="Edit contact and business address"
+                disabled={saving || categoryChanged}
+                onClick={() => {
+                  setError("");
+                  setSectionEdit("contact");
+                }}
+              >
+                <MoreHorizontal size={17} aria-hidden="true" />
+              </button>
+            </div>
+            <h3>{contactName ?? "-"}</h3>
+            {contactEmail && (
+              <a
+                className="contact-link"
+                href={`mailto:${encodeURIComponent(contactEmail).replace(/%40/g, "@")}`}
+              >
+                <Mail size={14} aria-hidden="true" />{" "}
+                {contactEmail.toLowerCase()}
+              </a>
+            )}
+            {contactPhone && (
+              <a
+                className="contact-link"
+                href={phoneLink ? `tel:${phoneLink}` : undefined}
+              >
+                <Phone size={14} aria-hidden="true" />{" "}
+                {formatClientPhone(contactPhone)}
+              </a>
+            )}
+            {addressLines.length > 0 && (
+              <div className="vendor-business-address">
+                <h2>Business address</h2>
+                <address>
+                  {addressLines.map((line, index) => (
+                    <span key={index}>{line}</span>
+                  ))}
+                </address>
+              </div>
+            )}
+          </section>
+          <section aria-label="Online Presence">
+            <div className="vendor-sidebar-section-head">
+              <h2>Online Presence</h2>
+              <button
+                className="icon-button vendor-section-edit"
+                aria-label="Edit online presence"
+                title="Edit online presence"
+                disabled={saving || categoryChanged}
+                onClick={() => {
+                  setError("");
+                  setSectionEdit("online");
+                }}
+              >
+                <MoreHorizontal size={17} aria-hidden="true" />
+              </button>
+            </div>
+            <dl className="vendor-followers">
+              <dt>Total followers</dt>
+              <dd>{vendor.follower_count?.toLocaleString("en-US") ?? "-"}</dd>
+            </dl>
+            {links.map(({ label, Icon, value, href }) =>
+              value ? (
+                <div className="vendor-link" key={label}>
+                  <Icon size={14} aria-hidden="true" />
+                  <span>
+                    {href ? (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`${label}: ${value}`}
+                      >
+                        {value}
+                      </a>
+                    ) : (
+                      value
+                    )}
+                  </span>
+                </div>
+              ) : null,
+            )}
+          </section>
+        </aside>
+      </div>
+      {editOpen && (
+        <VendorProfileEditor
+          title="Edit vendor"
+          fields={profileFields}
+          profile={profile}
+          close={() => setEditOpen(false)}
+          save={(changes) => void save(changes)}
+          saving={saving}
+          error={error}
+        />
+      )}
+      {paymentEdit && (
+        <Modal
+          title={paymentEdit === "partial" ? "Partial payment" : "Edit payment"}
+          close={() => setPaymentEdit(null)}
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const cents = (value: string) =>
+                value === "" ? null : Math.round(Number(value) * 100);
+              if (paymentEdit === "partial") {
+                const paid = cents(paymentPaid);
+                const nextDiscount = cents(paymentDiscount);
+                const nextTotal =
+                  subtotal === null
+                    ? null
+                    : Math.max(0, subtotal - (nextDiscount ?? 0));
+                void save({
+                  payment_paid_cents: paid,
+                  payment_discount_cents: nextDiscount,
+                  ...(paid !== null && nextTotal !== null && paid >= nextTotal
+                    ? { payment_subtotal_cents: subtotal }
+                    : { payment_subtotal_cents: null }),
+                });
+              } else
+                void save({
+                  payment_discount_cents: cents(paymentDiscount),
+                });
+            }}
+          >
+            <div className="composer-body vendor-payment-form">
+              {paymentEdit === "details" || paidCents !== null ? (
+                <>
+                  <label>
+                    Discount (optional)
+                    <input
+                      type="number"
+                      min="0"
+                      max={subtotal === null ? undefined : subtotal / 100}
+                      step="0.01"
+                      value={paymentDiscount}
+                      onChange={(event) =>
+                        setPaymentDiscount(event.target.value)
+                      }
+                    />
+                  </label>
+                </>
+              ) : null}
+              {paymentEdit === "partial" && (
+                <label>
+                  Total amount paid
+                  <input
+                    type="number"
+                    min="0"
+                    max="21474836.47"
+                    step="0.01"
+                    required
+                    value={paymentPaid}
+                    onChange={(event) => setPaymentPaid(event.target.value)}
+                  />
+                </label>
+              )}
+              {error && (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="button"
+                onClick={() => setPaymentEdit(null)}
+              >
+                Cancel
+              </button>
+              <button className="button primary" disabled={saving}>
+                Save
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {sectionEdit && (
+        <VendorProfileEditor
+          title={
+            sectionEdit === "contact"
+              ? "Edit contact and business address"
+              : "Edit online presence"
+          }
+          fields={sectionEdit === "contact" ? contactFields : onlineFields}
+          profile={profile}
+          close={() => setSectionEdit(null)}
+          save={(changes) => void save(changes)}
+          saving={saving}
+          error={error}
+        />
+      )}
+      {categoryChanged && (
+        <EditConfirmationBar
+          message={error || "Unsaved changes"}
+          saving={saving}
+          onCancel={() => {
+            setCategoryDraft(undefined);
+            setError("");
+          }}
+          onSave={() => void saveCategory()}
+        />
+      )}
+    </div>
+  );
+}

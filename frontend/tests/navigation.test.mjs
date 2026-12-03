@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { pageFromLocation, pagePath } from "../src/navigation.ts";
+import { pageFromLocation, pagePath } from "../src/app/navigation.ts";
 
 const canonical = [
   ["Home", "/"],

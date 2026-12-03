@@ -272,7 +272,8 @@
             !doc().querySelector(".period-menu").open,
           "Seven-day selection updates statistics and closes menu",
         );
-        const { inquiries: sample } = await import("/src/data.ts");
+        const { inquiries: sample } =
+          await import("/src/modules/demo/data/samplePresentations.ts");
         const now = new Date();
         const start = new Date(
           now.getFullYear(),

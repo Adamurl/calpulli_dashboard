@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { detailFromLocation, pageFromLocation } from "../src/navigation.ts";
+import { detailFromLocation, pageFromLocation } from "../src/app/navigation.ts";
 
 const id = "11111111-1111-4111-8111-111111111111";
 let assertions = 0;
