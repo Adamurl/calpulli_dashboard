@@ -21,6 +21,7 @@ from app.db.session import build_engine
 from app.modules.mny.categories import imported_category
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.spot_inventory import ArchivedSpot, Spot, SpotInventory, VendorSpot
+from app.modules.mny.vendor_events import add_vendor_event
 
 FORM_COLUMNS = {
     "Timestamp": "timestamp",
@@ -215,6 +216,16 @@ def apply_import(
                 .returning(VendorApplication.id)
             )
             inserted += new_id is not None
+            if new_id is not None:
+                vendor = session.get(VendorApplication, new_id)
+                add_vendor_event(
+                    session,
+                    vendor,
+                    "application_imported",
+                    actor_kind="import",
+                    details={"source": vendor.source},
+                    dedupe_key=f"application:{new_id}",
+                )
         if legacy_spots is not None:
             archive_spots(session, legacy_spots)
     return inserted

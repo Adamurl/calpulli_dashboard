@@ -6,7 +6,7 @@ from app.db.session import build_engine
 from app.modules.contact_messages import models as contact_messages_models  # noqa: F401
 from app.modules.gmail import models as gmail_models  # noqa: F401
 from app.modules.mny import models as mny_models  # noqa: F401
-from app.modules.mny import outreach_template_models  # noqa: F401
+from app.modules.mny import outreach_job_models, outreach_template_models  # noqa: F401
 from app.modules.mny import spot_inventory as mny_spot_inventory  # noqa: F401
 from app.modules.outlook import models as outlook_models  # noqa: F401
 from app.modules.presentations import email_models, models, operations_models  # noqa: F401

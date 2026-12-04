@@ -14,7 +14,14 @@ class JsonFormatter(logging.Formatter):
             "request_id": getattr(record, "request_id", None),
             "status_code": getattr(record, "status_code", None),
         }
-        for field in ("webhook_reason", "validation_errors", "validation_error_count"):
+        for field in (
+            "webhook_reason",
+            "validation_errors",
+            "validation_error_count",
+            "delivery_id",
+            "job_id",
+            "error_code",
+        ):
             if hasattr(record, field):
                 payload[field] = getattr(record, field)
         return json.dumps(payload)
