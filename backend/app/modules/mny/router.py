@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -23,6 +23,7 @@ from app.modules.mny.categories import VENDOR_CATEGORIES, validate_category
 from app.modules.mny.legacy import LegacyVendorFacts, requested_spot_count
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.stage import VendorStage, vendor_stage
+from app.modules.mny.vendor_events import add_vendor_event
 
 router = APIRouter(
     prefix="/mny/vendors", tags=["mny"], dependencies=[Depends(require_staff_access)]
@@ -247,7 +248,7 @@ def vendor_categories() -> list[str]:
 
 @router.post("/bulk-edit")
 def bulk_edit_vendors(
-    payload: VendorBulkEdit, session: DbSession, event_year: EventYear
+    payload: VendorBulkEdit, request: Request, session: DbSession, event_year: EventYear
 ) -> dict[str, int]:
     try:
         with session.begin():
@@ -303,6 +304,13 @@ def bulk_edit_vendors(
                         },
                     }
                 if item.stage is not None and item.stage != stages[item.id]:
+                    add_vendor_event(
+                        session,
+                        record,
+                        "stage_changed",
+                        actor_id=request.state.user_id,
+                        details={"before": stages[item.id], "after": item.stage},
+                    )
                     record.responses = {
                         **record.responses,
                         "decision": {
@@ -435,7 +443,11 @@ def get_vendor(vendor_id: UUID, session: DbSession, event_year: EventYear) -> Ve
 
 @router.patch("/{vendor_id}")
 def update_vendor(
-    vendor_id: UUID, payload: VendorPatch, session: DbSession, event_year: EventYear
+    vendor_id: UUID,
+    payload: VendorPatch,
+    request: Request,
+    session: DbSession,
+    event_year: EventYear,
 ) -> VendorDetail:
     try:
         with session.begin():
@@ -453,6 +465,25 @@ def update_vendor(
                 record.follower_count = changes.pop("follower_count")
             if changes:
                 staff_details = record.responses.get("staff_details", {})
+                previous_paid = (
+                    staff_details.get("payment_paid_cents")
+                    if isinstance(staff_details, dict)
+                    else None
+                )
+                if (
+                    "payment_paid_cents" in changes
+                    and changes["payment_paid_cents"] != previous_paid
+                ):
+                    add_vendor_event(
+                        session,
+                        record,
+                        "payment_changed",
+                        actor_id=request.state.user_id,
+                        details={
+                            "before_cents": previous_paid,
+                            "after_cents": changes["payment_paid_cents"],
+                        },
+                    )
                 record.responses = {
                     **record.responses,
                     "staff_details": {
@@ -468,7 +499,11 @@ def update_vendor(
 
 @router.post("/{vendor_id}/decision")
 def decide_vendor(
-    vendor_id: UUID, payload: VendorDecision, session: DbSession, event_year: EventYear
+    vendor_id: UUID,
+    payload: VendorDecision,
+    request: Request,
+    session: DbSession,
+    event_year: EventYear,
 ) -> VendorDetail:
     try:
         with session.begin():
@@ -489,6 +524,14 @@ def decide_vendor(
                 **record.responses,
                 "decision": {"status": payload.status, "created_at": datetime.now(UTC).isoformat()},
             }
+            if current != payload.status:
+                add_vendor_event(
+                    session,
+                    record,
+                    "stage_changed",
+                    actor_id=request.state.user_id,
+                    details={"before": current, "after": payload.status},
+                )
             session.flush()
             return vendor_detail(record, session)
     except OperationalError:

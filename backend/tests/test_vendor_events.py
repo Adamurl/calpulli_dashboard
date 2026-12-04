@@ -1,0 +1,166 @@
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.core.config import Settings
+from app.db.session import get_session
+from app.main import create_app
+from app.modules.mny.models import VendorApplication
+from app.modules.mny.outreach_job_models import VendorEvent
+from app.modules.mny.vendor_events import add_vendor_event
+from tests.conftest import STAFF_ID, UNAVAILABLE_URL
+from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
+
+HEADERS = {"Authorization": "Bearer staff-token"}
+
+
+@pytest.fixture
+def event_client(pg_session, staff_auth):
+    app = create_app(
+        Settings(
+            _env_file=None,
+            database_url=UNAVAILABLE_URL,
+            app_env="test",
+            **staff_auth("staff-token"),
+        )
+    )
+
+    def session_override():
+        yield pg_session
+
+    app.dependency_overrides[get_session] = session_override
+    with TestClient(app) as client:
+        yield client
+
+
+def seed(session):
+    vendor = VendorApplication(
+        id=uuid4(),
+        event_year=2027,
+        source="form_csv",
+        source_key=str(uuid4()),
+        business_name="Fictional business",
+        category=None,
+        responses={},
+    )
+    session.add(vendor)
+    session.commit()
+    return vendor
+
+
+@pytest.mark.integration
+def test_single_stage_transition_attributed_exactly_once_without_profile_noise(
+    pg_session, event_client
+):
+    vendor = seed(pg_session)
+    route = f"/api/v1/mny/vendors/{vendor.id}"
+    response = event_client.post(
+        route + "/decision?event_year=2027",
+        headers=HEADERS,
+        json={"status": "accepted", "expected_stage": "applied"},
+    )
+    assert response.status_code == 200
+    repeated = event_client.post(
+        route + "/decision?event_year=2027",
+        headers=HEADERS,
+        json={"status": "accepted", "expected_stage": "applied"},
+    )
+    assert repeated.status_code == 200
+    corrected = event_client.patch(
+        route + "?event_year=2027", headers=HEADERS, json={"business_name": "Corrected business"}
+    )
+    assert corrected.status_code == 200
+    events = pg_session.scalars(select(VendorEvent).where(VendorEvent.vendor_id == vendor.id)).all()
+    assert len(events) == 1
+    assert events[0].kind == "stage_changed"
+    assert events[0].actor_id == STAFF_ID
+    assert events[0].actor_kind == "staff"
+    assert events[0].details == {"before": "applied", "after": "accepted"}
+
+
+@pytest.mark.integration
+def test_bulk_stage_events_share_transaction_and_idempotent_actions_produce_no_duplicates(
+    pg_session, event_client
+):
+    first, second = seed(pg_session), seed(pg_session)
+    payload = {
+        "items": [
+            {
+                "id": str(vendor.id),
+                "expected_stage": "applied",
+                "expected_category": None,
+                "stage": "hold",
+            }
+            for vendor in (first, second)
+        ]
+    }
+    result = event_client.post(
+        "/api/v1/mny/vendors/bulk-edit?event_year=2027", headers=HEADERS, json=payload
+    )
+    assert result.status_code == 200
+    for item in payload["items"]:
+        item["expected_stage"] = "hold"
+    repeated = event_client.post(
+        "/api/v1/mny/vendors/bulk-edit?event_year=2027", headers=HEADERS, json=payload
+    )
+    assert repeated.status_code == 200
+    events = pg_session.scalars(
+        select(VendorEvent).where(VendorEvent.vendor_id.in_([first.id, second.id]))
+    ).all()
+    assert len(events) == 2
+    assert all(event.actor_id == STAFF_ID for event in events)
+    pg_session.rollback()
+    payload["items"][0].update(expected_stage="hold", stage="accepted")
+    payload["items"][1].update(expected_stage="applied", stage="accepted")
+    conflict = event_client.post(
+        "/api/v1/mny/vendors/bulk-edit?event_year=2027", headers=HEADERS, json=payload
+    )
+    assert conflict.status_code == 409
+    events = pg_session.scalars(
+        select(VendorEvent).where(VendorEvent.vendor_id.in_([first.id, second.id]))
+    ).all()
+    assert len(events) == 2
+
+
+@pytest.mark.integration
+def test_payments_record_only_real_changes_and_event_api_is_private_paginated(
+    pg_session, event_client
+):
+    vendor = seed(pg_session)
+    route = f"/api/v1/mny/vendors/{vendor.id}"
+    for payment in [5000, 5000, 0]:
+        result = event_client.patch(
+            route + "?event_year=2027", headers=HEADERS, json={"payment_paid_cents": payment}
+        )
+        assert result.status_code == 200
+    response = event_client.get(route + "/events?event_year=2027&limit=1", headers=HEADERS)
+    assert response.status_code == 200
+    page = response.json()
+    assert page["total"] == 2
+    assert page["limit"] == 1
+    assert page["items"][0]["kind"] == "payment_changed"
+    assert page["items"][0]["details"] == {"before_cents": 5000, "after_cents": 0}
+    assert page["items"][0]["actor_id"] == str(STAFF_ID)
+    assert event_client.get(route + "/events?event_year=2027").status_code == 401
+    assert event_client.get(route + "/events?event_year=2026", headers=HEADERS).status_code == 404
+
+
+@pytest.mark.integration
+def test_imported_application_event_has_explicit_actor_and_dedupes(pg_session):
+    vendor = seed(pg_session)
+    for _ in range(2):
+        add_vendor_event(
+            pg_session,
+            vendor,
+            "application_imported",
+            actor_kind="import",
+            details={"source": "form_csv"},
+            dedupe_key=f"application:{vendor.id}",
+        )
+        pg_session.flush()
+    events = pg_session.scalars(select(VendorEvent).where(VendorEvent.vendor_id == vendor.id)).all()
+    assert len(events) == 1
+    assert events[0].actor_id is None
+    assert events[0].actor_kind == "import"
