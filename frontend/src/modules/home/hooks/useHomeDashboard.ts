@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import type { VendorYear } from "../../../app/navigation";
-import { getOutlookStatistics } from "../../email/api/outlookApi";
 import type { LoadState } from "../../presentations/api/presentationApi";
 import { errorMessage } from "../../presentations/api/presentationApi";
 import {
@@ -21,10 +20,10 @@ const loading = { kind: "loading" } as const;
 export function useHomeDashboard(vendorYear: VendorYear) {
   const [period, setPeriod] = useState<HomePeriod>("Last 30 days");
   const days = homePeriodDays(period);
-  const [emailCount, setEmailCount] = useState<MetricCount>(loading);
+  const emailCount = homeCount(null);
   const [presentations, setPresentations] = useState<MetricCount>(loading);
   const [pendingRequests, setPendingRequests] = useState<MetricCount>(loading);
-  const [awaitingReply, setAwaitingReply] = useState<MetricCount>(loading);
+  const awaitingReply = homeCount(null);
   const [vendors, setVendors] = useState<MetricCount>(loading);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<{
@@ -48,26 +47,6 @@ export function useHomeDashboard(vendorYear: VendorYear) {
         if (!signal.aborted) fail();
       }
     }
-    void load(
-      getOutlookStatistics(days, signal),
-      (data) => {
-        setEmailCount({
-          kind: "ready",
-          value: data.received,
-          comparison: {
-            daily: data.daily_received,
-            previous: data.previously_received,
-          },
-        });
-        setAwaitingReply(homeCount(data.awaiting_reply));
-      },
-      () => {
-        setEmailCount(homeCount(null));
-        setAwaitingReply((count) =>
-          count.kind === "ready" ? count : homeCount(null),
-        );
-      },
-    );
     void load(
       fetchPresentationStatistics(days, signal),
       (data) => {
@@ -138,7 +117,6 @@ export function useHomeDashboard(vendorYear: VendorYear) {
 
   function changePeriod(next: HomePeriod) {
     if (homePeriodDays(next) !== days) {
-      setEmailCount(loading);
       setPresentations(loading);
       setVendors(loading);
     }

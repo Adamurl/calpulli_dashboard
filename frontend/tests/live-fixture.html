@@ -39,9 +39,7 @@
       organization_name:
         parameters.get("organization-name") ?? "Fictional Operations School",
       contact_full_name: "Fixture Contact",
-      contact_email:
-        parameters.get("client-email") ??
-        (parameters.has("outlook") ? "presentation@example.invalid" : null),
+      contact_email: parameters.get("client-email") ?? null,
       event_types: eventDetails ? ["k12_school", "Community celebration"] : [],
       venue_address: "Fixture Hall",
       estimated_guests: null,
@@ -341,24 +339,6 @@
         /^\/api\/v1\/mny\/vendors\/[^/]+\/events$/.test(url.pathname)
       )
         return browserFetch(input, options);
-      if (url.pathname === "/api/v1/outlook/statistics") {
-        const days = Number(url.searchParams.get("days") || 30);
-        const received = days === 7 ? 4 : days === 30 ? 12 : 16;
-        return parameters.has("home-mailbox")
-          ? reply(200, {
-              received,
-              previously_received: 8,
-              awaiting_reply: 3,
-              daily_received: Array(days - 1)
-                .fill(0)
-                .concat(received),
-            })
-          : reply(503, {});
-      }
-      if (url.pathname.startsWith("/api/v1/outlook/"))
-        return parameters.has("outlook")
-          ? browserFetch(input, options)
-          : reply(200, { mailbox_available: false, test_mode: true });
       if (url.pathname === "/api/v1/contact-messages")
         return parameters.has("contact-messages")
           ? browserFetch(input, options)

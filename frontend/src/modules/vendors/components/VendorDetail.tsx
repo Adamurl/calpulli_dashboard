@@ -43,7 +43,6 @@ import {
 
 import { EditConfirmationBar } from "../../../shared/components/EditConfirmationBar";
 import { beforeWorkspaceNavigation } from "../../../app/navigationGuard";
-import { OutlookMailbox } from "../../email/pages/MailboxPage";
 import { Modal } from "../../../shared/components/WorkspacePrimitives";
 import {
   DropdownMenu,
@@ -160,7 +159,6 @@ export function VendorRecord({
   const [vendor, setVendor] = useState(initial);
   const moveRef = useRef(move);
   moveRef.current = move;
-  const [view, setView] = useState<"Activity" | "Email thread">("Activity");
   const [editOpen, setEditOpen] = useState(false);
   const [sectionEdit, setSectionEdit] = useState<"contact" | "online" | null>(
     null,
@@ -689,55 +687,24 @@ export function VendorRecord({
               </table>
             </div>
           </section>
-          <div
-            className="detail-tabs"
-            role="tablist"
-            aria-label="Vendor sections"
-          >
-            {(["Activity", "Email thread"] as const).map((name, index) => (
-              <button
-                key={name}
-                role="tab"
-                id={`vendor-tab-${index}`}
-                aria-controls={`vendor-panel-${index}`}
-                aria-selected={view === name}
-                className={view === name ? "selected" : ""}
-                onClick={() => setView(name)}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-          <div
-            role="tabpanel"
-            id={`vendor-panel-${view === "Activity" ? 0 : 1}`}
-            aria-labelledby={`vendor-tab-${view === "Activity" ? 0 : 1}`}
-          >
-            {view === "Activity" ? (
-              <VendorActivityPanel
-                vendorId={vendor.id}
-                eventYear={vendor.event_year}
-                eventVersion={JSON.stringify([
-                  vendor.responses.decision,
-                  staff.payment_paid_cents,
-                  staff.payment_subtotal_cents,
-                  staff.payment_discount_cents,
-                ])}
-                submitted={submitted}
-                created={timestamp(legacy.created_at)}
-                accepted={accepted}
-                comments={comments}
-                importedNotes={importedNotes}
-                staffName={staffName}
-                commentPath={commentPath}
-              />
-            ) : (
-              <OutlookMailbox
-                key={vendor.email}
-                contact={{ address: vendor.email ?? "", kind: "vendor" }}
-              />
-            )}
-          </div>
+          <VendorActivityPanel
+            key={vendor.id}
+            vendorId={vendor.id}
+            eventYear={vendor.event_year}
+            eventVersion={JSON.stringify([
+              vendor.responses.decision,
+              staff.payment_paid_cents,
+              staff.payment_subtotal_cents,
+              staff.payment_discount_cents,
+            ])}
+            submitted={submitted}
+            created={timestamp(legacy.created_at)}
+            accepted={accepted}
+            comments={comments}
+            importedNotes={importedNotes}
+            staffName={staffName}
+            commentPath={commentPath}
+          />
         </div>
         <aside className="client-sidebar vendor-sidebar">
           <section

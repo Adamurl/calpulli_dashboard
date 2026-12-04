@@ -92,6 +92,7 @@ Vendor Activity merges structured process events with comments and historical en
 
 See [Operate vendor outreach](outreach-operations.md) for API routes, configuration, worker commands, recovery limits, migration notes, and the separately authorized test checklist. Revisions 0015 and 0016 add private templates, jobs, deliveries, and events. Production migrations, provider activation, and real email are separate reviewed operations. The synchronous `/api/v1/mny/outreach/send` endpoint is retired with 410.
 
+Outlook mailbox, composer, and mailbox analytics have been removed from the frontend. Stored presentation email workflows remain available. Home email metrics show unavailable until a replacement source is implemented.
 
 Revision 0014 cleans up existing removed vendor categories. Revisions 0014 through 0016 were applied to the configured Supabase database with explicit user authorization. The two original outreach templates, Invitation to apply and Application reminder, were restored as shared saved templates.
 

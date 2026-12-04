@@ -39,7 +39,6 @@ import { LiveDetail } from "../../modules/presentations/pages/PresentationDetail
 import { Clients } from "../../modules/clients/pages/ClientsPage";
 import { LiveTemplates } from "../../modules/templates/pages/TemplatesPage";
 import { Modal } from "../../shared/components/WorkspacePrimitives";
-import { OutlookMailbox } from "../../modules/email/pages/MailboxPage";
 import { VendorOutreach } from "../../modules/outreach/VendorOutreach";
 import { ContactMessages } from "../../modules/email/components/ContactMessagesPanel";
 import { LiveHome } from "../../modules/home/pages/HomePage";
@@ -90,9 +89,6 @@ export function LiveWorkspace({
   const [toast, setToast] = useState("");
   const [indexRevision, setIndexRevision] = useState(0);
   const [indexOrder, setIndexOrder] = useState<string[]>([]);
-  const [templateNavigation, setTemplateNavigation] = useState<{
-    back: () => void;
-  } | null>(null);
   const [savedPresentation, setSavedPresentation] =
     useState<Presentation | null>(null);
   const [searchRecords, setSearchRecords] = useState<LoadState<Inquiry[]>>({
@@ -171,6 +167,9 @@ export function LiveWorkspace({
     (ids: string[]) => setIndexOrder(ids),
     [],
   );
+  const [templateNavigation, setTemplateNavigation] = useState<{
+    back: () => void;
+  } | null>(null);
   const currentIndex = detail ? indexOrder.indexOf(detail) : -1;
   const previousId = currentIndex > 0 ? indexOrder[currentIndex - 1] : null;
   const nextId =
@@ -340,7 +339,6 @@ export function LiveWorkspace({
           />
         ) : page === "Inbox" ? (
           <div className="list-page">
-            <OutlookMailbox />
             <ContactMessages />
             <section className="card live-request-list">
               <h2>Presentation conversations</h2>

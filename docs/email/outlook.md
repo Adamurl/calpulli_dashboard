@@ -1,6 +1,8 @@
 # Outlook staff mailbox
 
-The staff workspace can read one Exchange Online mailbox through Microsoft Graph. **Inbox** shows incoming messages and Sent Items. Open a conversation to read both sides and download file attachments. The Outlook views on presentations and MNY vendor records filter mailbox pages by the record’s current email address. Records that share an email address see the same matching mailbox conversations.
+The Outlook frontend was removed on December 4, 2026. The backend Microsoft Graph routes remain implemented. The following describes the former UI and retained backend contract, not currently available workspace controls. Replacement mailbox work is tracked in [the backlog](../BACKLOG.md#b03-mailbox-ingestion-and-follow-ups).
+
+The former staff workspace could read one Exchange Online mailbox through Microsoft Graph. **Inbox** shows incoming messages and Sent Items. Open a conversation to read both sides and download file attachments. The Outlook views on presentations and MNY vendor records filter mailbox pages by the record’s current email address. Records that share an email address see the same matching mailbox conversations.
 
 From a record, the composer fills its contact address. From Inbox, staff can choose a presentation or vendor with the contact toggle, or enter an address directly. Ready presentation templates with all required contact fields can serve as editable starting copy. The existing approval and automation flow remains available under **Email workflow**. Microsoft delivery for those existing workflow templates uses their saved copy and approval rules.
 

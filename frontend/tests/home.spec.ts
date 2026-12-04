@@ -4,7 +4,7 @@ test("Home shows scoped analytics, searches requests, and opens the New view", a
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-11-22T18:00:00Z"));
-  await page.goto("/tests/live-fixture.html?path=/&home-mailbox");
+  await page.goto("/tests/live-fixture.html?path=/");
   const analytics = page.getByRole("region", { name: "Workspace analytics" });
   const period = page.getByRole("combobox", { name: "Analytics period" });
   await expect(period).toHaveValue("Last 30 days");
@@ -18,14 +18,10 @@ test("Home shows scoped analytics, searches requests, and opens the New view", a
     page.getByRole("button", { name: "Search workspace", exact: true }),
   ).toHaveCount(0);
   await expect(
-    analytics.getByRole("button", { name: /^New emails/ }),
-  ).toContainText("12");
-  const trend = analytics.getByRole("img", {
-    name: "+50% vs. the previous 30 days",
-  });
-  await expect(trend).toBeVisible();
-  const points = await trend.locator("polyline").getAttribute("points");
-  expect(points?.split(" ")).toHaveLength(6);
+    analytics
+      .getByRole("button", { name: /^New emails/ })
+      .getByText("Unavailable"),
+  ).toHaveCount(1);
   await expect(
     analytics.getByRole("button", { name: /^Presentation requests/ }),
   ).toContainText("1");
@@ -37,20 +33,14 @@ test("Home shows scoped analytics, searches requests, and opens the New view", a
   ).toContainText("2027");
   await period.selectOption("Last 7 days");
   await expect(
-    analytics.getByRole("img", { name: "-50% vs. the previous 7 days" }),
-  ).toHaveAttribute("data-trend", "down");
-  await expect(
     analytics.getByRole("button", { name: /^MNY vendor applications/ }),
   ).toContainText("-30%");
   await period.selectOption("This quarter");
   await expect(
-    analytics.getByRole("img", { name: "+100% vs. the previous 53 days" }),
-  ).toHaveAttribute("data-trend", "up");
-  await expect(
     analytics.getByRole("button", { name: /^MNY vendor applications/ }),
   ).toContainText("25");
   await expect(
-    page.getByRole("button", { name: "Reply to emails 3" }),
+    page.getByRole("button", { name: /^Reply to emails/ }),
   ).toBeVisible();
 
   const search = page.getByRole("searchbox", {
@@ -73,6 +63,9 @@ test("Home shows scoped analytics, searches requests, and opens the New view", a
     ),
   );
   expect(calls.map(({ path }) => path)).not.toContain("/api/v1/presentations");
+  expect(calls.some(({ path }) => path.startsWith("/api/v1/outlook/"))).toBe(
+    false,
+  );
   expect(
     new Set(
       calls
@@ -81,7 +74,7 @@ test("Home shows scoped analytics, searches requests, and opens the New view", a
     ),
   ).toEqual(new Set(["30", "7", "53"]));
   await page
-    .getByRole("button", { name: "New presentation requests 1" })
+    .getByRole("button", { name: /^New presentation requests/ })
     .click();
   await expect(page).toHaveURL(/\/presentations$/);
   await expect
@@ -98,7 +91,7 @@ test("Home shows scoped analytics, searches requests, and opens the New view", a
     .toBe(true);
 });
 
-test("Home remains searchable on mobile when Outlook is unavailable", async ({
+test("Home remains searchable on mobile without mailbox analytics", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -126,14 +119,14 @@ test("Home remains searchable on mobile when Outlook is unavailable", async ({
   );
 });
 
-test("Home reply shortcut opens Outlook even when presentation conversations fail", async ({
+test("Home reply shortcut opens the inbox even when presentation conversations fail", async ({
   page,
 }) => {
-  await page.goto("/tests/live-fixture.html?path=/&home-mailbox&page-failure");
-  await page.getByRole("button", { name: "Reply to emails 3" }).click();
+  await page.goto("/tests/live-fixture.html?path=/&page-failure");
+  await page.getByRole("button", { name: /^Reply to emails/ }).click();
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(
-    page.getByRole("region", { name: "Outlook mailbox" }),
+    page.getByRole("heading", { name: "Presentation conversations" }),
   ).toBeVisible();
   await expect(
     page.getByRole("alert").filter({
@@ -155,6 +148,6 @@ test("Demo Home opens the New view and keeps the sample email composer", async (
     .getByRole("button", { name: /^New presentation requests/ })
     .click();
   await expect(
-    page.getByRole("button", { name: "New", exact: true }),
-  ).toHaveClass(/selected/);
+    page.getByRole("button", { name: "Filter by status" }),
+  ).toHaveText("New");
 });

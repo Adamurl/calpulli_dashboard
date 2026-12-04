@@ -79,3 +79,7 @@ Migration `0004` had an incorrectly expanded activity constraint name. The upgra
 Live read-back verified five new private tables, RLS enabled, no browser policies, denied SELECT/INSERT/UPDATE/DELETE access for anon/authenticated, the new activity columns, and the composite operations/evidence foreign key. Counts remain 883 requests, 883 activities, three Auth accounts, and three admin-role rows. Fourteen template seeds are present and disabled; no messages, tasks, operational import rows, or operations exist. No user accounts or roles were removed, no CSV was imported, and no email was sent.
 
 Fresh local PostgreSQL execution remains blocked because initdb cannot resolve OS user ID 501, including outside the sandbox. The local backend cannot resolve Supabase DNS, so full Alembic drift checking and backend-to-Supabase credential verification remain pending. uv and Docker are unavailable. Connector migration success does not establish password sign-in, local API connectivity, or CI success.
+
+## Outlook frontend removal, December 4, 2026
+
+`npm run build` and `npm run format:check` passed in `frontend/`. The build reports dependency annotation and bundle-size warnings. `npm test -- tests/home.spec.ts` attempted four tests, but Chrome exited with SIGABRT at launch before assertions ran. Browser behavior remains unverified in this environment. Static inspection found no Outlook imports or calls in `frontend/src`. The backend Outlook routes and credentials were not changed.

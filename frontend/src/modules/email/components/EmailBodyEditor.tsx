@@ -1,7 +1,8 @@
 import { Bold, Heading2, Italic, List, ListOrdered } from "lucide-react";
 import { useId, useRef } from "react";
 import { ToggleGroup, ToggleGroupItem } from "../../../shared/ui/toggle-group";
-import type { EmailFormat } from "../api/outlookApi";
+import type { EmailFormat } from "../types";
+import "../styles/editor.css";
 
 const markup = [
   { label: "Bold", Icon: Bold, prefix: "**", suffix: "**", block: false },
@@ -63,7 +64,7 @@ export function EmailBodyEditor({
   }
 
   return (
-    <div className="outlook-editor">
+    <div className="email-editor">
       <label htmlFor={id}>Message</label>
       <ToggleGroup<EmailFormat>
         aria-label="Message format"
@@ -78,7 +79,7 @@ export function EmailBodyEditor({
       </ToggleGroup>
       {format === "markdown" && (
         <div
-          className="outlook-format-tools"
+          className="email-format-tools"
           role="group"
           aria-label="Formatting"
         >

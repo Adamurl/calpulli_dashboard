@@ -1,0 +1,16 @@
+.email-editor {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.email-editor textarea {
+  resize: vertical;
+}
+
+.email-format-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}

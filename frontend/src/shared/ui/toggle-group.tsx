@@ -1,7 +1,7 @@
 import { Children, isValidElement } from "react";
 import type { ReactNode } from "react";
 import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
-import "../../modules/email/styles/outlook.css";
+import "./toggle-group.css";
 
 type GroupProps<Value extends string> = {
   "aria-label": string;

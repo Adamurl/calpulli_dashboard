@@ -2,10 +2,7 @@ import { optionalText } from "../../../shared/utils/display";
 import { useEffect, useMemo, useState } from "react";
 import { Mail, Plus, Reply, Send, Save, RefreshCw } from "lucide-react";
 import type { Inquiry } from "../types";
-import {
-  outlookTemplateOptions,
-  presentationEmailVariables,
-} from "../../email/api/outlookApi";
+import { presentationEmailVariables } from "../emailVariables";
 import {
   approveEmail,
   createEmailDraft,
@@ -24,8 +21,6 @@ import type {
   LoadState,
 } from "../api/presentationApi";
 import { Avatar, Modal } from "../../../shared/components/WorkspacePrimitives";
-import { OutlookMailbox } from "../../email/pages/MailboxPage";
-import { ToggleGroup, ToggleGroupItem } from "../../../shared/ui/toggle-group";
 
 type DraftState = {
   id: string | null;
@@ -75,7 +70,6 @@ export function PresentationEmailThread({
   const [deliveryMode, setDeliveryMode] = useState<string | null>(null);
   const [capabilityError, setCapabilityError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [view, setView] = useState<"workflow" | "outlook">("workflow");
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -128,18 +122,6 @@ export function PresentationEmailThread({
     ...(draft?.variables ?? {}),
   };
   const missingValues = tokens.filter((name) => !values[name]?.trim());
-  const views = (
-    <ToggleGroup<"workflow" | "outlook">
-      aria-label="Presentation email view"
-      value={[view]}
-      onValueChange={([next]) => {
-        if (next) setView(next);
-      }}
-    >
-      <ToggleGroupItem value="workflow">Email workflow</ToggleGroupItem>
-      <ToggleGroupItem value="outlook">Outlook history</ToggleGroupItem>
-    </ToggleGroup>
-  );
 
   function startDraft(
     template: EmailTemplate,
@@ -244,22 +226,8 @@ export function PresentationEmailThread({
     setDraft((current) => (current ? { ...current, [key]: value } : current));
   }
 
-  if (view === "outlook") {
-    return (
-      <section className="email-thread" aria-label="Email thread">
-        {views}
-        <OutlookMailbox
-          key={item.email}
-          contact={{ address: item.email, kind: "presentation" }}
-          templates={outlookTemplateOptions(templateList, item)}
-        />
-      </section>
-    );
-  }
-
   return (
     <section className="email-thread" aria-label="Email thread">
-      {views}
       <div className="email-thread-heading">
         <div>
           <h2>Email thread</h2>

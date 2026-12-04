@@ -32,7 +32,7 @@ export function LiveHome({
       newRequests={newRequests}
       period={period}
       changePeriod={changePeriod}
-      replyDescription="Inbox conversations from the last 30 days with no later reply in Sent Items"
+      replyDescription="Open the inbox to review contact messages and presentation conversations"
       search={
         <HomeSearch
           query={query}

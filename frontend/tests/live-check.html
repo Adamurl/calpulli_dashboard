@@ -97,7 +97,7 @@
       passed = 0;
       const storage = JSON.stringify({ ...localStorage });
       try {
-        frame.src = "/tests/live-fixture.html";
+        frame.src = "/tests/live-fixture.html?path=/presentations";
         await until(
           () => text().includes("Fictional Operations School"),
           "live records",
@@ -285,8 +285,8 @@
         );
         check(
           !text().includes("Fictional Operations School") &&
-            text().includes("Outlook email"),
-          "A failed presentation fetch leaves Outlook visible without stale presentation rows",
+            text().includes("Presentation conversations"),
+          "A failed presentation fetch leaves the inbox visible without stale presentation rows",
         );
         results.insertAdjacentHTML(
           "afterbegin",
