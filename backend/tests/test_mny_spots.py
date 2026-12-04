@@ -94,7 +94,7 @@ def test_spot_inventory_backfill_preserves_free_booths_and_vendor_links(
                         {
                             "id": vendor_ids["Test Art"],
                             "business_name": "Test Art",
-                            "category": "CRAFT",
+                            "category": "ARTS_CRAFTS",
                         },
                     ],
                 },

@@ -7,6 +7,7 @@ from app.modules.mny.models import VendorApplication
 
 class VendorStage(StrEnum):
     APPLIED = "applied"
+    HOLD = "hold"
     ACCEPTED = "accepted"
     DECLINED = "declined"
     UNKNOWN = "unknown"
@@ -16,6 +17,10 @@ def vendor_stage():
     application = VendorApplication
     legacy = application.responses["legacy_vendor"]
     return case(
+        (
+            application.responses["decision"]["status"].astext == "hold",
+            VendorStage.HOLD.value,
+        ),
         (
             application.responses["decision"]["status"].astext == "applied",
             VendorStage.APPLIED.value,
