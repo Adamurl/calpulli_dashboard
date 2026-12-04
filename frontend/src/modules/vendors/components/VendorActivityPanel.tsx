@@ -1,7 +1,14 @@
+import { useEffect, useState } from "react";
+import { fetchVendorEvents } from "../api/vendorEvents";
+import type { VendorEvent } from "../api/vendorEvents";
+import { errorMessage } from "../../presentations/api/presentationApi";
 import { CommentComposer } from "../../../shared/components/CommentComposer";
 import type { VendorComment } from "../api/vendorApi";
 import { useVendorComments } from "../hooks/useVendorComments";
 export function VendorActivityPanel({
+  vendorId,
+  eventYear,
+  eventVersion,
   submitted,
   created,
   accepted,
@@ -10,6 +17,9 @@ export function VendorActivityPanel({
   staffName,
   commentPath,
 }: {
+  vendorId: string;
+  eventYear: number;
+  eventVersion: string;
   submitted: Date | null;
   created: Date | null;
   accepted: Date | null;
@@ -20,24 +30,101 @@ export function VendorActivityPanel({
 }) {
   const { posted, draft, setDraft, posting, error, post } =
     useVendorComments(commentPath);
+  const [events, setEvents] = useState<VendorEvent[]>([]);
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [eventError, setEventError] = useState("");
+  const [loadingEvents, setLoadingEvents] = useState(true);
+  useEffect(() => {
+    setOffset(0);
+    setEvents([]);
+    setTotal(0);
+  }, [vendorId, eventYear, eventVersion]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoadingEvents(true);
+    setEventError("");
+    fetchVendorEvents(vendorId, eventYear, offset, controller.signal).then(
+      (page) => {
+        if (!controller.signal.aborted) {
+          setEvents((current) =>
+            offset === 0
+              ? page.items
+              : [
+                  ...current,
+                  ...page.items.filter(
+                    (event) => !current.some((prior) => prior.id === event.id),
+                  ),
+                ],
+          );
+          setTotal(page.total);
+          setLoadingEvents(false);
+        }
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setEventError(errorMessage(error));
+          setLoadingEvents(false);
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [vendorId, eventYear, offset, eventVersion]);
+  const titles: Record<string, string> = {
+    application_received: "Application received",
+    application_imported: "Application imported",
+    stage_changed: "Application status changed",
+    email_queued: "Vendor email queued",
+    email_sent: "Vendor email sent",
+    email_failed: "Vendor email failed",
+    email_uncertain: "Vendor email delivery uncertain",
+    outreach_queued: "Vendor email queued",
+    outreach_sent: "Vendor email sent",
+    outreach_failed: "Vendor email failed",
+    outreach_uncertain: "Vendor email delivery uncertain",
+    payment_changed: "Payment changed",
+    payment_marked: "Payment marked",
+    payment_cleared: "Payment cleared",
+    spot_assignment_changed: "Spot assignment changed",
+  };
   const entries = [
+    ...events.map((event) => ({
+      id: event.id,
+      title: titles[event.kind] || event.kind.replaceAll("_", " "),
+      at: new Date(event.occurred_at),
+      kind: event.kind,
+      body: [
+        event.kind === "stage_changed"
+          ? `${String(event.details.before ?? "unknown")} → ${String(event.details.after ?? "unknown")}`
+          : null,
+        event.actor_kind === "staff"
+          ? `Staff ${event.actor_id}`
+          : event.actor_kind === "import"
+            ? "Imported history"
+            : "Delivery worker",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    })),
     {
       id: "submitted",
-      title: "Application received",
-      at: submitted,
+      title: "Application received · imported history",
+      at: events.some((event) => event.kind === "application_received")
+        ? null
+        : submitted,
       kind: "created",
       body: null,
     },
     {
       id: "created",
-      title: "Vendor record created",
+      title: "Vendor record created · imported history",
       at: created,
       kind: "created",
       body: null,
     },
     {
       id: "accepted",
-      title: "Acceptance email sent",
+      title: "Acceptance email sent · imported history",
       at: accepted,
       kind: "email_sent",
       body: null,
@@ -51,7 +138,9 @@ export function VendorActivityPanel({
     })),
   ]
     .flatMap(({ at, ...entry }) => (at ? [{ ...entry, at }] : []))
-    .sort((a, b) => b.at.getTime() - a.at.getTime());
+    .sort(
+      (a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id),
+    );
 
   const dateLabel = (at: Date) =>
     at.toLocaleDateString([], {
@@ -81,6 +170,19 @@ export function VendorActivityPanel({
           <p role="alert" className="error">
             {error}
           </p>
+        )}
+        {loadingEvents && <p role="status">Loading process events…</p>}
+        {eventError && (
+          <p role="alert">Process events could not be loaded. {eventError}</p>
+        )}
+        {events.length < total && (
+          <button
+            className="button"
+            disabled={loadingEvents}
+            onClick={() => setOffset(events.length)}
+          >
+            Load earlier process events
+          </button>
         )}
         {entries.length || importedNotes.length ? (
           <div className="shopify-timeline">

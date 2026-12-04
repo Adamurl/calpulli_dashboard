@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { allowWorkspaceNavigation } from "./navigationGuard";
+import {
+  allowWorkspaceNavigation,
+  workspaceLocationChanged,
+} from "./navigationGuard";
 import type { Session } from "@supabase/supabase-js";
 import { z } from "zod";
 import {
@@ -112,7 +115,12 @@ function WorkspaceApp() {
     () => vendorFromLocation() ?? defaultVendorRoute,
   );
   useEffect(() => {
-    committedLocation.current = `${location.pathname}${location.search}${location.hash}`;
+    const remember = () => {
+      committedLocation.current = `${location.pathname}${location.search}${location.hash}`;
+    };
+    remember();
+    window.addEventListener(workspaceLocationChanged, remember);
+    return () => window.removeEventListener(workspaceLocationChanged, remember);
   }, [page, detail, vendor]);
   const [storageError, setStorageError] = useState(false);
   const [demoInitialStatus, setDemoInitialStatus] = useState<
@@ -200,11 +208,28 @@ function WorkspaceApp() {
         next === "Vendors"
           ? (vendorFromLocation() ?? defaultVendorRoute)
           : null;
+      const outreachDestination =
+        location.pathname === "/login"
+          ? (new URLSearchParams(location.search).get("next") ?? "")
+          : location.pathname;
+      const jobId = new URLSearchParams(location.search).get("job");
+      const jobQuery =
+        jobId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          jobId,
+        )
+          ? `?job=${jobId}`
+          : "";
       const path = nextVendor
         ? vendorPath(nextVendor)
         : nextDetail
           ? `/presentations/${nextDetail}`
-          : pagePath(next);
+          : next === "Outreach" &&
+              /^\/mexica-new-year\/outreach\/templates\/[^/]+$/.test(
+                outreachDestination,
+              )
+            ? `${outreachDestination}${jobQuery}`
+            : pagePath(next);
       const destination = signedIn
         ? path
         : next === "Home"

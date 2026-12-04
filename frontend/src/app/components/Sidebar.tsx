@@ -67,7 +67,9 @@ function SidebarModuleMenu({
               ? "Vendor Applications"
               : child === "Assignments"
                 ? "Spot Assignments"
-                : child}
+                : child === "Outreach"
+                  ? "Vendor Outreach"
+                  : child}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -262,7 +264,9 @@ export function Sidebar({
                         ? "Vendor Applications"
                         : child === "Assignments"
                           ? "Spot Assignments"
-                          : child
+                          : child === "Outreach"
+                            ? "Vendor Outreach"
+                            : child
                     }
                     aria-current={page === child ? "page" : undefined}
                     onClick={() => navigate(child)}
@@ -272,7 +276,9 @@ export function Sidebar({
                         ? "Vendor Applications"
                         : child === "Assignments"
                           ? "Spot Assignments"
-                          : child}
+                          : child === "Outreach"
+                            ? "Vendor Outreach"
+                            : child}
                     </span>
                   </button>
                 ))}
