@@ -38,7 +38,7 @@ Do not log authorization headers, cookies, body secrets, full form bodies, conta
 
 Supabase Auth supplies verified user identity, and backend configuration supplies staff membership. Define finer coordinator roles and offboarding ownership before expanding access. Never infer staff membership from user-editable metadata or request IDs. Changes to the server allowlist take effect after process restart or deployment.
 
-Gmail remains planned. Use least-privilege scopes, encrypt refresh tokens with separately managed keys, restrict decryption, and document revocation and reconnect procedures. Verify Pub/Sub identity and reconcile mailbox history before relying on notifications.
+Gmail sending and OAuth with encrypted token storage are implemented. See [OAuth controls](email/gmail-oauth.md). Remaining identity policy is tracked in [B05](BACKLOG.md#b05-staff-roles-audit-coverage-and-data-policy), and incoming synchronization controls in [B03](BACKLOG.md#b03-mailbox-ingestion-and-follow-ups).
 
 ## Production and recovery
 
@@ -49,3 +49,5 @@ A Docker volume is not a backup. Review the actual Supabase plan's backup facili
 ## Email sending boundary
 
 Email APIs require Supabase staff authorization. Preparing send-again drafts additionally requires a separate `EMAIL_SEND_AGAIN_TOKEN`. Gmail credentials remain server-only. Reference templates start unready, approvals reset on draft edits, test mode redirects recipients, and uncertain deliveries block retries. See [Email workflow](email/README.md) for the shared-actor limitation and production requirements.
+
+Future security decisions and operational acceptance work are tracked in [B05 and B06](BACKLOG.md#b05-staff-roles-audit-coverage-and-data-policy). The requirements above remain applicable implementation and operation constraints.

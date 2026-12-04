@@ -44,3 +44,7 @@ Run Compose commands from the repository root. Validate migrations and Compose c
 ## Documentation and delivery
 
 Update documentation when architecture, APIs, settings, or operation commands change. Keep implemented behavior distinct from planned features. Inspect the diff before committing. Do not publish, push, deploy, change credentials, or modify external resources without user authorization.
+
+## Future work tracking
+
+Use `docs/BACKLOG.md` as the single queue for future requests, deferred work, and unresolved product decisions. Whenever the user mentions future work, search for an existing item and update it or add one with a stable ID, status, outcome, acceptance criteria, dependencies, and relevant links. Keep implemented behavior in feature docs and dated verification evidence in `docs/VERIFICATION.md`. Link to backlog items rather than duplicating future-work lists. A backlog entry does not authorize external writes, deployment, credentials, or real email delivery.

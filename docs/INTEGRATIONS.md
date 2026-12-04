@@ -90,13 +90,13 @@ A first accepted submission returns HTTP 201 with its internal UUID and `status=
 
 The body limit is 64 KiB. Errors never echo the credential or requester details. The source snapshot excludes `webhook_token`. Keep an operational record of failed deliveries without copying personal data into general logs.
 
-End-to-end delivery, Wix retry timing, rate controls, alerting, and reconciliation remain deployment acceptance checks. No durable queue or worker is implemented.
+End-to-end delivery, Wix retry timing, rate controls, alerting, and reconciliation remain deployment acceptance checks. There is no Wix recovery queue. The separate MNY outreach worker does not process failed Wix deliveries.
 
 ## Google Workspace and Gmail
 
 The local sending adapter supports OAuth refresh, `gmail.send`, MIME delivery, provider message/thread IDs, and outbound replies that retain conversation headers. Application drafts and approvals are implemented. Default delivery is mocked. See the [Gmail technical reference](email/gmail-provider.md) for exact inputs, outputs, and error handling.
 
-An approved organizational mailbox and initial OAuth consent setup are still required for live activation. Incoming reply ingestion, Pub/Sub notifications, and background synchronization remain future work.
+An approved organizational mailbox and initial OAuth consent setup are still required for live activation. Incoming reply ingestion, Pub/Sub notifications, and background synchronization are tracked in [B03](BACKLOG.md#b03-mailbox-ingestion-and-follow-ups).
 
 Future synchronization must persist progress and process messages idempotently. Notifications indicate a mailbox change; they are not the message-history source. Reconcile periodically, retry transient failures with bounded backoff, and define full resynchronization when incremental history expires.
 
@@ -107,3 +107,5 @@ Encrypt refresh tokens with separately managed keys. Restrict token access and d
 The receiver needs a reachable HTTPS backend before Wix can call it. [Vercel supports FastAPI](https://vercel.com/docs/frameworks/backend/fastapi), but a deployment still needs a plan review, database connection choice, dependency lockfile, secret setup, and request-limit checks. Do not assume a free plan is suitable for the organization's use.
 
 Hosting is a later, separately authorized step. The current Docker and engine configuration is not claimed to be configured for a serverless transaction pooler. Verify prepared-statement support, connection options, and connection limits for the chosen Supabase endpoint before deployment.
+
+Future integration and hosting work is consolidated in [the backlog](BACKLOG.md). Configuration procedures above document target operations and do not authorize running them.

@@ -22,11 +22,11 @@ Feature documentation lives in a folder named for the feature. Each folder group
 | Access controls and secrets | [Security](SECURITY.md) |
 | Provider configuration and activation | [Integrations](INTEGRATIONS.md) |
 | Product scope | [Product requirements](PRD.md) |
-| Planned work | [Roadmap](ROADMAP.md) |
+| Future plans, decisions, and acceptance work | [Backlog](BACKLOG.md) |
 | Observed checks and environment limits | [Verification](VERIFICATION.md) |
 
 ## New features
 
 Add documentation for a new feature under `docs/<feature>/`, with a `README.md` linking its overview and references. Keep input/output contracts beside the feature's other documents. Add the feature to this index and its HTTP operations to the shared API overview when implemented.
 
-The `docs/api/` folder contains shared schema artifacts and their regeneration instructions. Feature-specific API documents belong in their respective feature folders. Planned features remain in the roadmap until they have documentation to organize.
+The `docs/api/` folder contains shared schema artifacts and their regeneration instructions. Feature-specific API documents belong in their respective feature folders. Record future requests and unresolved decisions in [the backlog](BACKLOG.md), and link feature documents to the relevant item instead of maintaining separate plan lists.

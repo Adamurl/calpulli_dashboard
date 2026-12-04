@@ -1,0 +1,107 @@
+# Product and engineering backlog
+
+This is the single queue for future plans, open decisions, and remaining acceptance work. Reviewed December 4, 2026 against the repository. An item records intent, not authorization to deploy, send email, change credentials, or modify shared data.
+
+## Keep this backlog current
+
+When the user requests future work, add or update an item here in the same task. Use a stable ID, status, concrete outcome, acceptance criteria, dependencies, and links to relevant feature contracts. Search existing items first. Mark work complete only with implementation evidence; distinguish local completion from live verification. Feature docs describe current behavior and link here for future work. Historical verification records retain their original dates and results.
+
+Statuses are open, needs decision, blocked, and done locally. Priority order below is a recommendation, not a requirement to implement every item.
+
+## B01 Backend verification and migration acceptance
+
+Status: open. Recommended first backend task.
+
+Run locked Python 3.12 installation, Ruff, formatting, and pytest using the committed `backend/uv.lock`. Execute PostgreSQL integration tests, schema drift checks, and migration round trips against a dedicated disposable database ending in `_test`. Review revisions 0015 and 0016 between 0014 and head; 0014 is forward-only. Validate Compose configuration, build, startup, health, and readiness when Docker is available. Observe actual CI before reporting CI success.
+
+Acceptance: record commands, results, skipped checks, and environment limits in [verification](VERIFICATION.md). Historical reports of missing uv or lockfiles are observations from those sessions, not current repository facts.
+
+## B02 Wix delivery and recovery
+
+Status: blocked on target review and explicit live authorization.
+
+Review fictional payload previews for presentation and Contact Us forms, including checkbox arrays, integer mappings, empty values, form IDs, and stable submission identities. Verify hosted HTTPS delivery, duplicate retries, conflicting reuse, and failure recovery before activation. Define rate controls, alerts, and reconciliation of missed submissions. Receiver persistence does not establish email delivery or resume a failed email on a duplicate webhook.
+
+Acceptance: reviewed target and configuration, observed end-to-end delivery and retry results, then separately authorized activation. Contracts: [Wix](presentations/wix-webhook.md), [integration setup](INTEGRATIONS.md).
+
+## B03 Mailbox ingestion and follow-ups
+
+Status: needs decision.
+
+The Outlook frontend is removed; backend Graph routes remain. Gmail sending, OAuth, and vendor outreach workers already exist. Choose the supported mailbox experience and provider before adding a replacement or removing backend Graph support. Home email metrics remain unavailable until a real source exists.
+
+For Gmail ingestion, define reply matching, threading, durable synchronization progress, idempotent processing, authenticated Pub/Sub notifications, periodic reconciliation, bounded retries, and full resynchronization after history expiry. Define event-specific matching and messages needing replies so unrelated mail does not appear as presentation or MNY work. Clarify scheduled delivery waves separately from the existing immediate approved job worker.
+
+Acceptance: fake-provider recovery and duplicate tests, permission checks, honest unavailable metrics, and a separately authorized mailbox smoke test. References: [Gmail provider](email/gmail-provider.md), [OAuth](email/gmail-oauth.md), [retained Outlook API](email/outlook.md).
+
+## B04 Outreach operations and attachments
+
+Status: open for verification; attachments need design.
+
+Shared templates, explicit saves, revisions, restricted rendering, controlled tests, durable approved jobs, bounded retries, uncertain outcomes, and vendor milestones are implemented. Do not rerun the retired implementation prompt as new work.
+
+Verify saved-template reload, no-op and stale saves, preserved drafts after errors, navigation guards, representative-vendor rendering, test-mode recipient restrictions, duplicate aliases, current-year eligibility, concurrent claims, restart recovery, and log redaction against real local artifacts. Uncertain delivery requires mailbox reconciliation before recovery. Design an operator recovery workflow only after defining evidence and resend authorization.
+
+File attachments remain local selections. Before persistence or delivery, define private storage, access, supported types, size and provider limits, lifecycle, and deletion. Acceptance emails need explicit audience and decision rules; invitation delivery must never imply vendor acceptance.
+
+Acceptance: PostgreSQL and browser evidence plus the separately authorized single-email checklist in [outreach operations](mny/outreach-operations.md). No automatic resend after ambiguous provider acceptance.
+
+## B05 Staff roles, audit coverage, and data policy
+
+Status: needs decision.
+
+Define coordinator/admin capabilities, per-record ownership where needed, offboarding ownership, and a least-privilege production database role. Extend verified actor attribution to remaining presentation/email workflow operations. Preserve existing actor UUIDs and vendor milestones; never invent actors for historical data.
+
+Define retention, archival, correction, export, deletion, bilingual requirements, and administrative access to source snapshots and backups. Review existing Supabase function-execution and password-protection advisories against the actual target before changing settings.
+
+Acceptance: reviewed permission matrix and data policy, authorization tests at affected boundaries, immutable operational facts, and no personal data in logs. Reference: [security](SECURITY.md).
+
+## B06 Production monitoring and recovery
+
+Status: blocked on environment review and authorization.
+
+Review hosting plan, database TLS and pool mode, connection limits, prepared statements, restrictive CORS, proxies, documentation exposure, request limits, secrets, worker operation, and deployment recovery. Establish alert ownership, backup ownership, retention, recovery-point and recovery-time objectives, and tested restores in a separate environment.
+
+Acceptance: documented target review, observed recovery results, and explicit authorization for each deployment or credential change. Existing historical deployment notes do not authorize new external writes.
+
+## B07 Vendor decisions and spot assignments
+
+Status: open; reversal policy needs decision.
+
+Single and bulk status edits and vendor milestone history already exist. Verify PostgreSQL conflict handling and repeated-action behavior. Decide how staff reverse decisions and how declined applications appear. Keep decisions, payment, assignments, and email outcomes independent.
+
+Add staff spot-assignment workflows using year-scoped inventory. Define capacity, unavailable spots, concurrent assignment conflicts, payment interactions, and before/after assignment milestones. Existing inventory reads and historical links are not an editable assignment workflow.
+
+Acceptance: transaction-safe assignment changes, stable audit events, conflict tests, and no carryover of decisions or spots between years. References: [vendors](mny/vendors.md), [database](DATABASE.md).
+
+## B08 Event workspace and map
+
+Status: needs decision.
+
+Keep Mexica New Year as an event workspace. Build a year-scoped overview with application totals and signup trends using available data. Add an event map once layout and coordinates are supplied; distinguish available, assigned, and unavailable spots and link assignments to vendors. Add event email and outstanding follow-ups after B03 defines matching.
+
+Define volunteer, dancer, parking, Día de Muertos, participant, and logistics workflows before adding modules. Consider a cross-event Vendors section only when another event needs it. A shared vendor profile must keep event-specific applications, decisions, payments, and assignments separate.
+
+Acceptance: agreed event workflows, accessible overview, and authoritative map/inventory data. Dependencies: B03 and B07 where applicable.
+
+## B09 Presentation scheduling and coordination
+
+Status: needs decision.
+
+Define coordinator assignment, timezone rules, scheduling conflicts, proposal delivery, signed-contract evidence, payment verification, and booking milestones. Existing status labels alone do not prove contracts or payments.
+
+Add a month calendar distinguishing proposed dates from confirmed bookings, with links to inquiries and an accessible list view. Add presentation notifications for new inquiries, relevant contact messages, new email, and unanswered conversations after matching rules are defined.
+
+Acceptance: explicit booking and conflict rules, timezone cases, accessible calendar/list parity, and correctly scoped follow-ups. References: [presentation domain](presentations/README.md), [email workflow](email/README.md).
+
+## B10 Shared contacts, members, tasks, and reporting
+
+Status: needs decision.
+
+Define ownership and deduplication before introducing shared contacts or organizations. Preserve submitted snapshots and avoid merging people based only on a shared email address. Member management, task assignment, cross-event reporting, and response-time targets require product decisions and measured baselines.
+
+Acceptance: agreed identities, ownership, access rules, and concrete workflows before adding schemas or modules.
+
+## Consolidated sources
+
+Future-work notes were consolidated from the former roadmap, event workspace plan, outreach implementation prompt, PRD, architecture, integration, and security documents. Feature contracts and historical verification evidence remain in their original documents. The old plan paths redirect here so existing links continue to work.

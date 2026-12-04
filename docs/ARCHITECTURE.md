@@ -22,11 +22,11 @@ Microservices would add network failures, distributed transactions, and separate
 
 ## Data ownership
 
-A presentation request stores its submitted contact details and organization name as a snapshot. This preserves historical meaning without guessing that two records with a shared mailbox represent the same person. Shared contact identity remains future work.
+A presentation request stores its submitted contact details and organization name as a snapshot. This preserves historical meaning without guessing that two records with a shared mailbox represent the same person. Shared contact identity is tracked in [B10](BACKLOG.md#b10-shared-contacts-members-tasks-and-reporting).
 
 Import batches own provenance and import counts. Activities own creation, status, and note history. Missing legacy fields remain unknown. The new-submission boundary requires the current form's required values. The database can hold both shapes without forcing old rows through new-form validation.
 
-The form's event date and venue belong to a requested presentation. They do not introduce the future Events module. Events will own cultural-event operations such as vendors, applications, participants, and logistics. Communications and Gmail threading remain unimplemented.
+The form's event date and venue belong to a requested presentation. The MNY module owns year-scoped vendor operations. Presentation email workflows, Gmail sending, and OAuth are implemented. Broader event requirements are tracked in [B08](BACKLOG.md#b08-event-workspace-and-map).
 
 ## Dependency boundaries
 
@@ -38,12 +38,12 @@ The Wix adapter validates its provider-facing contract and calls presentation se
 
 The application uses synchronous SQLAlchemy. Synchronous routes run database work outside the event loop. The asynchronous Wix receiver limits and parses its body, then dispatches persistence to a worker thread. Sessions remain local to each request.
 
-Supabase user JWTs and the server-side `STAFF_USER_IDS` allowlist protect presentation and email routes. Auth verification calls the configured Supabase Auth server through a lifespan-managed HTTP client. Missing configuration and provider outages fail closed. `WIX_WEBHOOK_TOKEN` separately protects ingestion; health checks remain public. Fine-grained roles and per-person activity attribution remain unimplemented.
+Supabase user JWTs and the server-side `STAFF_USER_IDS` allowlist protect presentation and email routes. Auth verification calls the configured Supabase Auth server through a lifespan-managed HTTP client. Missing configuration and provider outages fail closed. `WIX_WEBHOOK_TOKEN` separately protects ingestion; health checks remain public. Fine-grained roles remain open in [B05](BACKLOG.md#b05-staff-roles-audit-coverage-and-data-policy). Presentation status/note activities and vendor milestones record verified actors; other workflow attribution remains incomplete.
 
 The migration enables RLS and removes browser-facing table grants. API authentication still matters when the database connection owns the tables. See [security](SECURITY.md) and [database conventions](DATABASE.md).
 
 ## Integration and deployment state
 
-The normalized Wix contract is implemented locally. Real Automation payload validation, live delivery, retry behavior, and activation are pending a fictional **Preview request body** and a deployed HTTPS endpoint. Gmail OAuth, background processing, and external message clients are not implemented.
+Normalized Wix receivers, Gmail sending and OAuth, backend Microsoft Graph routes, and a separately runnable MNY outreach worker are implemented. The Outlook frontend is removed. Current contracts are indexed in [integrations](INTEGRATIONS.md) and [outreach operations](mny/outreach-operations.md).
 
-The Supabase target was reviewed and the presentation migrations and historical import were completed. Existing vendor tables remain outside this application's migration ownership. Hosting is a later step requiring explicit authorization. No Vercel deployment, production URL, or free-plan suitability is claimed.
+Remaining activation, synchronization, hosting, and recovery work is maintained in [the backlog](BACKLOG.md). Dated live observations belong in [verification](VERIFICATION.md). No new external operation is authorized by an architecture description.
