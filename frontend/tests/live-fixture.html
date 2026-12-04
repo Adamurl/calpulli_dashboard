@@ -336,6 +336,11 @@
         authorization: headers.get("Authorization"),
         body: options.body,
       });
+      if (
+        url.pathname.startsWith("/api/v1/mny/outreach") ||
+        /^\/api\/v1\/mny\/vendors\/[^/]+\/events$/.test(url.pathname)
+      )
+        return browserFetch(input, options);
       if (url.pathname === "/api/v1/outlook/statistics") {
         const days = Number(url.searchParams.get("days") || 30);
         const received = days === 7 ? 4 : days === 30 ? 12 : 16;

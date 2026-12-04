@@ -124,7 +124,8 @@
           top.join(",") === "Home,Presentations,Mexica New Year,Inbox" &&
             [...doc().querySelectorAll("#mny-tools button")]
               .map((button) => button.getAttribute("aria-label"))
-              .join(",") === "Vendors,Assignments,Outreach",
+              .join(",") ===
+              "Vendor Applications,Spot Assignments,Vendor Outreach",
           "Main navigation includes Mexica New Year and its three pages",
         );
         check(

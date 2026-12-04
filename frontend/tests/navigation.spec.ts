@@ -44,7 +44,11 @@ test("parent sections stay highlighted while a subsection is current", async ({
   }
 
   await mny.click();
-  for (const child of ["Vendor Applications", "Spot Assignments", "Outreach"]) {
+  for (const child of [
+    "Vendor Applications",
+    "Spot Assignments",
+    "Vendor Outreach",
+  ]) {
     const button = nav.getByRole("button", { name: child, exact: true });
     await button.click();
     await expect(button).toHaveAttribute("aria-current", "page");

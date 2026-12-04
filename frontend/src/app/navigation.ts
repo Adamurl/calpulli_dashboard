@@ -51,6 +51,8 @@ export function pageFromLocation(
       ? new URLSearchParams(current.search).get("next")
       : current.pathname;
   if (vendorFromLocation(current)) return "Vendors";
+  if (path && /^\/mexica-new-year\/outreach\/templates\/[^/]+$/.test(path))
+    return "Outreach";
   return (
     pageFromPath(path) ??
     (detailFromLocation(current) ? "Presentations" : "Home")

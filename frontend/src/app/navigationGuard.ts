@@ -1,3 +1,4 @@
+export const workspaceLocationChanged = "calpulli-location-changed";
 export const beforeWorkspaceNavigation = "calpulli-before-navigation";
 
 export function allowWorkspaceNavigation() {

@@ -715,6 +715,14 @@ export function VendorRecord({
           >
             {view === "Activity" ? (
               <VendorActivityPanel
+                vendorId={vendor.id}
+                eventYear={vendor.event_year}
+                eventVersion={JSON.stringify([
+                  vendor.responses.decision,
+                  staff.payment_paid_cents,
+                  staff.payment_subtotal_cents,
+                  staff.payment_discount_cents,
+                ])}
                 submitted={submitted}
                 created={timestamp(legacy.created_at)}
                 accepted={accepted}

@@ -40,6 +40,7 @@ import { Clients } from "../../modules/clients/pages/ClientsPage";
 import { LiveTemplates } from "../../modules/templates/pages/TemplatesPage";
 import { Modal } from "../../shared/components/WorkspacePrimitives";
 import { OutlookMailbox } from "../../modules/email/pages/MailboxPage";
+import { VendorOutreach } from "../../modules/outreach/VendorOutreach";
 import { ContactMessages } from "../../modules/email/components/ContactMessagesPanel";
 import { LiveHome } from "../../modules/home/pages/HomePage";
 
@@ -89,6 +90,9 @@ export function LiveWorkspace({
   const [toast, setToast] = useState("");
   const [indexRevision, setIndexRevision] = useState(0);
   const [indexOrder, setIndexOrder] = useState<string[]>([]);
+  const [templateNavigation, setTemplateNavigation] = useState<{
+    back: () => void;
+  } | null>(null);
   const [savedPresentation, setSavedPresentation] =
     useState<Presentation | null>(null);
   const [searchRecords, setSearchRecords] = useState<LoadState<Inquiry[]>>({
@@ -262,14 +266,18 @@ export function LiveWorkspace({
                 <h1 className="sr-only">Home</h1>
               ) : page === "Vendors" && vendor.bulkIds ? null : (
                 <div className="topbar-page-heading">
-                  {(detail || (page === "Vendors" && vendor.id)) && (
+                  {(detail ||
+                    (page === "Vendors" && vendor.id) ||
+                    (page === "Outreach" && templateNavigation)) && (
                     <button
                       className="topbar-back-button"
                       aria-label="Go back"
                       onClick={() =>
-                        detail
-                          ? go(detailOrigin.current)
-                          : navigateVendor({ year: vendor.year, id: null })
+                        page === "Outreach" && templateNavigation
+                          ? templateNavigation.back()
+                          : detail
+                            ? go(detailOrigin.current)
+                            : navigateVendor({ year: vendor.year, id: null })
                       }
                     >
                       <ArrowLeft size={17} aria-hidden="true" />
@@ -281,7 +289,9 @@ export function LiveWorkspace({
                       ? `Presentation #${detail.slice(0, 8)}`
                       : page === "Vendors" && vendor.id
                         ? "Vendor details"
-                        : page}
+                        : page === "Outreach"
+                          ? "Vendor Outreach"
+                          : page}
                   </h1>
                 </div>
               )}
@@ -393,6 +403,11 @@ export function LiveWorkspace({
             staffName={name}
             navigate={navigateVendor}
             setHeaderActions={setHeaderActions}
+          />
+        ) : page === "Outreach" ? (
+          <VendorOutreach
+            onEditorChange={setTemplateNavigation}
+            headerTarget={exportTarget}
           />
         ) : mexicaNewYearPages.includes(page) ? null : page === "Templates" ? (
           <LiveTemplates notify={setToast} />

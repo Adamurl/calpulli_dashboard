@@ -1,0 +1,18 @@
+export const emailFields = [
+  { key: "contact_name", label: "Contact name" },
+  { key: "vendor_name", label: "Vendor name" },
+  { key: "recipient_email", label: "Recipient email" },
+  { key: "money_owed", label: "Money owed" },
+  { key: "spot_assignment", label: "Spot assignment" },
+] as const;
+export type EmailField = (typeof emailFields)[number]["key"];
+export type OutreachTemplate = {
+  id: string;
+  name: string;
+  audience: string;
+  edited: string;
+  subject: string;
+  body: string;
+  fields: EmailField[];
+  revision: number;
+};
