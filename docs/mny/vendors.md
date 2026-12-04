@@ -2,7 +2,7 @@
 
 Open **Mexica New Year → Vendors** in the staff workspace. Select 2027 for new applications or 2026 for the historical archive. The cards summarize the full year. Search narrows the table by business, contact, or category. Filter by workflow stage, sort from the Columns menu, and choose 5, 10, 20, 25, or 50 rows per page. Select a vendor name to open their record. The arrows move through the selected year in business-name order. Application status uses a recorded decision, a recorded acceptance email, or a submitted application. Payment and spot assignment do not change it. Older records without a recorded decision remain unknown. Staff can edit profile details and post private comments in Activity. Earlier notes appear in Activity without a date. The detail page calculates requested spots when both booth dimensions are multiples of 10 feet. Amount due appears once acceptance or paid status is recorded.
 
-The Spot Assignments and Outreach links are reserved for future workflows. Use the bulk editor to change application decisions for selected vendors. A decision does not send an email. The spots API provides recorded booth inventory for a future map.
+Spot Assignments is reserved for a future workflow. Vendor Outreach stores shared templates and reviews eligible past vendors who have not applied for the selected year. Approved batches use a separately managed worker. Provider configuration and separate delivery authorization are required. Use the bulk editor to change application decisions for selected vendors. A decision does not send an email. The spots API provides recorded booth inventory for a future map.
 
 ## Staff API
 
@@ -13,7 +13,7 @@ Each route requires a Supabase access token for a server-allowlisted staff user 
 | GET | `/api/v1/mny/vendors?event_year=2027` | Vendor summaries sorted by business name and ID. Returns `items`, `total`, `limit`, and `offset`. `limit` defaults to 50 and caps at 100. `offset` defaults to 0. Optional `q` matches business name, contact name, or category. Use `stage` to filter and `sort` (`name`, `received`, `contact`, `category`, `stage`) with `direction` (`asc` or `desc`) to order the full result before pagination. |
 | GET | `/api/v1/mny/vendors/{vendor_id}?event_year=2027` | Vendor details and original responses, with nullable `previous_id` and `next_id`. Returns 404 if the ID does not belong to the requested year. |
 | PATCH | `/api/v1/mny/vendors/{vendor_id}?event_year=2027` | Updates the supplied profile or note fields and returns the vendor detail. Returns 404 for a different year. |
-| POST | `/api/v1/mny/vendors/{vendor_id}/decision?event_year=2027` | Records `status` as `accepted` or `declined` for an application awaiting a decision. Repeating the same decision is safe. A conflicting or inapplicable decision returns 409. This does not send email. |
+| POST | `/api/v1/mny/vendors/{vendor_id}/decision?event_year=2027` | Records `status` as `accepted`, `declined`, or `hold` for an application awaiting a decision. Repeating the same decision is safe. A conflicting or inapplicable decision returns 409. This does not send email. |
 | POST | `/api/v1/mny/vendors/{vendor_id}/comments?event_year=2027` | Appends a staff comment. Returns 201 with its ID, body, and creation timestamp. |
 | GET | `/api/v1/mny/vendors/statistics?event_year=2027` | Full-year `total_vendors`, `total_paid`, `requested_spots`, and `assigned_spots`. |
 | GET | `/api/v1/mny/spots?event_year=2026` | `event_year`, `inventory_available`, and `spots`. Each spot includes its label as text when recorded, spot status, optional price, and linked vendor summaries. Includes free booths if the source inventory has them. |
@@ -28,9 +28,13 @@ Historical detail contains the original vendor under `responses.legacy_vendor` a
 
 Profile edits accept `business_name`, `category`, `contact_name`, `email`, `phone`, `requested_space`, `website`, `instagram`, and `facebook`. The `staff_note` field remains available for editing the previous single-note format. An omitted field keeps its value. A null or blank value clears the field. Requested space, links, and the note are stored under `responses.staff_details` alongside the imported responses.
 
-The vendor detail type selector saves the displayed, normalized category through the profile PATCH endpoint. It includes `expected_category`, which must match the stored value, including null, or the server returns 409 without applying changes.
+Vendor categories are Food, Arts & Crafts, Danzante, Non-Profit, School, Corporation, Tribal, and Government. Profile and bulk edits accept these labels or their canonical codes and store the codes. Unsupported categories return 422. A null or blank category clears the selection. Food Hold, Hold, Other, and Small are not selectable categories.
 
-Accept and Deny save the application decision through `POST /api/v1/mny/vendors/{id}/decision?event_year=2027`. The detail page includes `expected_stage` so staff can correct a previous decision. The server locks the record and returns 409 if its stage changed since loading. Repeating the same decision is safe and preserves its timestamp. Requests without `expected_stage` can only decide an application awaiting review, or repeat its recorded decision. These actions do not send email or modify imported email history. Acceptance and denial letter sending remains disabled.
+Hold is an application status that marks a vendor for later follow-up without changing their category. CSV and archive imports map Food Hold to Food with Hold status, and Hold to an unspecified category with Hold status. Other and Small become unspecified categories. Original category values remain in the imported responses. A&C maps to Arts & Crafts and does not accept an application. Revision 0014 applies the removed-category cleanup to existing records while preserving explicit staff decisions.
+
+The vendor detail type selector saves the normalized category through the profile PATCH endpoint. It includes `expected_category`, which must match the stored value, including null, or the server returns 409 without applying changes.
+
+Accept, Deny, and Hold save the application decision through `POST /api/v1/mny/vendors/{id}/decision?event_year=2027`. The detail page includes `expected_stage` so staff can correct a previous decision. The server locks the record and returns 409 if its stage changed since loading. Repeating the same decision is safe and preserves its timestamp. Requests without `expected_stage` can only decide an application awaiting review, or repeat its recorded decision. These actions do not send email or modify imported email history. Acceptance and denial letter sending remains disabled.
 
 Post a comment with a nonblank `body` of at most 10,000 characters. Vendor detail includes saved comments in `responses.comments`.
 
@@ -65,8 +69,32 @@ Edit business name, contact name, vendor type, application status, total followe
 
 The server saves the group in one transaction and rejects it if a selected record has changed since loading. Refresh the list and select the records again after a conflict. Changing application status does not send email.
 
-`GET /api/v1/mny/vendors/categories` returns recorded category values. `POST /api/v1/mny/vendors/bulk-edit?event_year=2027` accepts `items` with each vendor's ID, expected stage and category, and the changed stage or category. The category options include values from the previous MNY vendor dashboard. Staff authorization is required for both endpoints.
+`GET /api/v1/mny/vendors/categories` returns the supported category codes. `POST /api/v1/mny/vendors/bulk-edit?event_year=2027` accepts `items` with each vendor's ID, expected stage and category, and the changed stage or category. Stages include `applied`, `accepted`, `declined`, and `hold`. Category options use the supported catalog above. Staff authorization is required for both endpoints.
 
 The sidebar automatically switches to icon mode when entering bulk editing. The panel icon expands or collapses it. In icon mode, the Presentations and Mexica New Year icons open menus to their right on hover or click, preserving access to each subpage.
 
 Additional bulk fields are `business_name`, `contact_name`, `follower_count`, and `requested_spot_count`. Each supplied field requires its corresponding `expected_business_name`, `expected_contact_name`, `expected_follower_count`, or `expected_requested_spot_count`. Counts accept null or integers from 0 through 2147483647. Stale values reject the entire batch. Requested spot counts are staff overrides stored under `responses.staff_details.requested_spot_count`; explicit null and zero are honored by vendor detail and statistics. Imported responses, actual booth assignments, and payment history are preserved.
+
+
+## Vendor outreach
+
+Open **Mexica New Year > Vendor Outreach** to browse saved templates or create a draft. The index supports search, column controls, and selection checkboxes. There are no template bulk-edit actions or analytics. Open a template at `/mexica-new-year/outreach/templates/{template_id}` to edit its name, subject, formatting, and supported fields. Saved UUID links load after refresh. New drafts are local until Save succeeds.
+
+Templates use shared database storage. Only Save creates or updates a template. The server assigns revision, actor, and timestamps. Cancel restores the saved baseline. Failed or stale saves retain the draft; a stale revision returns 409. A no-op save preserves the timestamp and revision. Back, next, sidebar, browser navigation, refresh, and close warn about unsaved template edits.
+
+The five supported variables are `{contact_name}`, `{vendor_name}`, `{recipient_email}`, `{money_owed}`, and `{spot_assignment}`. A shared server renderer supplies formatted previews, tests, and approved messages with a consistent plain-text fallback. It escapes values and rejects unknown variables, split variables, unsupported HTML, and missing referenced values. Current-year operational payment records and relational assignments supply money and spot values where available. Historical applications do not establish those values for the campaign year.
+
+Eligible recipients start selected. Staff can deselect vendors and review the intended selection. Eligibility deduplicates trimmed, case-insensitive addresses across earlier years and excludes current applicants, invalid addresses, and historical delivery attempts. Approval records a saved template revision, immutable content, campaign year, selected vendors, staff actor, and idempotency key. Jobs accept at most 100 recipients. The worker rechecks eligibility, and durable campaign/address claims prevent duplicate batches. Delivery progress distinguishes queued, claimed, sent, failed, and uncertain outcomes. An uncertain outcome requires reconciliation, not automatic resend. An invitation never accepts a vendor.
+
+Files remain local to the editor. They are not uploaded, stored with a template, or included in tests or batches. Tests use either the saved revision or an explicitly labeled unsaved draft and do not save changes or alter invitation history. The server prefixes `[TEST]`. Mock mode reports simulation. Server test mode allows only the configured destination; outside test mode staff can choose a valid address. Provider readiness still gates delivery.
+
+Vendor Activity merges structured process events with comments and historical entries. New imports identify the import actor; stage transitions and operational payment changes identify verified staff; delivery outcomes identify the worker. Routine profile corrections, template editing, previews, and test messages do not create milestones. No invented actors are assigned to old historical facts.
+
+See [Operate vendor outreach](outreach-operations.md) for API routes, configuration, worker commands, recovery limits, migration notes, and the separately authorized test checklist. Revisions 0015 and 0016 add private templates, jobs, deliveries, and events. Production migrations, provider activation, and real email are separate reviewed operations. The synchronous `/api/v1/mny/outreach/send` endpoint is retired with 410.
+
+
+Revision 0014 cleans up existing removed vendor categories. Revisions 0014 through 0016 were applied to the configured Supabase database with explicit user authorization. The two original outreach templates, Invitation to apply and Application reminder, were restored as shared saved templates.
+
+The editor uses the vendor detail grid: editable title and last-update label above the email, formatting controls inside its top-right edge, field chips and a searchable field picker in the right sidebar, and previous/next template buttons in the top bar. The attachment toolbar button opens a file picker/drop dialog; shadcn Attachment cards appear beneath the message. The Base UI shadcn toggle-group variant is scoped to this editor; existing React Aria toggle groups remain unchanged. No new dependency was required.
+
+Template editing uses a draft and an explicit Save/Cancel confirmation bar. Name, subject, body, formatting, and field changes trigger the bar. Local attachments are separate from persistence. The [implementation prompt](outreach-backend-prompt.md) records the requested scope. Subject and Body are stacked above their inputs using payment-sublabel typography.
