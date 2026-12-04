@@ -423,7 +423,7 @@ export function VendorRecord({
     }
   }
 
-  async function decide(status: "accepted" | "declined") {
+  async function decide(status: "accepted" | "declined" | "hold") {
     setSaving(true);
     setError("");
     setNotice("");
@@ -435,7 +435,11 @@ export function VendorRecord({
       });
       setVendor(vendorDetailSchema.parse(await response.json()));
       setNotice(
-        status === "accepted" ? "Application accepted." : "Application denied.",
+        status === "hold"
+          ? "Application placed on hold. Follow up with this vendor later."
+          : status === "accepted"
+            ? "Application accepted."
+            : "Application denied.",
       );
       onSaved();
     } catch (failure) {
@@ -490,10 +494,30 @@ export function VendorRecord({
                   ? "Accepted"
                   : vendor.stage === "declined"
                     ? "Denied"
-                    : "Awaiting decision"}
+                    : vendor.stage === "hold"
+                      ? "On hold"
+                      : "Awaiting decision"}
               </h3>
             </div>
             <div className="vendor-decision-actions">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="icon-button"
+                  aria-label="More application actions"
+                  disabled={saving}
+                >
+                  <MoreHorizontal size={17} aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent aria-label="Application actions">
+                  <DropdownMenuItem
+                    className="dropdown-menu-item"
+                    disabled={saving || vendor.stage === "hold"}
+                    onClick={() => void decide("hold")}
+                  >
+                    Hold
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <button
                 type="button"
                 className="button vendor-decision-button"
@@ -761,8 +785,12 @@ export function VendorRecord({
             <section>
               <h2>Application decision</h2>
               <p>
-                {text(decision.status) === "accepted" ? "Accepted" : "Denied"}.
-                No email was sent by this action.
+                {text(decision.status) === "hold"
+                  ? "On hold for follow-up"
+                  : text(decision.status) === "accepted"
+                    ? "Accepted"
+                    : "Denied"}
+                . No email was sent by this action.
               </p>
             </section>
           )}

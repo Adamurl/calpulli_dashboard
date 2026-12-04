@@ -89,6 +89,7 @@ type VendorSort = (typeof vendorSortOptions)[number]["id"];
 const stages: { label: string; value: VendorStage | null }[] = [
   { label: "All", value: null },
   { label: "Applied", value: "applied" },
+  { label: "Hold", value: "hold" },
   { label: "Accepted", value: "accepted" },
   { label: "Denied", value: "declined" },
 ];

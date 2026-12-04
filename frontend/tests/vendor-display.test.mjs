@@ -25,10 +25,19 @@ test("vendor types use consistent names and do not repeat aliases", () => {
       null,
       " ",
     ]),
-    ["Arts & Crafts", "Craft", "Danzante", "Food", "Non-Profit"],
+    ["Arts & Crafts", "Danzante", "Food", "Non-Profit"],
   );
   assert.equal(vendorTypeLabel("  small_business  "), "Small Business");
   assert.equal(vendorTypeLabel(null), null);
+});
+
+test("Hold is an application status and removed categories are never selectable", () => {
+  assert.equal(vendorTypeLabel("Food Hold"), "Food");
+  assert.equal(vendorTypeLabel("HOLD"), null);
+  assert.deepEqual(
+    vendorTypeOptions(["Food Hold", "HOLD", "OTHER", "SMALL", "A&C"]),
+    ["Arts & Crafts", "Food"],
+  );
 });
 
 test("address formatting keeps apartment lines and combines city, state and ZIP", () => {

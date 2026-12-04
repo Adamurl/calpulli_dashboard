@@ -14,6 +14,17 @@ const original = {
 
 test("bulk changes send only changed fields with original concurrency values", () => {
   assert.deepEqual(
+    vendorBulkChanges([original], [{ ...original, stage: "hold" }]),
+    [
+      {
+        id: "one",
+        expected_stage: "applied",
+        expected_category: "A&C",
+        stage: "hold",
+      },
+    ],
+  );
+  assert.deepEqual(
     vendorBulkChanges([original], [{ ...original, stage: "accepted" }]),
     [
       {

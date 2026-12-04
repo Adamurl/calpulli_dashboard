@@ -6,6 +6,7 @@ import type {
 } from "../types/vendorProfile";
 import { Modal } from "../../../shared/components/WorkspacePrimitives";
 import { useVendorProfileForm } from "../hooks/useVendorProfileForm";
+import { vendorCategoryOptions, vendorTypeLabel } from "../utils/vendorDisplay";
 export function VendorProfileEditor({
   title,
   fields,
@@ -44,7 +45,36 @@ export function VendorProfileEditor({
           {fields.map(([field, label]) => (
             <label key={field}>
               {label}
-              {field === "mailing_address" ? (
+              {field === "category" ? (
+                <select
+                  name={field}
+                  value={vendorTypeLabel(draft.category) ?? ""}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      category: event.currentTarget.value || null,
+                    })
+                  }
+                >
+                  <option value="">Not specified</option>
+                  {vendorTypeLabel(draft.category) &&
+                    !vendorCategoryOptions.some(
+                      ([, label]) => label === vendorTypeLabel(draft.category),
+                    ) && (
+                      <option
+                        value={vendorTypeLabel(draft.category) ?? ""}
+                        disabled
+                      >
+                        {vendorTypeLabel(draft.category)}
+                      </option>
+                    )}
+                  {vendorCategoryOptions.map(([, label]) => (
+                    <option key={label} value={label}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              ) : field === "mailing_address" ? (
                 <textarea
                   name={field}
                   value={draft[field] ?? ""}
