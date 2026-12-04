@@ -167,6 +167,84 @@ test("vendor detail saves decisions and normalized types without sending letters
   ).toBeDisabled();
 });
 
+test("Hold keeps the vendor category and can be replaced by an acceptance decision", async ({
+  page,
+}) => {
+  const id = "33333333-3333-4333-8333-000000000000";
+  await page.goto(
+    `/tests/live-fixture.html?path=${encodeURIComponent(`${index}/${id}`)}`,
+  );
+  const review = page.getByRole("region", { name: "Application review" });
+  await review
+    .getByRole("button", { name: "More application actions" })
+    .click();
+  await page.getByRole("menuitem", { name: "Hold", exact: true }).click();
+  await expect(
+    review.getByRole("heading", { name: "On hold", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Vendor type: Craft", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Application placed on hold. Follow up with this vendor later.",
+    ),
+  ).toBeVisible();
+  await review
+    .getByRole("button", { name: "More application actions" })
+    .click();
+  await expect(
+    page.getByRole("menuitem", { name: "Hold", exact: true }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await review.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(
+    review.getByRole("heading", { name: "Accepted", exact: true }),
+  ).toBeVisible();
+  const writes = await page.evaluate(() =>
+    window.fixture.calls.filter((call) => call.method !== "GET"),
+  );
+  expect(writes).toHaveLength(2);
+  expect(JSON.parse(writes[0].body)).toEqual({
+    status: "hold",
+    expected_stage: "applied",
+  });
+  expect(JSON.parse(writes[1].body)).toEqual({
+    status: "accepted",
+    expected_stage: "hold",
+  });
+});
+
+test("vendor type menus exclude retired categories and category edits do not accept vendors", async ({
+  page,
+}) => {
+  const id = "33333333-3333-4333-8333-000000000000";
+  await page.goto(
+    `/tests/live-fixture.html?path=${encodeURIComponent(`${index}/${id}`)}`,
+  );
+  await page.getByRole("button", { name: /^Vendor type:/ }).click();
+  for (const name of ["Food Hold", "Hold", "Other", "Small", "Craft"]) {
+    await expect(
+      page.getByRole("menuitemradio", { name, exact: true }),
+    ).toHaveCount(0);
+  }
+  await page
+    .getByRole("menuitemradio", { name: "Arts & Crafts", exact: true })
+    .click();
+  await page
+    .getByRole("region", { name: "Unsaved changes" })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: "Application review" })
+      .getByRole("heading", { name: "Awaiting decision", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "Email thread", exact: true }),
+  ).toHaveCount(0);
+});
+
 test("the vendor table paginates and searches independently of year totals", async ({
   page,
 }) => {

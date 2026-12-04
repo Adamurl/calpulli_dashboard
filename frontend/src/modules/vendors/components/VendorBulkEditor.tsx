@@ -27,12 +27,14 @@ import {
 function CellDropdown({
   label,
   value,
+  displayValue,
   options,
   disabled,
   change,
 }: {
   label: string;
   value: string;
+  displayValue?: string | null;
   options: { value: string; label: string }[];
   disabled: boolean;
   change: (value: string) => void;
@@ -46,6 +48,7 @@ function CellDropdown({
       >
         <span>
           {options.find((option) => option.value === value)?.label ??
+            displayValue ??
             "Not recorded"}
         </span>
         <ChevronDown size={13} aria-hidden="true" />
@@ -258,12 +261,14 @@ export function VendorBulkEditor({
                         disabled={saving}
                         options={[
                           { value: "applied", label: "Applied" },
+                          { value: "hold", label: "Hold" },
                           { value: "accepted", label: "Accepted" },
                           { value: "declined", label: "Denied" },
                         ]}
                         change={(stage) => {
                           if (
                             stage === "applied" ||
+                            stage === "hold" ||
                             stage === "accepted" ||
                             stage === "declined"
                           )
@@ -280,6 +285,7 @@ export function VendorBulkEditor({
                       <CellDropdown
                         label={`Vendor category for ${name}`}
                         value={vendorTypeLabel(vendor.category) ?? ""}
+                        displayValue={vendorTypeLabel(vendor.category)}
                         disabled={saving}
                         options={[
                           { value: "", label: "Not recorded" },

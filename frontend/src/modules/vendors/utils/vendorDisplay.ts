@@ -6,9 +6,7 @@ export const vendorCategoryOptions = [
   ["SCHOOL", "School"],
   ["CORP", "Corporation"],
   ["TRIBAL", "Tribal"],
-  ["SMALL", "Small"],
   ["GOVT", "Government"],
-  ["OTHER", "Other"],
 ] as const;
 
 function categoryKey(value: string) {
@@ -23,11 +21,13 @@ const categoryLabels = new Map<string, string>([
   ["ac", "Arts & Crafts"],
   ["artsandcrafts", "Arts & Crafts"],
   ["danzantes", "Danzante"],
+  ["foodhold", "Food"],
 ]);
 
 export function vendorTypeLabel(category: string | null): string | null {
   const value = category?.trim().replace(/\s+/g, " ");
   if (!value) return null;
+  if (["hold", "other", "small"].includes(categoryKey(value))) return null;
   return (
     categoryLabels.get(categoryKey(value)) ??
     value
@@ -38,9 +38,15 @@ export function vendorTypeLabel(category: string | null): string | null {
 }
 
 export function vendorTypeOptions(categories: (string | null)[]) {
+  const supported = new Set<string>(
+    vendorCategoryOptions.map(([, label]) => label),
+  );
   return [
     ...new Set(
-      categories.map(vendorTypeLabel).filter((value) => value !== null),
+      categories
+        .map(vendorTypeLabel)
+        .filter((value) => value !== null)
+        .filter((value) => supported.has(value)),
     ),
   ].sort((a, b) => a.localeCompare(b));
 }

@@ -10,10 +10,17 @@ export function vendorStatisticsPath(year: VendorYear) {
   return `${vendorIndexPath}/statistics?event_year=${year}` as const;
 }
 
-const vendorStage = z.enum(["applied", "accepted", "declined", "unknown"]);
+const vendorStage = z.enum([
+  "applied",
+  "hold",
+  "accepted",
+  "declined",
+  "unknown",
+]);
 export type VendorStage = z.infer<typeof vendorStage>;
 export const vendorStages = {
   applied: { label: "Applied", color: "new" },
+  hold: { label: "Hold", color: "unknown" },
   accepted: { label: "Accepted", color: "proposal_sent" },
   declined: { label: "Denied", color: "unknown" },
   unknown: { label: "Stage not recorded", color: "unknown" },

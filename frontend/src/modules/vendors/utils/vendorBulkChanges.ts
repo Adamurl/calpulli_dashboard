@@ -5,7 +5,7 @@ export type VendorBulkChange = {
   id: string;
   expected_stage: VendorStage;
   expected_category: string | null;
-  stage?: "applied" | "accepted" | "declined";
+  stage?: Exclude<VendorStage, "unknown">;
   category?: string | null;
   business_name?: string | null;
   expected_business_name?: string | null;
