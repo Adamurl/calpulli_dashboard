@@ -1,0 +1,240 @@
+import re
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.core.email_address import valid_recipient
+from app.core.security import require_staff_access
+from app.db.session import get_session
+from app.integrations.gmail import OutgoingEmail, ProviderError
+from app.modules.mny.email_preview import test_email_markup
+from app.modules.mny.models import VendorApplication
+from app.modules.mny.outreach_rendering import plain_text
+
+router = APIRouter(
+    prefix="/mny/outreach", tags=["mny"], dependencies=[Depends(require_staff_access)]
+)
+Db = Annotated[Session, Depends(get_session)]
+EventYear = Annotated[int, Query(ge=2001, le=9999)]
+DeliveryStatus = Literal["ready", "sending", "sent", "failed", "delivery_unknown"]
+
+
+class OutreachCandidate(BaseModel):
+    id: UUID
+    business_name: str | None
+    contact_name: str | None
+    email: str
+    previous_event_year: int
+    status: DeliveryStatus
+
+
+class OutreachContent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    subject: str = Field(min_length=1, max_length=500)
+    body_text: str = Field(min_length=1, max_length=30000)
+
+    @field_validator("subject", "body_text")
+    @classmethod
+    def nonblank(cls, value: str) -> str:
+        if not value.strip() or "\x00" in value:
+            raise ValueError("Message content is required")
+        return value.strip()
+
+    @field_validator("subject")
+    @classmethod
+    def single_line(cls, value: str) -> str:
+        if "\r" in value or "\n" in value:
+            raise ValueError("Subject must be a single line")
+        return value
+
+
+class OutreachTest(OutreachContent):
+    body_html: str | None = Field(default=None, max_length=60000)
+
+    @field_validator("body_html")
+    @classmethod
+    def editor_markup(cls, value: str | None) -> str | None:
+        return test_email_markup(value) if value is not None else None
+
+    recipient: str | None = Field(default=None, max_length=320)
+
+    @field_validator("recipient")
+    @classmethod
+    def valid_test_recipient(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not valid_recipient(value):
+            raise ValueError("A valid test email address is required")
+        return value
+
+    @model_validator(mode="after")
+    def rendered_message(self) -> "OutreachTest":
+        if any(
+            re.search(r"\{[a-z_]+\}", value)
+            for value in (self.subject, self.body_text, self.body_html or "")
+        ):
+            raise ValueError("Resolve template variables before sending a test")
+        if self.body_html is not None:
+            self.body_text = plain_text(self.body_html)
+            if not self.body_text or len(self.body_text) > 30000:
+                raise ValueError("Rendered message exceeds the delivery size limit")
+        return self
+
+
+def normalized_email(record: VendorApplication) -> str:
+    return (record.email or "").strip().casefold()
+
+
+def delivery_status(record: VendorApplication, event_year: int) -> DeliveryStatus:
+    stored = record.responses.get("outreach", {}).get(str(event_year), {})
+    status = stored.get("status")
+    if status in {"sending", "sent", "failed", "delivery_unknown"}:
+        return status
+    return "ready"
+
+
+def candidates(records: list[VendorApplication], event_year: int) -> list[OutreachCandidate]:
+    applied = {normalized_email(record) for record in records if record.event_year == event_year}
+    historical = sorted(
+        (record for record in records if record.event_year < event_year),
+        key=lambda record: (-record.event_year, str(record.id)),
+    )
+    by_email: dict[str, OutreachCandidate] = {}
+    for record in historical:
+        email = normalized_email(record)
+        if email in applied or not valid_recipient(email):
+            continue
+        status = delivery_status(record, event_year)
+        if email not in by_email:
+            by_email[email] = OutreachCandidate(
+                id=record.id,
+                business_name=record.business_name,
+                contact_name=record.contact_name,
+                email=email,
+                previous_event_year=record.event_year,
+                status=status,
+            )
+        elif status != "ready":
+            by_email[email].status = status
+    return sorted(
+        by_email.values(), key=lambda item: ((item.business_name or "").casefold(), item.email)
+    )
+
+
+def capabilities(request: Request) -> dict[str, object]:
+    config = request.app.state.settings
+    provider = request.app.state.email_provider
+    gmail = config.email_provider == "gmail" and getattr(provider, "provider_name", None) == "gmail"
+    mock = getattr(provider, "provider_name", None) == "mock"
+    ready = gmail and bool(
+        config.google_client_id
+        and config.google_client_id.strip()
+        and config.google_client_secret
+        and config.google_client_secret.get_secret_value().strip()
+        and valid_recipient(config.gmail_sender_email)
+    )
+    if ready:
+        supplier = getattr(provider, "refresh_token_supplier", None)
+        try:
+            ready = (
+                bool(supplier())
+                if callable(supplier)
+                else bool(
+                    config.google_refresh_token
+                    and config.google_refresh_token.get_secret_value().strip()
+                )
+            )
+        except (ProviderError, SQLAlchemyError):
+            ready = False
+    test_recipient = config.email_test_recipient
+    return {
+        "delivery_mode": "Mock delivery"
+        if mock
+        else "Test delivery"
+        if config.email_test_mode
+        else "Live Gmail delivery"
+        if ready
+        else "Unavailable",
+        "can_send": ready and not config.email_test_mode,
+        "can_test": (ready or mock)
+        and (not config.email_test_mode or valid_recipient(test_recipient)),
+        "test_recipient": test_recipient,
+        "can_choose_test_recipient": not config.email_test_mode,
+    }
+
+
+def read_records(session: Session, event_year: int) -> list[VendorApplication]:
+    statement = (
+        select(VendorApplication)
+        .where(VendorApplication.event_year <= event_year)
+        .order_by(VendorApplication.id)
+        .execution_options(populate_existing=True)
+    )
+    return list(session.scalars(statement))
+
+
+def remember(record: VendorApplication, event_year: int, status: str, **details: str) -> None:
+    campaign = dict(record.responses.get("outreach", {}))
+    campaign[str(event_year)] = {
+        **campaign.get(str(event_year), {}),
+        "status": status,
+        "updated_at": datetime.now(UTC).isoformat(),
+        **details,
+    }
+    record.responses = {**record.responses, "outreach": campaign}
+
+
+@router.get("")
+def list_outreach(event_year: EventYear, request: Request, session: Db):
+    try:
+        items = candidates(read_records(session, event_year), event_year)
+    except SQLAlchemyError:
+        raise HTTPException(503, "Database unavailable") from None
+    return {
+        "event_year": event_year,
+        "candidates": items,
+        "total": len(items),
+        "capabilities": capabilities(request),
+    }
+
+
+@router.post("/test")
+def send_test(payload: OutreachTest, request: Request):
+    available = capabilities(request)
+    if not available["can_test"]:
+        raise HTTPException(503)
+    configured = request.app.state.settings.email_test_recipient
+    recipient = payload.recipient or configured
+    if not valid_recipient(recipient):
+        raise HTTPException(422, "A valid test email address is required")
+    if request.app.state.settings.email_test_mode and recipient != configured:
+        raise HTTPException(409, "Test mode restricts delivery to the configured test address")
+    try:
+        request.app.state.email_provider.send_email(
+            OutgoingEmail(
+                recipient_email=recipient,
+                recipient_name="Email test recipient",
+                subject=f"[TEST] {payload.subject}",
+                body_text=payload.body_text,
+                body_html=payload.body_html,
+                message_id=f"<{uuid4()}@calpulli.invalid>",
+            )
+        )
+    except ProviderError:
+        raise HTTPException(503) from None
+    return {
+        "status": "mock" if available["delivery_mode"] == "Mock delivery" else "test_sent",
+        "recipient": recipient,
+    }
+
+
+@router.post("/send")
+def send_invitation():
+    raise HTTPException(410, "Use approved durable outreach jobs")
