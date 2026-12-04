@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.db.session import build_engine
+from app.modules.mny.categories import imported_category
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.spot_inventory import ArchivedSpot, Spot, SpotInventory, VendorSpot
 
@@ -36,6 +37,12 @@ FORM_COLUMNS = {
     "What is your Facebook?": "facebook",
     "What is your Instagram handle?": "instagram",
     "How many followers do you have on your Across all Social Media Platforms?": "followers",
+}
+FORM_HEADER_ALIASES = {
+    "website?": "What is your website?",
+    "Facebook?": "What is your Facebook?",
+    "Instagram?": "What is your Instagram handle?",
+    " followers?": "How many followers do you have on your Across all Social Media Platforms?",
 }
 FOLLOWERS = re.compile(
     r"(?P<qualifier>over|about|around|approximately|approx\.?|~)?\s*"
@@ -106,6 +113,10 @@ def read_csv(path: Path, *, event_year: int, timezone: str) -> list[dict[str, An
     records = []
     with path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file, strict=True)
+        if reader.fieldnames:
+            reader.fieldnames = [
+                FORM_HEADER_ALIASES.get(header, header) for header in reader.fieldnames
+            ]
         if not reader.fieldnames or sorted(reader.fieldnames) != sorted(FORM_COLUMNS):
             raise ValueError("Unexpected application CSV headers")
         for row in reader:
@@ -129,6 +140,8 @@ def read_csv(path: Path, *, event_year: int, timezone: str) -> list[dict[str, An
             phone = fields.pop("phone")
             raw = fields.pop("followers")
             count, kind = parse_followers(raw)
+            raw_category = fields.pop("category")
+            category, on_hold = imported_category(raw_category)
             records.append(
                 dict(
                     event_year=event_year,
@@ -137,12 +150,18 @@ def read_csv(path: Path, *, event_year: int, timezone: str) -> list[dict[str, An
                     business_name=business,
                     email=email,
                     phone=normalize_phone(phone),
-                    category=fields.pop("category"),
+                    category=category,
                     contact_name=fields.pop("contact_name"),
                     submitted_at=submitted,
                     follower_response=raw,
                     follower_count=count,
-                    responses={**fields, "follower_count_kind": kind, "phone_response": phone},
+                    responses={
+                        **fields,
+                        "follower_count_kind": kind,
+                        "phone_response": phone,
+                        "category_response": raw_category,
+                        **({"decision": {"status": "hold"}} if on_hold else {}),
+                    },
                 )
             )
     return records
@@ -152,6 +171,7 @@ def read_archive(connection: Connection) -> list[dict[str, Any]]:
     records = []
     for row in connection.execute(LEGACY_SNAPSHOT).mappings():
         vendor = row["vendor"]
+        category, on_hold = imported_category(vendor.get("vendor_type"))
         records.append(
             dict(
                 event_year=2026,
@@ -161,8 +181,12 @@ def read_archive(connection: Connection) -> list[dict[str, Any]]:
                 contact_name=vendor.get("contact_name"),
                 email=vendor.get("email"),
                 phone=vendor.get("phone"),
-                category=vendor.get("vendor_type"),
-                responses={"legacy_vendor": vendor, "linked_spots": row["linked_spots"]},
+                category=category,
+                responses={
+                    "legacy_vendor": vendor,
+                    "linked_spots": row["linked_spots"],
+                    **({"decision": {"status": "hold"}} if on_hold else {}),
+                },
             )
         )
     return records

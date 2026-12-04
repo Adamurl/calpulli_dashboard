@@ -4,7 +4,14 @@ from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 from sqlalchemy import Date, case, cast, func, or_, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -12,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.core.reporting import MAX_REPORTING_DAYS, REPORTING_ZONE
 from app.core.security import require_staff_access
 from app.db.session import get_session
+from app.modules.mny.categories import VENDOR_CATEGORIES, validate_category
 from app.modules.mny.legacy import LegacyVendorFacts, requested_spot_count
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.stage import VendorStage, vendor_stage
@@ -69,6 +77,7 @@ class VendorDetail(VendorSummary):
 
 ProfileText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 VendorCount = Annotated[int, Field(strict=True, ge=0, le=2147483647)]
+VendorCategory = Annotated[ProfileText | None, AfterValidator(validate_category)]
 BULK_PROFILE_FIELDS = ("business_name", "contact_name", "follower_count", "requested_spot_count")
 
 
@@ -76,7 +85,7 @@ class VendorPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     business_name: ProfileText | None = None
-    category: ProfileText | None = None
+    category: VendorCategory = None
     expected_category: str | None = None
     contact_name: ProfileText | None = None
     email: ProfileText | None = None
@@ -98,7 +107,7 @@ class VendorPatch(BaseModel):
 class VendorDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    status: Literal["accepted", "declined"]
+    status: Literal["accepted", "declined", "hold"]
     expected_stage: VendorStage | None = None
 
 
@@ -108,8 +117,8 @@ class VendorBulkEditItem(BaseModel):
     id: UUID
     expected_stage: VendorStage
     expected_category: str | None
-    stage: Literal["applied", "accepted", "declined"] | None = None
-    category: ProfileText | None = None
+    stage: Literal["applied", "accepted", "declined", "hold"] | None = None
+    category: VendorCategory = None
     business_name: ProfileText | None = None
     expected_business_name: str | None = None
     contact_name: ProfileText | None = None
@@ -232,17 +241,8 @@ def list_vendors(
 
 
 @router.get("/categories")
-def vendor_categories(session: DbSession) -> list[str]:
-    try:
-        categories = session.scalars(
-            select(VendorApplication.category)
-            .where(VendorApplication.category.is_not(None))
-            .distinct()
-            .order_by(VendorApplication.category)
-        ).all()
-        return [category for category in categories if category and category.strip()]
-    except OperationalError:
-        raise HTTPException(503, "Database unavailable") from None
+def vendor_categories() -> list[str]:
+    return sorted(VENDOR_CATEGORIES, key=VENDOR_CATEGORIES.__getitem__)
 
 
 @router.post("/bulk-edit")

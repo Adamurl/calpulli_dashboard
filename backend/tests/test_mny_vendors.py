@@ -689,12 +689,12 @@ def test_detail_status_and_type_updates_reject_stale_changes(pg_session, databas
                 path,
                 params=params,
                 headers=headers,
-                json={"category": "Other", "expected_category": "A&C"},
+                json={"category": "School", "expected_category": "A&C"},
             ).status_code
             == 409
         )
         saved = client.get(path, params=params, headers=headers).json()
-        assert saved["category"] == "Food"
+        assert saved["category"] == "FOOD"
         assert "expected_category" not in saved["responses"].get("staff_details", {})
         assert (
             client.patch(
