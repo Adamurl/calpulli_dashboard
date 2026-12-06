@@ -1,0 +1,69 @@
+.gmail-settings > p,
+.gmail-settings .gmail-setup-note p,
+.gmail-delivery-info p {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.gmail-settings h3 {
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.gmail-heading {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.gmail-heading > div {
+  min-width: 0;
+}
+.gmail-heading strong {
+  overflow-wrap: anywhere;
+}
+.gmail-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.gmail-setup-note {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft, #fafafa);
+}
+.gmail-setup-note ul {
+  padding-left: 20px;
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.gmail-delivery-info {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.gmail-delivery-info p + p {
+  margin-top: 8px;
+}
+.gmail-skeleton-title,
+.gmail-skeleton-line,
+.gmail-skeleton-button {
+  display: block;
+  margin-bottom: 14px;
+}
+.gmail-skeleton-title {
+  width: 60%;
+  height: 18px;
+}
+.gmail-skeleton-line {
+  width: 90%;
+  height: 12px;
+}
+.gmail-skeleton-button {
+  width: 140px;
+  height: 34px;
+  margin-top: 24px;
+}

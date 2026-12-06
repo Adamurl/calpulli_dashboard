@@ -18,14 +18,19 @@ export class ApiError extends Error {
   }
 }
 
+type ApiPath = `/api/v1/${string}` | "/api/gmail/status" | "/api/gmail/connect";
+
 export async function apiFetch(
-  path: `/api/v1/${string}`,
+  path: ApiPath,
   options: RequestInit = {},
 ): Promise<Response> {
   const url = new URL(path, window.location.origin);
+  const gmailPath =
+    url.pathname === "/api/gmail/status" ||
+    url.pathname === "/api/gmail/connect";
   if (
     url.origin !== window.location.origin ||
-    !url.pathname.startsWith("/api/v1/")
+    (!url.pathname.startsWith("/api/v1/") && !gmailPath)
   ) {
     throw new Error("Invalid API path");
   }
@@ -39,7 +44,7 @@ export async function apiFetch(
     headers,
     mode: "same-origin",
     redirect: "error",
-    credentials: "omit",
+    credentials: url.pathname === "/api/gmail/connect" ? "same-origin" : "omit",
     cache: "no-store",
   });
   if (!response.ok) throw new ApiError(response.status);

@@ -48,25 +48,17 @@ Keep `EMAIL_PROVIDER` unchanged while connecting or testing the vendor inbox. It
 
 For an existing deployment already using `EMAIL_PROVIDER=gmail` with an environment refresh token, adding `GMAIL_TOKEN_ENCRYPTION_KEY` immediately selects database credentials for that provider. Schedule the transition and complete the new connection before resuming delivery. Missing or unreadable database credentials never fall back silently to the old token.
 
-## Connect from the same browser
+## Connect from Settings
 
-`POST /api/gmail/connect` requires the administrator's Supabase access token. It returns an `authorization_url` and sets an HttpOnly, SameSite=Lax, ten-minute browser cookie. The callback requires that cookie and consumes a matching database state exactly once before exchanging the code. It also uses PKCE and rechecks administrator membership. Restart the connection after any failure or expired attempt.
+After the server configuration is deployed, sign in to the staff workspace and open **Settings → Gmail connection**. Choose **Connect Gmail**, then authorize `vendors@aztecadancers.com` in Google's consent screen. After consent, the browser returns to Settings and refreshes the connection status. A connected mailbox offers **Reconnect Gmail**. See [workspace settings](../settings/README.md).
 
-For local setup, open `http://localhost:8000/docs` in a browser. In the console on that same origin, run this snippet, entering your current staff access token in the prompt. The token is sent only to the local backend. Never paste it into a URL or commit it.
+Missing server setup appears as **Setup needed**, with the missing prerequisites named. Settings does not collect Gmail passwords, OAuth client secrets, refresh tokens, or encryption keys. Staff outside `GMAIL_ADMIN_USER_IDS` see an administrator-access message. Demo mode does not read or change mailbox connections.
 
-```javascript
-const gmailResponse = await fetch('/api/gmail/connect', {
-  method: 'POST',
-  headers: { Authorization: `Bearer ${prompt('Current staff access token')}` },
-});
-if (!gmailResponse.ok) throw new Error('Gmail connection could not start');
-const gmailConnection = await gmailResponse.json();
-location.assign(gmailConnection.authorization_url);
-```
+`POST /api/gmail/connect` requires the administrator's Supabase access token. The frontend uses its existing session and a same-origin request that accepts the HttpOnly, SameSite=Lax, ten-minute browser-binding cookie. The returned destination must be Google's exact HTTPS authorization endpoint before navigation. The callback requires that cookie, consumes matching database state exactly once, uses PKCE, and rechecks administrator membership and sender identity. Start again after a failed or expired attempt.
 
-Use the production application origin for production setup. A future frontend Connect Gmail button should perform the same same-origin request and navigation. Copying a curl-generated authorization URL to another browser will fail because the browser binding cookie is missing. Do not put the Supabase token in a query parameter.
+`GET /api/gmail/status` is administrator-only and reports the configured mailbox, whether a connection is saved, whether connection setup is complete, safe missing-setting names, and the selected delivery/test policies. It returns no tokens or secret values. An unavailable database produces a safe service error. Connection existence does not prove current OAuth validity or inbox delivery.
 
-After consent, the callback redirects to a clean success or failure page. `GET /api/gmail/status` is administrator-only and reports whether a saved connection exists. OAuth errors are intentionally generic. Google/provider payloads, codes, state values, and tokens are not logged by application logging. Uvicorn access logging is disabled by the existing logger configuration. Configure any external proxy or hosting access logs to redact callback query strings as well.
+The callback redirects through clean success or failure endpoints to `/settings?gmail=connected` or `/settings?gmail=failed`. Authorization codes never enter the Settings URL. The success notice is shown only when a fresh protected status response confirms the saved connection. Provider payloads, codes, state values, and tokens are not logged by application logging. Configure external hosting/proxy logs to redact callback query strings.
 
 ## Send the first controlled test
 

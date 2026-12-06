@@ -42,6 +42,7 @@ import { Modal } from "../../shared/components/WorkspacePrimitives";
 import { VendorOutreach } from "../../modules/outreach/VendorOutreach";
 import { ContactMessages } from "../../modules/email/components/ContactMessagesPanel";
 import { LiveHome } from "../../modules/home/pages/HomePage";
+import { SettingsPage } from "../../modules/settings/pages/SettingsPage";
 
 const icons = {
   Home,
@@ -379,22 +380,13 @@ export function LiveWorkspace({
             </section>
           </div>
         ) : page === "Settings" ? (
-          <div className="list-page settings-page">
-            <section className="card settings-card">
-              <h2>Your account</h2>
-              <p>{email}</p>
-              <p>
-                Staff access is verified by the backend. Presentation records,
-                statuses, and internal notes are stored in Supabase.
-              </p>
-              <h2>Email channel</h2>
-              <p>
-                Staff can edit templates and create approval-gated drafts in a
-                presentation’s Email thread. Delivery behavior is shown before
-                sending, including mock or test delivery mode.
-              </p>
-            </section>
-          </div>
+          <SettingsPage
+            name={name}
+            email={email}
+            isDemo={false}
+            configured={true}
+            notify={setToast}
+          />
         ) : page === "Vendors" ? (
           <VendorsWorkspace
             route={vendor}

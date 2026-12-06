@@ -53,7 +53,7 @@ The [OpenAPI snapshot](api/openapi.json) declares the current operations. `{requ
 | --- | --- | --- | --- |
 | POST | `/api/gmail/connect` | 200, authorization URL and browser binding cookie | [Gmail OAuth](email/gmail-oauth.md) |
 | GET | `/api/gmail/callback` | 303, clean success or failure URL | [Gmail OAuth](email/gmail-oauth.md) |
-| GET | `/api/gmail/status` | 200, saved connection status | [Gmail OAuth](email/gmail-oauth.md) |
+| GET | `/api/gmail/status` | 200, safe setup/connection status and delivery policy | [Gmail OAuth](email/gmail-oauth.md) |
 | POST | `/api/gmail/test-send` | 200, mock or test acceptance status, recipient, message and thread IDs | [Gmail OAuth](email/gmail-oauth.md) |
 | GET | `/api/v1/health` | 200, health object | [Health](health/README.md) |
 | GET | `/api/v1/health/ready` | 200, readiness object | [Health](health/README.md) |

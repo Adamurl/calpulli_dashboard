@@ -38,7 +38,7 @@ from app.integrations.supabase_auth import AuthenticatedUser
 from app.integrations.wix import WixFields
 from app.main import create_app
 from app.modules.health.router import HealthResponse
-from app.modules.gmail.router import TestEmail
+from app.modules.gmail.router import GmailStatus, TestEmail
 from app.modules.mny.router import (
     VendorComment, VendorCommentCreate, VendorDetail, VendorList, VendorPatch,
     VendorStatistics, VendorSummary,
@@ -67,7 +67,7 @@ inputs = [
     TemplateEdit, ManualDraftCreate, WixFields, VendorPatch, VendorCommentCreate, TestEmail,
 ]
 outputs = [
-    AuthenticatedUser, HealthResponse, PresentationSummary, PresentationRead, PresentationList,
+    AuthenticatedUser, HealthResponse, GmailStatus, PresentationSummary, PresentationRead, PresentationList,
     ActivityRead, ActivityList, EmailRead, TaskRead, TemplateRead, ErrorResponse, OperationsRead,
     PresentationIndex, PresentationStatistics, StatisticSeries,
     VendorComment, VendorDetail, VendorList, VendorStatistics, VendorSummary, SpotList, SpotRead, SpotVendor,

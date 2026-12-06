@@ -1,12 +1,13 @@
-import { ArrowUpRight, Check, Mail, ShieldCheck } from "lucide-react";
+import { Check, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Avatar, Modal } from "../../../shared/components/WorkspacePrimitives";
+import { GmailSettings } from "../components/GmailSettings";
+import "../settings.css";
 export function SettingsPage({
   name,
   email,
   isDemo,
   configured,
-  notify,
 }: {
   name: string;
   email: string;
@@ -30,75 +31,47 @@ export function SettingsPage({
               <p>{email}</p>
             </div>
             <span className="pill">
-              {isDemo ? "Demo user" : "Supabase user"}
+              {isDemo ? "Demo user" : "Staff account"}
             </span>
           </div>
           <div className="settings-row">
             <div>
               <strong>Authentication</strong>
               <p>
-                {configured
-                  ? "Connected to Calpulli Supabase Auth"
-                  : "Public Supabase environment settings required"}
+                {isDemo
+                  ? "Sample account, no production access"
+                  : configured
+                    ? "Signed in to your staff workspace"
+                    : "Sign-in configuration is unavailable"}
               </p>
             </div>
             <ShieldCheck size={19} />
           </div>
           <small>
-            Supabase sign-in identifies users. Access to production records
-            needs server-side staff authorization.
+            {isDemo
+              ? "Demo changes stay in this browser and do not change production records."
+              : "Your signed-in account has staff access. Contact an administrator to change access permissions."}
           </small>
         </div>
       </section>
-      <section className="settings-section">
-        <div>
-          <h2>Email channel</h2>
-          <p>How your conversations are delivered.</p>
-        </div>
-        <div className="card settings-card">
-          <div className="settings-row">
-            <div>
-              <strong>
-                <Mail size={15} />
-                Email workspace
-              </strong>
-              <p>Sample mode · No messages sent or synchronized</p>
-            </div>
-            <span className="badge reviewing">Preview</span>
+      <GmailSettings isDemo={isDemo} />
+      {isDemo && (
+        <section className="settings-section">
+          <div>
+            <h2>Sample workspace</h2>
+            <p>A safe place to explore the interface.</p>
           </div>
-          <p>
-            The backend supports draft editing, approvals, and mock delivery.
-            Live Gmail and incoming email sync are not connected to this
-            frontend.
-          </p>
-          <button
-            className="button"
-            onClick={() =>
-              notify(
-                "Live email requires backend authorization, provider setup, and a separate activation review.",
-              )
-            }
-          >
-            View connection requirements
-            <ArrowUpRight size={14} />
-          </button>
-        </div>
-      </section>
-      <section className="settings-section">
-        <div>
-          <h2>Sample workspace</h2>
-          <p>A safe place to explore the interface.</p>
-        </div>
-        <div className="card settings-card">
-          <p>
-            Fictional clients, drafts, notes, and request changes are stored in
-            this browser. Nothing here changes the Calpulli database.
-          </p>
-          <button className="button" onClick={() => setReset(true)}>
-            Reset sample workspace
-          </button>
-        </div>
-      </section>
+          <div className="card settings-card">
+            <p>
+              Fictional clients, drafts, notes, and request changes are stored
+              in this browser. Nothing here changes the Calpulli database.
+            </p>
+            <button className="button" onClick={() => setReset(true)}>
+              Reset sample workspace
+            </button>
+          </div>
+        </section>
+      )}
       {reset && (
         <Modal title="Reset sample workspace?" close={() => setReset(false)}>
           <div className="composer-body">

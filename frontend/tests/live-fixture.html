@@ -324,6 +324,8 @@
             headers: { "Content-Type": "application/json" },
           }),
         );
+      if (url.pathname.startsWith("/api/gmail/"))
+        return browserFetch(input, options);
       if (!url.pathname.startsWith("/api/v1/"))
         throw new Error("Unexpected fixture network request");
       const headers = new Headers(options.headers);

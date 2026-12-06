@@ -28,6 +28,10 @@ Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GMAIL_SENDER_EMAIL`, and 
 
 For an initial administrator test, ordinary `EMAIL_PROVIDER=mock` can remain unchanged. To use the outreach editor for real tests, choose `EMAIL_PROVIDER=gmail` while keeping global test mode on. Review that change because it also selects Gmail for ordinary email workflows, whose destinations remain redirected.
 
+## Connect the sender
+
+Open **Settings → Gmail connection** in the signed-in staff workspace and choose **Connect Gmail**. Authorize `vendors@aztecadancers.com` and return to Settings. Only approved Gmail administrators can manage the connection. Missing server prerequisites appear in Settings; secrets remain in deployment configuration. See [workspace settings](../settings/README.md).
+
 ## Check readiness without sending
 
 With a staff bearer token, read `GET /api/v1/mny/outreach/capabilities`. For an outreach Gmail test, expect `can_test=true`, `can_choose_test_recipient=true`, and `can_send=false` with the configuration above. A mock provider can also report `can_test=true`; check the provider mode. Readiness checks configuration and locally available credentials, not Google consent validity or recipient deliverability.

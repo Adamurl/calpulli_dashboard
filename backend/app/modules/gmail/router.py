@@ -3,11 +3,12 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import Field
+from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from starlette.responses import PlainTextResponse, RedirectResponse
+from starlette.responses import RedirectResponse
 
+from app.core.email_address import valid_recipient
 from app.core.security import require_staff_access
 from app.db.session import get_session
 from app.integrations.gmail import OutgoingEmail, ProviderError
@@ -53,11 +54,47 @@ def connect(request: Request, response: Response, session: Db, admin: Admin):
     return {"authorization_url": url}
 
 
-@router.get("/status")
-def status(request: Request, session: Db, admin: Admin):
-    mailbox = request.app.state.settings.gmail_sender_email
-    connection = session.get(GmailConnection, (mailbox or "").casefold())
-    return {"connected": connection is not None, "mailbox": mailbox}
+class GmailStatus(BaseModel):
+    connected: bool
+    mailbox: str | None
+    can_connect: bool
+    missing_settings: list[str]
+    email_provider: str
+    test_mode: bool
+    custom_test_recipients: bool
+
+
+@router.get("/status", response_model=GmailStatus)
+def status(request: Request, response: Response, session: Db, admin: Admin):
+    config = request.app.state.settings
+    response.headers.update(SAFE_HEADERS)
+    prerequisites = {
+        "GOOGLE_CLIENT_ID": bool(config.google_client_id and config.google_client_id.strip()),
+        "GOOGLE_CLIENT_SECRET": bool(
+            config.google_client_secret and config.google_client_secret.get_secret_value().strip()
+        ),
+        "GOOGLE_REDIRECT_URI": bool(config.google_redirect_uri),
+        "GMAIL_TOKEN_ENCRYPTION_KEY": bool(config.gmail_token_encryption_key),
+        "GMAIL_SENDER_EMAIL": valid_recipient(config.gmail_sender_email),
+    }
+    missing = [name for name, present in prerequisites.items() if not present]
+    connected = False
+    if not missing:
+        try:
+            connected = (
+                session.get(GmailConnection, config.gmail_sender_email.casefold()) is not None
+            )
+        except SQLAlchemyError:
+            raise HTTPException(503) from None
+    return GmailStatus(
+        connected=connected,
+        mailbox=config.gmail_sender_email,
+        can_connect=not missing,
+        missing_settings=missing,
+        email_provider=config.email_provider,
+        test_mode=config.email_test_mode,
+        custom_test_recipients=config.email_allow_custom_test_recipients,
+    )
 
 
 @router.get("/callback")
@@ -93,16 +130,12 @@ def callback(
 
 @router.get("/connected", include_in_schema=False)
 def connected():
-    return PlainTextResponse("Gmail connected. You can close this tab.", headers=SAFE_HEADERS)
+    return RedirectResponse("/settings?gmail=connected", status_code=303, headers=SAFE_HEADERS)
 
 
 @router.get("/connection-failed", include_in_schema=False)
 def failed():
-    return PlainTextResponse(
-        "Gmail connection failed. Start Connect Gmail again with the configured mailbox.",
-        status_code=400,
-        headers=SAFE_HEADERS,
-    )
+    return RedirectResponse("/settings?gmail=failed", status_code=303, headers=SAFE_HEADERS)
 
 
 class TestEmail(OutreachTest):

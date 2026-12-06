@@ -735,6 +735,59 @@
         "title": "EventInput",
         "type": "object"
       },
+      "GmailStatus": {
+        "properties": {
+          "can_connect": {
+            "title": "Can Connect",
+            "type": "boolean"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "custom_test_recipients": {
+            "title": "Custom Test Recipients",
+            "type": "boolean"
+          },
+          "email_provider": {
+            "title": "Email Provider",
+            "type": "string"
+          },
+          "mailbox": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mailbox"
+          },
+          "missing_settings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Settings",
+            "type": "array"
+          },
+          "test_mode": {
+            "title": "Test Mode",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "connected",
+          "mailbox",
+          "can_connect",
+          "missing_settings",
+          "email_provider",
+          "test_mode",
+          "custom_test_recipients"
+        ],
+        "title": "GmailStatus",
+        "type": "object"
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -4327,7 +4380,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/GmailStatus"
+                }
               }
             },
             "description": "Successful Response"
