@@ -8,6 +8,7 @@ Feature documentation lives in a folder named for the feature. Each folder group
 | --- | --- | --- |
 | Presentations | [Request data and domain](presentations/README.md) | [API](presentations/api.md), [activity](presentations/activity.md), [historical import](presentations/legacy-import.md), [Wix webhook](presentations/wix-webhook.md) |
 | Email | [Workflow and setup](email/README.md) | [API](email/api.md), [templates](email/templates.md), [Gmail provider](email/gmail-provider.md), [production email testing](email/production-testing.md), [Outlook mailbox](email/outlook.md) |
+| Settings | [Account and Gmail connection](settings/README.md) | Staff-only Gmail status and browser OAuth connection |
 | Health | [Liveness and readiness API](health/README.md) | Public health responses and database readiness |
 | Dashboard | [UX and style guide](dashboard/README.md) | [UX plan](dashboard/ux.md), [style guide](dashboard/style-guide.md) |
 

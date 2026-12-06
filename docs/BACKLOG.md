@@ -36,9 +36,9 @@ Acceptance: fake-provider recovery and duplicate tests, permission checks, hones
 
 ## B04 Outreach operations and attachments
 
-Status: custom-recipient backend tests done locally; live acceptance and attachments remain open.
+Status: custom-recipient backend tests, Gmail Settings connection, and email loading improvements done locally. Live acceptance and attachments remain open.
 
-Shared templates, explicit saves, revisions, restricted rendering, controlled tests, durable approved jobs, bounded retries, uncertain outcomes, and vendor milestones are implemented. The December 4 request adds explicit production test sends to a staff-chosen single address while global test mode continues blocking bulk jobs. See [production testing](email/production-testing.md). Do not rerun the retired implementation prompt as new work.
+Shared templates, explicit saves, revisions, restricted rendering, controlled tests, durable approved jobs, bounded retries, uncertain outcomes, and vendor milestones are implemented. The December 4 request adds explicit production test sends to a staff-chosen single address while global test mode continues blocking bulk jobs. See [production testing](email/production-testing.md). The December 6 request adds a [Settings connection button](settings/README.md) with accurate live/demo states and skeletons for template lists, editor loading, recipients, and preview rendering. Local checks passed 569 backend and 46 browser tests. Deployment and real Google consent remain separate operations. Do not rerun the retired implementation prompt as new work.
 
 Verify saved-template reload, no-op and stale saves, preserved drafts after errors, navigation guards, representative-vendor rendering, test-mode recipient restrictions, duplicate aliases, current-year eligibility, concurrent claims, restart recovery, and log redaction against real local artifacts. Uncertain delivery requires mailbox reconciliation before recovery. Design an operator recovery workflow only after defining evidence and resend authorization.
 

@@ -98,3 +98,19 @@ Observed on Python 3.12.16:
 - OpenAPI and JSON Schema snapshots were regenerated from synthetic settings. This also brings previously stale outreach job/template and vendor-stage declarations into sync. Local documentation link targets and whitespace checks passed.
 
 No real OAuth exchange, production configuration inspection, real email, deployment, or CI observation occurred. Docker is unavailable, so Compose execution was not run. The approved sender for the next reviewed production test is `vendors@aztecadancers.com`; destination, content, deployment target, and live authorization remain required. Follow [production email testing](email/production-testing.md). No frontend code changed in this task; browser tests were not rerun.
+
+## Gmail Settings and email skeletons, December 6, 2026
+
+Implemented the live Settings Gmail connection section, shared live/demo account page, typed administrator status, same-origin OAuth cookie handling, validated Google navigation, and clean return to Settings. Added shape-matched outreach list/editor/recipient/preview skeletons and independent retries. Existing presentation-template table skeletons are preserved. No migration, dependency, credential, or live mailbox change was made.
+
+Observed checks:
+
+- Before changes, the delayed template list showed **No matching templates** while loading and contained zero skeletons. The fixed page shows six placeholder rows and no empty message during loading.
+- Locked dependency sync, Ruff, backend formatting, frontend build and full frontend formatting checks passed. Existing dependency annotation, bundle-size, and Starlette/httpx deprecation warnings remain.
+- The initial full backend run started before the explicit migration-preparation step and reported one contact webhook failure with 503 responses. After applying `alembic upgrade head` to the disposable `calpulli_settings_test` database and verifying `alembic check`, the full run passed **569 tests, none skipped** on Python 3.12.16. No code change was needed for that test-environment preparation.
+- The combined Chrome suite passed **46 tests** across Gmail Settings, email loading, existing outreach, authentication, and home navigation. New coverage includes cookie receipt before Google navigation, no automatic connect, missing setup, denied/expired sessions, invalid destinations, callback status confirmation, delayed rendering, stale preview suppression, independent retries, preserved drafts, mobile widths, and reduced motion. Fictional API fixtures were used. Existing auth tests emit expected local proxy failures when exercising pages without a backend on port 8000; assertions passed.
+- Desktop/mobile Settings and editor skeleton screenshots were inspected. The Settings page fits a 390px viewport without horizontal overflow. Browser execution used escalation because sandboxed Chrome launch is restricted.
+- Independent review found no correctness or security issues and ran 44 backend settings/production-email tests. Comment review reported no findings.
+- API snapshots were regenerated from synthetic settings, local documentation links were checked, and the final diff passed whitespace review.
+
+No real Google consent, external credential change, email send, production configuration verification, deployment, or CI run was performed for this change. Initial server OAuth prerequisites and Gmail administrator membership still need to be configured before the connection button can complete consent.

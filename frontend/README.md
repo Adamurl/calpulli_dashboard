@@ -107,3 +107,9 @@ The shadcn calendar was added from `frontend/` with `npx shadcn@latest add calen
 ### Collapsible controls
 
 `npx shadcn@latest add collapsible` installs the Base UI Collapsible primitive used by detail disclosures, the status chooser, calendar panel, statistics period and column pickers, and sidebar disclosures. The status chooser uses labeled radio choices and the existing status-save handler. Its text and chevron have equal horizontal insets. Detail disclosure triggers use matching top/bottom padding and show keyboard focus. Run `/tests/collapsible-check.html` on the local development server to check these controls with fictional data.
+
+## Gmail settings and email loading
+
+Live **Settings** shows account access and a Gmail connection section. Gmail administrators can review sender/setup status and choose **Connect Gmail** or **Reconnect Gmail**. The request uses the existing session and accepts the backend binding cookie before navigating to Google's validated HTTPS consent endpoint. Consent returns to Settings, which reads status again. Missing setup, denied access, failed connection, and refresh errors have separate states. Demo mode never calls Gmail and alone includes the sample-data reset action. Server credentials remain outside the frontend. See [workspace settings](../docs/settings/README.md).
+
+Vendor Outreach uses table, editor, recipient, and preview skeletons. List/detail failures retry independently. A render belongs to the exact draft, year, and representative recipient that requested it; changed inputs hide old results and disable dependent send actions while the new preview loads. See [loading behavior](../docs/dashboard/loading.md#outreach-email-loading).
