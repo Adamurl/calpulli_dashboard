@@ -25,7 +25,7 @@ Gmail requires `EMAIL_PROVIDER=gmail`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET
 
 OAuth connections additionally require `GOOGLE_REDIRECT_URI`, `GMAIL_TOKEN_ENCRYPTION_KEY`, and an authorized user in both `STAFF_USER_IDS` and `GMAIL_ADMIN_USER_IDS`. The existing OAuth endpoints are under `/api/gmail`. The redirect ends in `/api/gmail/callback`. Stored refresh tokens are encrypted with the configured Fernet key. The API and worker must use the same database and encryption configuration. Review credential changes separately and never paste token values into logs or tickets.
 
-`EMAIL_TEST_MODE=true` restricts test delivery to `EMAIL_TEST_RECIPIENT`. A different recipient is rejected before a provider call. With test mode disabled, staff can select a valid test address without a configured default. Tests prefix the subject with `[TEST]`, never write vendor outreach history, and report mock delivery as simulated.
+By default, `EMAIL_TEST_MODE=true` restricts test delivery to `EMAIL_TEST_RECIPIENT`. Set `EMAIL_ALLOW_CUSTOM_TEST_RECIPIENTS=true` to let staff choose any single valid address for explicit test sends, including saved-template tests, without disabling global test mode. A configured default is then optional. Ordinary delivery still redirects and bulk jobs remain blocked while `EMAIL_TEST_MODE=true`. With global test mode disabled, outreach tests also support a chosen address. Tests prefix the subject with `[TEST]`, never write vendor outreach history, and report mock delivery as simulated.
 
 ## Approve and process a batch
 
@@ -52,6 +52,7 @@ All routes below require verified allowlisted staff access. Pagination uses boun
 
 | Method | Route | Purpose |
 | --- | --- | --- |
+| GET | `/api/v1/mny/outreach/capabilities` | Read test-recipient policy and provider readiness without loading vendor data. Does not send or validate credentials with Google. |
 | GET, POST | `/api/v1/mny/outreach/templates` | List saved templates or explicitly create one. |
 | GET, PUT | `/api/v1/mny/outreach/templates/{id}` | Read or update a template. PUT supplies its edited revision. Stale saves return 409; no-op saves keep the timestamp and revision. |
 | POST | `/api/v1/mny/outreach/render` | Render an unsaved draft for a representative vendor without saving. |
@@ -73,3 +74,5 @@ No real address or template revision is authorized by this local implementation.
 5. Obtain authorization for that concrete destination and test. Send once using the saved-template test action.
 6. Record the API outcome. A mock response establishes simulation only. A failure or ambiguous response does not establish delivery.
 7. Verify the `[TEST]` message in the destination mailbox and record the observed outcome. Confirm that template revision and vendor invitation history did not change.
+
+Use [the production email test procedure](../email/production-testing.md) before enabling batch delivery. Custom test permission does not enable arbitrary-address bulk campaigns; the existing worker targets approved eligible vendor selections.

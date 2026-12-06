@@ -10,7 +10,7 @@ Statuses are open, needs decision, blocked, and done locally. Priority order bel
 
 ## B01 Backend verification and migration acceptance
 
-Status: open. Recommended first backend task.
+Status: local locked Python 3.12, Ruff, 562 tests, fresh PostgreSQL migrations, and schema drift verified on December 4, 2026. Compose and observed CI remain open.
 
 Run locked Python 3.12 installation, Ruff, formatting, and pytest using the committed `backend/uv.lock`. Execute PostgreSQL integration tests, schema drift checks, and migration round trips against a dedicated disposable database ending in `_test`. Review revisions 0015 and 0016 between 0014 and head; 0014 is forward-only. Validate Compose configuration, build, startup, health, and readiness when Docker is available. Observe actual CI before reporting CI success.
 
@@ -36,11 +36,13 @@ Acceptance: fake-provider recovery and duplicate tests, permission checks, hones
 
 ## B04 Outreach operations and attachments
 
-Status: open for verification; attachments need design.
+Status: custom-recipient backend tests done locally; live acceptance and attachments remain open.
 
-Shared templates, explicit saves, revisions, restricted rendering, controlled tests, durable approved jobs, bounded retries, uncertain outcomes, and vendor milestones are implemented. Do not rerun the retired implementation prompt as new work.
+Shared templates, explicit saves, revisions, restricted rendering, controlled tests, durable approved jobs, bounded retries, uncertain outcomes, and vendor milestones are implemented. The December 4 request adds explicit production test sends to a staff-chosen single address while global test mode continues blocking bulk jobs. See [production testing](email/production-testing.md). Do not rerun the retired implementation prompt as new work.
 
 Verify saved-template reload, no-op and stale saves, preserved drafts after errors, navigation guards, representative-vendor rendering, test-mode recipient restrictions, duplicate aliases, current-year eligibility, concurrent claims, restart recovery, and log redaction against real local artifacts. Uncertain delivery requires mailbox reconciliation before recovery. Design an operator recovery workflow only after defining evidence and resend authorization.
+
+Before mass email, verify a reviewed sender and recipient, real provider acceptance and mailbox receipt, worker hosting, campaign selection, and provider rejection/uncertainty recovery. Broader arbitrary-contact bulk campaigns need a defined audience, suppression and unsubscribe policy, and delivery rules beyond current vendor invitations.
 
 File attachments remain local selections. Before persistence or delivery, define private storage, access, supported types, size and provider limits, lifecycle, and deletion. Acceptance emails need explicit audience and decision rules; invitation delivery must never imply vendor acceptance.
 

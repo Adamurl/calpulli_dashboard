@@ -83,3 +83,18 @@ Fresh local PostgreSQL execution remains blocked because initdb cannot resolve O
 ## Outlook frontend removal, December 4, 2026
 
 `npm run build` and `npm run format:check` passed in `frontend/`. The build reports dependency annotation and bundle-size warnings. `npm test -- tests/home.spec.ts` attempted four tests, but Chrome exited with SIGABRT at launch before assertions ran. Browser behavior remains unverified in this environment. Static inspection found no Outlook imports or calls in `frontend/src`. The backend Outlook routes and credentials were not changed.
+
+## Production custom-recipient email tests, December 4, 2026
+
+Implemented `EMAIL_ALLOW_CUSTOM_TEST_RECIPIENTS`, copied explicit-test provider settings, staff-only outreach capabilities, and administrator Gmail test validation/receipts. `EMAIL_TEST_MODE=true` continues redirecting ordinary delivery and blocks approved vendor jobs. No dependencies or migrations were added.
+
+Observed on Python 3.12.16:
+
+- `uv sync --locked` passed with `UV_CACHE_DIR=/private/tmp/calpulli-uv-cache` because the default cache is sandbox-restricted.
+- `uv run ruff check .` and `uv run ruff format --check .` passed across 135 Python files.
+- Fresh `alembic upgrade head` and `alembic check` passed on a disposable local PostgreSQL database named `calpulli_email_test`.
+- The full suite with that isolated `TEST_DATABASE_URL` passed **562 tests, none skipped**. One existing Starlette/httpx deprecation warning remains.
+- The new 37-case production test suite inspects MIME through a fake Gmail HTTP transport, verifies chosen recipients and normal redirection, rejects invalid input and unauthorized access, and checks safe provider failure handling and encrypted credential selection. An independent read-only reviewer also ran those 37 cases and reported no correctness or security findings.
+- OpenAPI and JSON Schema snapshots were regenerated from synthetic settings. This also brings previously stale outreach job/template and vendor-stage declarations into sync. Local documentation link targets and whitespace checks passed.
+
+No real OAuth exchange, production configuration inspection, real email, deployment, or CI observation occurred. Docker is unavailable, so Compose execution was not run. The approved sender for the next reviewed production test is `vendors@aztecadancers.com`; destination, content, deployment target, and live authorization remain required. Follow [production email testing](email/production-testing.md). No frontend code changed in this task; browser tests were not rerun.

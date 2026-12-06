@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.email_address import valid_recipient
 from app.core.security import require_staff_access
 from app.db.session import get_session
-from app.integrations.gmail import OutgoingEmail, ProviderError
+from app.integrations.gmail import EmailProvider, OutgoingEmail, ProviderError
 from app.modules.mny.email_preview import test_email_markup
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach_rendering import plain_text
@@ -128,12 +128,16 @@ def candidates(records: list[VendorApplication], event_year: int) -> list[Outrea
     )
 
 
-def capabilities(request: Request) -> dict[str, object]:
+def test_provider(request: Request) -> EmailProvider:
+    if request.app.state.settings.email_allow_custom_test_recipients:
+        return request.app.state.email_test_provider
+    return request.app.state.email_provider
+
+
+def _gmail_ready(request: Request, provider: EmailProvider) -> bool:
     config = request.app.state.settings
-    provider = request.app.state.email_provider
-    gmail = config.email_provider == "gmail" and getattr(provider, "provider_name", None) == "gmail"
-    mock = getattr(provider, "provider_name", None) == "mock"
-    ready = gmail and bool(
+    ready = config.email_provider == "gmail" and getattr(provider, "provider_name", None) == "gmail"
+    ready = ready and bool(
         config.google_client_id
         and config.google_client_id.strip()
         and config.google_client_secret
@@ -153,21 +157,37 @@ def capabilities(request: Request) -> dict[str, object]:
             )
         except (ProviderError, SQLAlchemyError):
             ready = False
-    test_recipient = config.email_test_recipient
+    return ready
+
+
+def capabilities(request: Request) -> dict[str, object]:
+    config = request.app.state.settings
+    provider = request.app.state.email_provider
+    preview_provider = test_provider(request)
+    ready = _gmail_ready(request, provider)
+    test_ready = ready if preview_provider is provider else _gmail_ready(request, preview_provider)
+    mock = getattr(preview_provider, "provider_name", None) == "mock"
+    can_choose = config.email_allow_custom_test_recipients or not config.email_test_mode
     return {
         "delivery_mode": "Mock delivery"
         if mock
         else "Test delivery"
-        if config.email_test_mode
+        if test_ready and config.email_test_mode
         else "Live Gmail delivery"
-        if ready
+        if test_ready
         else "Unavailable",
         "can_send": ready and not config.email_test_mode,
-        "can_test": (ready or mock)
-        and (not config.email_test_mode or valid_recipient(test_recipient)),
-        "test_recipient": test_recipient,
-        "can_choose_test_recipient": not config.email_test_mode,
+        "can_test": (test_ready or mock)
+        and (can_choose or valid_recipient(config.email_test_recipient)),
+        "test_recipient": config.email_test_recipient,
+        "can_choose_test_recipient": can_choose,
     }
+
+
+@router.get("/capabilities")
+def read_capabilities(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return capabilities(request)
 
 
 def read_records(session: Session, event_year: int) -> list[VendorApplication]:
@@ -214,10 +234,10 @@ def send_test(payload: OutreachTest, request: Request):
     recipient = payload.recipient or configured
     if not valid_recipient(recipient):
         raise HTTPException(422, "A valid test email address is required")
-    if request.app.state.settings.email_test_mode and recipient != configured:
+    if not available["can_choose_test_recipient"] and recipient != configured:
         raise HTTPException(409, "Test mode restricts delivery to the configured test address")
     try:
-        request.app.state.email_provider.send_email(
+        test_provider(request).send_email(
             OutgoingEmail(
                 recipient_email=recipient,
                 recipient_name="Email test recipient",

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     wix_contact_form_id: str | None = Field(default=None, min_length=1, max_length=200)
     email_provider: Literal["mock", "gmail", "microsoft"] = "mock"
     email_test_mode: bool = True
+    email_allow_custom_test_recipients: bool = False
     email_test_recipient: str | None = None
     email_send_again_token: SecretStr | None = Field(default=None, min_length=32)
     google_client_id: str | None = None

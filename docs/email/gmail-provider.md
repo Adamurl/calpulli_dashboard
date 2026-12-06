@@ -45,7 +45,8 @@ Mock results use a `mock-` message ID and a `mock-thread-` thread ID for a new c
 | Setting | Default | Use |
 | --- | --- | --- |
 | `EMAIL_PROVIDER` | `mock` | `mock` or `gmail` |
-| `EMAIL_TEST_MODE` | true | Redirect outgoing recipients when enabled |
+| `EMAIL_TEST_MODE` | true | Redirect ordinary outgoing recipients when enabled |
+| `EMAIL_ALLOW_CUSTOM_TEST_RECIPIENTS` | false | Explicit test routes use an isolated provider configuration to deliver to the chosen single address; ordinary redirection remains unchanged |
 | `EMAIL_TEST_RECIPIENT` | None | Required at delivery time when test mode is enabled |
 | `GOOGLE_CLIENT_ID` | None | OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | None | Server-only `SecretStr` |
@@ -56,7 +57,7 @@ Mock results use a `mock-` message ID and a `mock-thread-` thread ID for a new c
 | `GMAIL_SENDER_EMAIL` | None | Organizational sender address |
 | `GMAIL_SENDER_NAME` | `Calpulli Tonalehqueh` | Sender display name |
 
-Settings use the existing typed environment configuration. Real delivery requires client ID, client secret, a refresh token from the selected source, and sender email. Missing test-recipient configuration fails closed. The separate [OAuth module](gmail-oauth.md) implements consent initiation, callback, authorization-code exchange, and encrypted database storage.
+Settings use the existing typed environment configuration. Real delivery requires client ID, client secret, a refresh token from the selected source, and sender email. Missing test-recipient configuration fails closed for ordinary redirected delivery. Explicit custom tests can omit the default address when their opt-in is enabled. The separate [OAuth module](gmail-oauth.md) implements consent initiation, callback, authorization-code exchange, and encrypted database storage.
 
 ## Gmail request and MIME format
 

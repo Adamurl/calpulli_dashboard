@@ -54,7 +54,7 @@ The [OpenAPI snapshot](api/openapi.json) declares the current operations. `{requ
 | POST | `/api/gmail/connect` | 200, authorization URL and browser binding cookie | [Gmail OAuth](email/gmail-oauth.md) |
 | GET | `/api/gmail/callback` | 303, clean success or failure URL | [Gmail OAuth](email/gmail-oauth.md) |
 | GET | `/api/gmail/status` | 200, saved connection status | [Gmail OAuth](email/gmail-oauth.md) |
-| POST | `/api/gmail/test-send` | 200, message and thread IDs | [Gmail OAuth](email/gmail-oauth.md) |
+| POST | `/api/gmail/test-send` | 200, mock or test acceptance status, recipient, message and thread IDs | [Gmail OAuth](email/gmail-oauth.md) |
 | GET | `/api/v1/health` | 200, health object | [Health](health/README.md) |
 | GET | `/api/v1/health/ready` | 200, readiness object | [Health](health/README.md) |
 | GET | `/api/v1/mny/vendors` | 200, year-scoped vendor page | [Vendors](mny/vendors.md#staff-api) |
@@ -143,3 +143,5 @@ Responses include `X-Request-ID`. A valid supplied UUID is accepted and normaliz
 Swagger UI is `/docs` and runtime OpenAPI is `/openapi.json` when enabled. Documentation defaults to enabled in development only; `DOCS_ENABLED` overrides it. ReDoc is disabled. Business JSON routes use `/api/v1`; Gmail OAuth routes use `/api/gmail`.
 
 Generated schemas do not describe every runtime validator, authorization error, workflow refusal, or delivery outcome. The streaming Wix body and dynamic email panel/capability outputs require the feature references. The snapshot is the code's declaration, not proof of deployment or exhaustive runtime behavior.
+
+Explicit custom-recipient tests and the staff-only `/api/v1/mny/outreach/capabilities` readiness endpoint are described in [production email testing](email/production-testing.md). The custom-test setting does not enable bulk jobs.

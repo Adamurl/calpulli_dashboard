@@ -2533,7 +2533,7 @@
         "body_html": {
           "anyOf": [
             {
-              "maxLength": 100000,
+              "maxLength": 60000,
               "type": "string"
             },
             {
@@ -2544,13 +2544,14 @@
           "title": "Body Html"
         },
         "body_text": {
-          "maxLength": 100000,
+          "maxLength": 30000,
           "minLength": 1,
           "title": "Body Text",
           "type": "string"
         },
         "recipient": {
           "maxLength": 320,
+          "minLength": 1,
           "title": "Recipient",
           "type": "string"
         },
@@ -2562,9 +2563,9 @@
         }
       },
       "required": [
-        "recipient",
         "subject",
-        "body_text"
+        "body_text",
+        "recipient"
       ],
       "title": "TestEmail",
       "type": "object"
@@ -3065,6 +3066,7 @@
     "VendorStage": {
       "enum": [
         "applied",
+        "hold",
         "accepted",
         "declined",
         "unknown"

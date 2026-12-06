@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.responses import PlainTextResponse, RedirectResponse
@@ -14,6 +14,7 @@ from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.integrations.supabase_auth import AuthenticatedUser
 from app.modules.gmail.models import GmailConnection
 from app.modules.gmail.oauth import STATE_TTL, OAuthError, begin, complete, consume
+from app.modules.mny.outreach import OutreachTest
 
 router = APIRouter(prefix="/api/gmail", tags=["gmail"])
 Db = Annotated[Session, Depends(get_session)]
@@ -104,19 +105,14 @@ def failed():
     )
 
 
-class TestEmail(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    recipient: str = Field(max_length=320)
-    subject: str = Field(min_length=1, max_length=500)
-    body_text: str = Field(min_length=1, max_length=100_000)
-    body_html: str | None = Field(default=None, max_length=100_000)
+class TestEmail(OutreachTest):
+    recipient: str = Field(min_length=1, max_length=320)
 
 
 @router.post("/test-send")
 def test_send(payload: TestEmail, request: Request, admin: Admin):
     config = request.app.state.settings
-    if (
+    if not config.email_allow_custom_test_recipients and (
         not config.email_test_mode
         or not config.email_test_recipient
         or payload.recipient.casefold() != config.email_test_recipient.casefold()
@@ -127,7 +123,7 @@ def test_send(payload: TestEmail, request: Request, admin: Admin):
             OutgoingEmail(
                 recipient_email=payload.recipient,
                 recipient_name="Email test recipient",
-                subject=payload.subject,
+                subject=f"[TEST] {payload.subject}",
                 body_text=payload.body_text,
                 body_html=payload.body_html,
                 message_id=f"<{uuid4().hex}@calpulli.invalid>",
@@ -135,4 +131,13 @@ def test_send(payload: TestEmail, request: Request, admin: Admin):
         )
     except ProviderError:
         raise HTTPException(503) from None
-    return {"message_id": result.message_id, "thread_id": result.thread_id}
+    return {
+        "status": "mock"
+        if getattr(request.app.state.gmail_provider, "provider_name", None) == "mock"
+        else "test_sent",
+        "recipient": payload.recipient
+        if config.email_allow_custom_test_recipients
+        else config.email_test_recipient,
+        "message_id": result.message_id,
+        "thread_id": result.thread_id,
+    }

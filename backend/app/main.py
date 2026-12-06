@@ -40,14 +40,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ):
                 app.state.auth_client = auth_client
                 app.state.gmail_oauth_client = graph_client
+                test_config = config.model_copy(
+                    update={"email_test_mode": False}
+                    if config.email_allow_custom_test_recipients
+                    else {}
+                )
                 app.state.gmail_provider = (
-                    make_provider(config.model_copy(update={"email_provider": "gmail"}))
+                    make_provider(test_config.model_copy(update={"email_provider": "gmail"}))
                     if config.app_env == "test"
                     else GmailProvider(
-                        config,
-                        refresh_token_supplier=lambda: stored_refresh_token(
-                            config, app.state.session_factory
-                        ),
+                        test_config,
+                        refresh_token_supplier=(
+                            lambda: stored_refresh_token(config, app.state.session_factory)
+                        )
+                        if config.gmail_token_encryption_key
+                        else None,
                     )
                 )
                 graph = None
@@ -82,6 +89,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 config, app.state.session_factory
                             ),
                         )
+                app.state.email_test_provider = (
+                    app.state.gmail_provider
+                    if config.email_provider == "gmail"
+                    else make_provider(test_config)
+                    if config.email_provider == "mock" or config.app_env == "test"
+                    else app.state.email_provider
+                )
                 yield
         finally:
             engine.dispose()

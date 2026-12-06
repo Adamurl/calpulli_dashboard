@@ -1,6 +1,6 @@
 # Presentation client email workflow
 
-[Documentation index](../README.md) · [API](api.md) · [Templates](templates.md) · [Gmail provider](gmail-provider.md) · [Outlook mailbox and setup](outlook.md)
+[Documentation index](../README.md) · [API](api.md) · [Templates](templates.md) · [Gmail provider](gmail-provider.md) · [Production email testing](production-testing.md) · [Outlook mailbox and setup](outlook.md)
 
 The detailed HTTP contracts are in the [email workflow API](api.md) and [template API](templates.md). The [Gmail provider reference](gmail-provider.md) covers the internal adapter interface. This guide covers policy and operation.
 
@@ -104,11 +104,12 @@ Configure these through the existing server-only environment/settings pattern:
 - `EMAIL_PROVIDER` (`mock`, `gmail`, or `microsoft`)
 - `EMAIL_TEST_MODE`
 - `EMAIL_TEST_RECIPIENT`
+- `EMAIL_ALLOW_CUSTOM_TEST_RECIPIENTS` for explicit tests only
 - `EMAIL_SEND_AGAIN_TOKEN` (optional separate staff capability)
 
 Use the [Gmail OAuth connection guide](gmail-oauth.md) to connect the organizational sender, store an encrypted refresh token, and send a controlled test. The adapter refreshes the token and calls `users.messages.send` with a base64url MIME multipart message. It does not create Gmail drafts or request read/modify permissions. Vendor submission delivery is not automatically enabled.
 
-When test mode is enabled, all outgoing mail redirects to `EMAIL_TEST_RECIPIENT`, with the original recipient in `X-Calpulli-Original-Recipient`. Missing test recipient blocks delivery. No client email address is logged. Redirected tests omit original client thread headers and IDs so the test recipient cannot join a real client conversation.
+When test mode is enabled, ordinary outgoing mail redirects to `EMAIL_TEST_RECIPIENT`, with the original recipient in `X-Calpulli-Original-Recipient`. Missing test recipient blocks delivery. No client email address is logged. Redirected tests omit original client thread headers and IDs so the test recipient cannot join a real client conversation.
 
 For replies, select a previously sent message from the same inquiry and recipient using `reply_to_id`. The application preserves its subject and passes Gmail threadId plus RFC Message-ID in In-Reply-To and References. Gmail IDs and RFC Message-IDs are distinct. Gmail reply ingestion remains unimplemented.
 
@@ -135,3 +136,5 @@ Database changes are `backend/alembic/versions/0004_email_workflow.py`, `backend
 Tests are `backend/tests/test_email_workflow.py`, `backend/tests/test_gmail.py`, `backend/tests/browser/server.py`, and `backend/tests/browser/email_workflow.mjs`. Existing presentation database and Wix webhook tests were updated.
 
 Documentation/configuration changes are `.env.example`, `README.md`, and `docs/API.md`, `docs/INTEGRATIONS.md`, `docs/SECURITY.md`, `docs/VERIFICATION.md`, and this document. No new application dependencies were added.
+
+Explicit test endpoints can use a staff-chosen single address when `EMAIL_ALLOW_CUSTOM_TEST_RECIPIENTS=true`. This leaves ordinary recipient redirection and the bulk-job gate unchanged. Follow [production email testing](production-testing.md) for a rollout with global test mode still enabled.

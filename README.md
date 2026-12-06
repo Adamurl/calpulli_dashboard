@@ -120,6 +120,7 @@ Compose overrides `DATABASE_URL` to use its `db` service; the example URL uses `
 | `WIX_FORM_ID` | Expected Wix presentation form ID. |
 | `WIX_CONTACT_WEBHOOK_TOKEN` | Optional Contact Us webhook secret, at least 32 characters. |
 | `WIX_CONTACT_FORM_ID` | Expected Wix Contact Us form ID. See the [setup guide](docs/INTEGRATIONS.md#wix-contact-us-automation). |
+| `EMAIL_ALLOW_CUSTOM_TEST_RECIPIENTS` | `false`; permits a chosen single address only on explicit test endpoints. Keep `EMAIL_TEST_MODE=true` to block bulk jobs. See [production email testing](docs/email/production-testing.md). |
 | `DOCS_ENABLED` | Optional boolean; defaults to enabled only in development. |
 | `LOG_LEVEL` | `INFO`; supports DEBUG, INFO, WARNING, ERROR, CRITICAL. |
 | `CORS_ORIGINS` | JSON array, default `[]`; exact HTTP(S) origins only. |

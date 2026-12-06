@@ -752,6 +752,132 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "JobApproval": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "const": true,
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "event_year": {
+            "maximum": 9999.0,
+            "minimum": 2001.0,
+            "title": "Event Year",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "template_id": {
+            "format": "uuid",
+            "title": "Template Id",
+            "type": "string"
+          },
+          "vendor_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Vendor Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "template_id",
+          "revision",
+          "event_year",
+          "vendor_ids",
+          "approved",
+          "idempotency_key"
+        ],
+        "title": "JobApproval",
+        "type": "object"
+      },
+      "JobRead": {
+        "properties": {
+          "approved_at": {
+            "format": "date-time",
+            "title": "Approved At",
+            "type": "string"
+          },
+          "approved_by": {
+            "format": "uuid",
+            "title": "Approved By",
+            "type": "string"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "queued",
+                "claimed",
+                "sent",
+                "failed",
+                "uncertain"
+              ]
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "event_year": {
+            "title": "Event Year",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "intended_count": {
+            "title": "Intended Count",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "complete",
+              "needs_attention"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "template_id": {
+            "format": "uuid",
+            "title": "Template Id",
+            "type": "string"
+          },
+          "template_revision": {
+            "title": "Template Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "template_id",
+          "template_revision",
+          "event_year",
+          "approved_by",
+          "approved_at",
+          "intended_count",
+          "counts",
+          "status"
+        ],
+        "title": "JobRead",
+        "type": "object"
+      },
       "MailboxAttachment": {
         "properties": {
           "content_type": {
@@ -1437,6 +1563,53 @@
           "updated_at"
         ],
         "title": "OperationsRead",
+        "type": "object"
+      },
+      "OutreachTest": {
+        "additionalProperties": false,
+        "properties": {
+          "body_html": {
+            "anyOf": [
+              {
+                "maxLength": 60000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Html"
+          },
+          "body_text": {
+            "maxLength": 30000,
+            "minLength": 1,
+            "title": "Body Text",
+            "type": "string"
+          },
+          "recipient": {
+            "anyOf": [
+              {
+                "maxLength": 320,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient"
+          },
+          "subject": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "body_text"
+        ],
+        "title": "OutreachTest",
         "type": "object"
       },
       "PresentationIndex": {
@@ -2502,6 +2675,98 @@
         "title": "PresentationSummary",
         "type": "object"
       },
+      "RenderRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "body_html": {
+            "maxLength": 60000,
+            "minLength": 1,
+            "title": "Body Html",
+            "type": "string"
+          },
+          "event_year": {
+            "maximum": 9999.0,
+            "minimum": 2001.0,
+            "title": "Event Year",
+            "type": "integer"
+          },
+          "fields": {
+            "items": {
+              "enum": [
+                "contact_name",
+                "vendor_name",
+                "recipient_email",
+                "money_owed",
+                "spot_assignment"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Fields",
+            "type": "array"
+          },
+          "subject": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "vendor_id": {
+            "format": "uuid",
+            "title": "Vendor Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "body_html",
+          "fields",
+          "vendor_id",
+          "event_year"
+        ],
+        "title": "RenderRequest",
+        "type": "object"
+      },
+      "SavedTemplateTest": {
+        "additionalProperties": false,
+        "properties": {
+          "event_year": {
+            "maximum": 9999.0,
+            "minimum": 2001.0,
+            "title": "Event Year",
+            "type": "integer"
+          },
+          "recipient": {
+            "anyOf": [
+              {
+                "maxLength": 320,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "vendor_id": {
+            "format": "uuid",
+            "title": "Vendor Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "vendor_id",
+          "event_year"
+        ],
+        "title": "SavedTemplateTest",
+        "type": "object"
+      },
       "SendReceipt": {
         "properties": {
           "conversation_id": {
@@ -2679,6 +2944,59 @@
         "title": "StatisticSeries",
         "type": "object"
       },
+      "TemplateContent": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Audience",
+            "type": "string"
+          },
+          "body_html": {
+            "maxLength": 60000,
+            "minLength": 1,
+            "title": "Body Html",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "enum": [
+                "contact_name",
+                "vendor_name",
+                "recipient_email",
+                "money_owed",
+                "spot_assignment"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Fields",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "subject": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "audience",
+          "subject",
+          "body_html",
+          "fields"
+        ],
+        "title": "TemplateContent",
+        "type": "object"
+      },
       "TemplateEdit": {
         "additionalProperties": false,
         "properties": {
@@ -2707,55 +3025,94 @@
         "title": "TemplateEdit",
         "type": "object"
       },
-      "TemplateRead": {
-        "additionalProperties": false,
+      "TemplatePage": {
         "properties": {
-          "body_text": {
-            "maxLength": 30000,
-            "minLength": 1,
-            "title": "Body Text",
-            "type": "string"
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/app__modules__mny__outreach_templates__TemplateRead"
+            },
+            "title": "Items",
+            "type": "array"
           },
-          "key": {
-            "title": "Key",
-            "type": "string"
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
           },
-          "ready_for_use": {
-            "default": false,
-            "title": "Ready For Use",
-            "type": "boolean"
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
           },
-          "subject": {
-            "maxLength": 998,
-            "minLength": 1,
-            "title": "Subject",
-            "type": "string"
-          },
-          "updated_at": {
-            "format": "date-time",
-            "title": "Updated At",
-            "type": "string"
-          },
-          "updated_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated By"
+          "total": {
+            "title": "Total",
+            "type": "integer"
           }
         },
         "required": [
-          "subject",
-          "body_text",
-          "key",
-          "updated_by",
-          "updated_at"
+          "items",
+          "total",
+          "limit",
+          "offset"
         ],
-        "title": "TemplateRead",
+        "title": "TemplatePage",
+        "type": "object"
+      },
+      "TemplateUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Audience",
+            "type": "string"
+          },
+          "body_html": {
+            "maxLength": 60000,
+            "minLength": 1,
+            "title": "Body Html",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "enum": [
+                "contact_name",
+                "vendor_name",
+                "recipient_email",
+                "money_owed",
+                "spot_assignment"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Fields",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "subject": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "audience",
+          "subject",
+          "body_html",
+          "fields",
+          "revision"
+        ],
+        "title": "TemplateUpdate",
         "type": "object"
       },
       "TestEmail": {
@@ -2764,7 +3121,7 @@
           "body_html": {
             "anyOf": [
               {
-                "maxLength": 100000,
+                "maxLength": 60000,
                 "type": "string"
               },
               {
@@ -2774,13 +3131,14 @@
             "title": "Body Html"
           },
           "body_text": {
-            "maxLength": 100000,
+            "maxLength": 30000,
             "minLength": 1,
             "title": "Body Text",
             "type": "string"
           },
           "recipient": {
             "maxLength": 320,
+            "minLength": 1,
             "title": "Recipient",
             "type": "string"
           },
@@ -2792,9 +3150,9 @@
           }
         },
         "required": [
-          "recipient",
           "subject",
-          "body_text"
+          "body_text",
+          "recipient"
         ],
         "title": "TestEmail",
         "type": "object"
@@ -2980,7 +3338,8 @@
                 "enum": [
                   "applied",
                   "accepted",
-                  "declined"
+                  "declined",
+                  "hold"
                 ],
                 "type": "string"
               },
@@ -3059,7 +3418,8 @@
           "status": {
             "enum": [
               "accepted",
-              "declined"
+              "declined",
+              "hold"
             ],
             "title": "Status",
             "type": "string"
@@ -3507,6 +3867,7 @@
       "VendorStage": {
         "enum": [
           "applied",
+          "hold",
           "accepted",
           "declined",
           "unknown"
@@ -3693,6 +4054,145 @@
           "stage"
         ],
         "title": "VendorSummary",
+        "type": "object"
+      },
+      "app__modules__mny__outreach_templates__TemplateRead": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Audience",
+            "type": "string"
+          },
+          "body_html": {
+            "maxLength": 60000,
+            "minLength": 1,
+            "title": "Body Html",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "title": "Created By",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "enum": [
+                "contact_name",
+                "vendor_name",
+                "recipient_email",
+                "money_owed",
+                "spot_assignment"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Fields",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "subject": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "format": "uuid",
+            "title": "Updated By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "audience",
+          "subject",
+          "body_html",
+          "fields",
+          "id",
+          "revision",
+          "created_at",
+          "updated_at",
+          "created_by",
+          "updated_by"
+        ],
+        "title": "TemplateRead",
+        "type": "object"
+      },
+      "app__modules__presentations__email_schemas__TemplateRead": {
+        "additionalProperties": false,
+        "properties": {
+          "body_text": {
+            "maxLength": 30000,
+            "minLength": 1,
+            "title": "Body Text",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "ready_for_use": {
+            "default": false,
+            "title": "Ready For Use",
+            "type": "boolean"
+          },
+          "subject": {
+            "maxLength": 998,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          }
+        },
+        "required": [
+          "subject",
+          "body_text",
+          "key",
+          "updated_by",
+          "updated_at"
+        ],
+        "title": "TemplateRead",
         "type": "object"
       }
     },
@@ -4147,6 +4647,639 @@
         "summary": "Receive Presentation",
         "tags": [
           "wix"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach": {
+      "get": {
+        "operationId": "list_outreach_api_v1_mny_outreach_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_year",
+            "required": true,
+            "schema": {
+              "maximum": 9999,
+              "minimum": 2001,
+              "title": "Event Year",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Outreach",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach/capabilities": {
+      "get": {
+        "operationId": "read_capabilities_api_v1_mny_outreach_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Capabilities",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach/jobs": {
+      "post": {
+        "operationId": "create_job_api_v1_mny_outreach_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Job",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach/jobs/{job_id}": {
+      "get": {
+        "operationId": "get_job_api_v1_mny_outreach_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Job",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach/jobs/{job_id}/items": {
+      "get": {
+        "operationId": "list_job_items_api_v1_mny_outreach_jobs__job_id__items_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Job Items",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach/render": {
+      "post": {
+        "operationId": "render_draft_api_v1_mny_outreach_render_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Render Draft",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach/send": {
+      "post": {
+        "operationId": "send_invitation_api_v1_mny_outreach_send_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send Invitation",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach/templates": {
+      "get": {
+        "operationId": "list_templates_api_v1_mny_outreach_templates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Templates",
+        "tags": [
+          "mny"
+        ]
+      },
+      "post": {
+        "operationId": "create_template_api_v1_mny_outreach_templates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__modules__mny__outreach_templates__TemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Template",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach/templates/{template_id}": {
+      "get": {
+        "operationId": "get_template_api_v1_mny_outreach_templates__template_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__modules__mny__outreach_templates__TemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Template",
+        "tags": [
+          "mny"
+        ]
+      },
+      "put": {
+        "operationId": "update_template_api_v1_mny_outreach_templates__template_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__modules__mny__outreach_templates__TemplateRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Template",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach/templates/{template_id}/test": {
+      "post": {
+        "operationId": "test_saved_template_api_v1_mny_outreach_templates__template_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "template_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Template Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedTemplateTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Test Saved Template",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
+    "/api/v1/mny/outreach/test": {
+      "post": {
+        "operationId": "send_test_api_v1_mny_outreach_test_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutreachTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send Test",
+        "tags": [
+          "mny"
         ]
       }
     },
@@ -4828,6 +5961,87 @@
         ]
       }
     },
+    "/api/v1/mny/vendors/{vendor_id}/events": {
+      "get": {
+        "operationId": "list_vendor_events_api_v1_mny_vendors__vendor_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vendor_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vendor Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_year",
+            "required": true,
+            "schema": {
+              "maximum": 9999,
+              "minimum": 2000,
+              "title": "Event Year",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Vendor Events",
+        "tags": [
+          "mny"
+        ]
+      }
+    },
     "/api/v1/outlook/capabilities": {
       "get": {
         "operationId": "capabilities_api_v1_outlook_capabilities_get",
@@ -5490,7 +6704,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/TemplateRead"
+                    "$ref": "#/components/schemas/app__modules__presentations__email_schemas__TemplateRead"
                   },
                   "title": "Response Templates Api V1 Presentations Email Templates Get",
                   "type": "array"
@@ -5550,7 +6764,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TemplateRead"
+                  "$ref": "#/components/schemas/app__modules__presentations__email_schemas__TemplateRead"
                 }
               }
             },
