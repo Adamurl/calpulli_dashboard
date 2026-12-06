@@ -1,3 +1,4 @@
+import { EmailBodySkeleton, OutreachRowsSkeleton } from "./OutreachSkeleton";
 import { EditConfirmationBar } from "../../shared/components/EditConfirmationBar";
 import {
   beforeWorkspaceNavigation,
@@ -103,6 +104,8 @@ export function TemplateEditor({
     kind: "loading",
   });
   const [revision, setRevision] = useState(0);
+  const [loadedYear, setLoadedYear] = useState<VendorYear | null>(null);
+  const [previewRetry, setPreviewRetry] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [fieldSearch, setFieldSearch] = useState("");
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
@@ -119,9 +122,10 @@ export function TemplateEditor({
   const [review, setReview] = useState(false);
   const [previewId, setPreviewId] = useState("");
   const editor = useRef<HTMLDivElement>(null);
-  const [preview, setPreview] = useState<LoadState<RenderedOutreach>>({
-    kind: "loading",
-  });
+  const [previewResult, setPreviewResult] = useState<{
+    key: string;
+    state: LoadState<RenderedOutreach>;
+  }>({ key: "", state: { kind: "loading" } });
   const [job, setJob] = useState<OutreachJob | null>(null);
   const [jobItems, setJobItems] = useState<OutreachJobItem[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
@@ -219,6 +223,7 @@ export function TemplateEditor({
     fetchOutreach(year, controller.signal).then(
       (data) => {
         if (controller.signal.aborted) return;
+        setLoadedYear(year);
         setState({ kind: "ready", data });
         setSelected(
           new Set(
@@ -236,18 +241,36 @@ export function TemplateEditor({
     return () => controller.abort();
   }, [year, revision]);
   const eligible =
-    state.kind === "ready"
+    state.kind === "ready" && loadedYear === year
       ? state.data.candidates.filter((item) => item.status === "ready")
       : [];
   const recipients = eligible.filter((item) => selected.has(item.id));
   const recipient =
     recipients.find((item) => item.id === previewId) || recipients[0];
   const capabilities = state.kind === "ready" ? state.data.capabilities : null;
+  const recipientsLoading =
+    state.kind === "loading" || (state.kind === "ready" && loadedYear !== year);
+  const previewKey = JSON.stringify([
+    template.subject,
+    template.body,
+    template.fields,
+    recipient?.id,
+    year,
+    previewRetry,
+  ]);
+  const preview: LoadState<RenderedOutreach> =
+    previewResult.key === previewKey
+      ? previewResult.state
+      : { kind: "loading" };
   useEffect(() => {
     const controller = new AbortController();
-    setPreview({ kind: "loading" });
+    const publish = (next: LoadState<RenderedOutreach>) =>
+      setPreviewResult({ key: previewKey, state: next });
+    publish({ kind: "loading" });
+    if (recipientsLoading || state.kind === "error")
+      return () => controller.abort();
     if (!recipient || !template.subject.trim() || !template.body.trim()) {
-      setPreview({
+      publish({
         kind: "error",
         message:
           "Add a subject and message and select a representative vendor to preview.",
@@ -257,11 +280,11 @@ export function TemplateEditor({
     const timer = window.setTimeout(() => {
       renderOutreach(template, recipient.id, year, controller.signal).then(
         (data) => {
-          if (!controller.signal.aborted) setPreview({ kind: "ready", data });
+          if (!controller.signal.aborted) publish({ kind: "ready", data });
         },
         (error: unknown) => {
           if (!controller.signal.aborted)
-            setPreview({
+            publish({
               kind: "error",
               message: `Preview unavailable. Check supported formatting, variables and missing vendor values. ${errorMessage(error)}`,
             });
@@ -272,7 +295,7 @@ export function TemplateEditor({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [template.subject, template.body, template.fields, recipient?.id, year]);
+  }, [previewKey, recipientsLoading, state.kind]);
   useEffect(() => {
     if (!job) return;
     const controller = new AbortController();
@@ -635,16 +658,28 @@ export function TemplateEditor({
               </AttachmentGroup>
             )}
           </section>
-          <section className="card outreach-preview" aria-label="Email preview">
+          <section
+            className="card outreach-preview"
+            aria-label="Email preview"
+            aria-busy={
+              state.kind !== "error" &&
+              (recipientsLoading || preview.kind === "loading")
+            }
+          >
             <h3 className="outreach-section-title">Email preview</h3>
             <label>
               Preview recipient
               <select
                 value={recipient?.id || ""}
+                disabled={recipientsLoading || !recipients.length}
                 onChange={(event) => setPreviewId(event.target.value)}
               >
                 {!recipients.length && (
-                  <option value="">No selected recipients</option>
+                  <option value="">
+                    {recipientsLoading
+                      ? "Loading recipients…"
+                      : "No selected recipients"}
+                  </option>
                 )}
                 {recipients.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -653,11 +688,32 @@ export function TemplateEditor({
                 ))}
               </select>
             </label>
-            <p>To: {recipient?.email || "No recipient selected"}</p>
-            {preview.kind === "loading" ? (
-              <p role="status">Rendering preview…</p>
+            {!recipientsLoading && (
+              <p>To: {recipient?.email || "No recipient selected"}</p>
+            )}
+            {state.kind === "error" ? (
+              <p>Preview is available after eligible recipients load.</p>
+            ) : recipientsLoading || preview.kind === "loading" ? (
+              <>
+                <span className="sr-only" role="status">
+                  Rendering preview…
+                </span>
+                <EmailBodySkeleton />
+              </>
             ) : preview.kind === "error" ? (
-              <p role="alert">{preview.message}</p>
+              <div>
+                <p role="alert">{preview.message}</p>
+                {recipient &&
+                  template.subject.trim() &&
+                  template.body.trim() && (
+                    <button
+                      className="button"
+                      onClick={() => setPreviewRetry((value) => value + 1)}
+                    >
+                      Retry preview
+                    </button>
+                  )}
+              </div>
             ) : (
               <>
                 <h4>{preview.data.subject}</h4>
@@ -671,6 +727,7 @@ export function TemplateEditor({
           <section
             className="card outreach-recipients"
             aria-label="Eligible recipients"
+            aria-busy={recipientsLoading}
           >
             <div className="outreach-heading">
               <div>
@@ -697,9 +754,7 @@ export function TemplateEditor({
                 </select>
               </label>
             </div>
-            {state.kind === "loading" ? (
-              <p role="status">Loading eligible recipients…</p>
-            ) : state.kind === "error" ? (
+            {state.kind === "error" ? (
               <>
                 <p role="alert">{state.message}</p>
                 <button
@@ -708,6 +763,17 @@ export function TemplateEditor({
                 >
                   Try again
                 </button>
+              </>
+            ) : recipientsLoading ? (
+              <>
+                <span className="sr-only" role="status">
+                  Loading eligible recipients…
+                </span>
+                <Table aria-label="Loading eligible recipients">
+                  <TableBody>
+                    <OutreachRowsSkeleton columns={4} />
+                  </TableBody>
+                </Table>
               </>
             ) : (
               <>

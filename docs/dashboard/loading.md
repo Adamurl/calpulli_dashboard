@@ -46,3 +46,11 @@ The initial skeleton follows the contact, event, and client sidebar layout. Once
 Navigation aborts pending reads and ignores late responses. A pending save is allowed to settle after navigation because aborting a browser request cannot undo a server commit. A successful save refreshes the preserved index even if its detail view has closed. If the same presentation has reopened, the saved record replaces its earlier read and refreshes activity without clearing unsaved text. The closed view receives no state updates.
 
 The development-only `frontend/tests/detail-check.html` runner uses fictional Auth and API responses to check progressive loading, deferred conversations, retries, history, login return paths, pending saves, missing records, and mobile skeleton width. `detail-loading.spec.ts` adds Playwright coverage for authenticated refresh and reduced motion. `node tests/detail-navigation.test.mjs`, run from `frontend/`, checks route parsing and rejects unsafe login destinations. These checks establish loading behavior and bounded work, not a measured production speedup.
+
+## Outreach email loading
+
+The outreach template list retains its search, filters, and column headers while six skeleton rows fill the table. The empty state appears only after a successful empty response. A failed list has its own retry, independent of the open template.
+
+Deep-linked templates use a skeleton matching the editor, message, preview, and sidebar. Loading and failures for the template, recipient eligibility, and server-rendered preview are independent. Preview content is associated with the inputs and representative recipient that produced it; a changed input hides the previous render until the current request completes. Old responses cannot enable test or batch actions for a different draft.
+
+Skeletons reuse the shared primitive, hide decorative shapes from assistive technology, and expose busy state and loading text at their containing regions. Existing reduced-motion styles stop pulsing. Presentation email templates retain their existing table skeletons. These changes do not alter template persistence or send approval rules.

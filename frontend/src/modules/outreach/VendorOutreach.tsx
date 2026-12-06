@@ -24,6 +24,10 @@ import {
 } from "./outreachApi";
 import { errorMessage } from "../presentations/api/presentationApi";
 import { TemplateEditor } from "./TemplateEditor";
+import {
+  OutreachEditorSkeleton,
+  OutreachRowsSkeleton,
+} from "./OutreachSkeleton";
 import "./outreach.css";
 const templateColumns = [
   { id: "name", label: "Template name" },
@@ -54,6 +58,8 @@ export function VendorOutreach({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [detailError, setDetailError] = useState("");
+  const [detailRetry, setDetailRetry] = useState(0);
   const [detail, setDetail] = useState<OutreachTemplate | null>(null);
   const [pendingTemplate, setPendingTemplate] =
     useState<OutreachTemplate | null>(null);
@@ -89,19 +95,19 @@ export function VendorOutreach({
   }, [retry]);
   useEffect(() => {
     setDetail(null);
+    setDetailError("");
     if (!activeId || activeId === "new") return;
     const controller = new AbortController();
-    setLoadError("");
     fetchTemplate(activeId, controller.signal).then(
       (item) => {
         if (!controller.signal.aborted) setDetail(item);
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setLoadError(errorMessage(error));
+        if (!controller.signal.aborted) setDetailError(errorMessage(error));
       },
     );
     return () => controller.abort();
-  }, [activeId, retry]);
+  }, [activeId, detailRetry]);
   const navigateToTemplate = useCallback((id: string | null) => {
     window.history.pushState(
       {},
@@ -213,18 +219,20 @@ export function VendorOutreach({
                 templates.at(-1)?.id !== active.id
               }
             />
+          ) : !detailError && activeId !== "new" ? (
+            <OutreachEditorSkeleton />
           ) : (
             <div>
-              <p role={loadError ? "alert" : "status"}>
-                {loadError ||
+              <p role={detailError ? "alert" : "status"}>
+                {detailError ||
                   (activeId === "new"
                     ? "This unsaved draft is no longer available. Return to templates to start again."
                     : "Loading template…")}
               </p>
-              {loadError && (
+              {detailError && (
                 <button
                   className="button"
-                  onClick={() => setRetry((value) => value + 1)}
+                  onClick={() => setDetailRetry((value) => value + 1)}
                 >
                   Try again
                 </button>
@@ -239,6 +247,7 @@ export function VendorOutreach({
         <section
           className="card table-card workspace-table outreach-templates"
           aria-label="Message templates"
+          aria-busy={loading}
         >
           <div className="table-tools table-filter-bar">
             <TableStatusFilter
@@ -271,7 +280,11 @@ export function VendorOutreach({
               onSort={setSort}
             />
           </div>
-          {loading && <p role="status">Loading templates…</p>}
+          {loading && (
+            <span className="sr-only" role="status">
+              Loading templates…
+            </span>
+          )}
           {loadError && (
             <p role="alert">
               {loadError}{" "}
@@ -304,7 +317,7 @@ export function VendorOutreach({
                             selectedTemplates.has(item.id),
                           );
                     }}
-                    disabled={!matches.length}
+                    disabled={loading || !!loadError || !matches.length}
                     onChange={(event) => {
                       const checked = event.target.checked;
                       setSelectedTemplates((current) => {
@@ -326,56 +339,63 @@ export function VendorOutreach({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {matches.map((item) => (
-                <TableRow
-                  key={item.id}
-                  className="request-row"
-                  onClick={(event) => {
-                    if (
-                      event.target instanceof Element &&
-                      event.target.closest("button, input")
-                    )
-                      return;
-                    openTemplate(item.id);
-                  }}
-                >
-                  <TableCell>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${item.name || "Untitled template"}`}
-                      checked={selectedTemplates.has(item.id)}
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setSelectedTemplates((current) => {
-                          const next = new Set(current);
-                          if (checked) next.add(item.id);
-                          else next.delete(item.id);
-                          return next;
-                        });
-                      }}
-                    />
-                  </TableCell>
-                  {columnSettings.visible.map((column) => (
-                    <TableCell key={column.id}>
-                      {column.id === "name" ? (
-                        <button
-                          className="table-link normal"
-                          onClick={() => openTemplate(item.id)}
-                        >
-                          {item.name || "Untitled template"}
-                        </button>
-                      ) : column.id === "status" ? (
-                        "Saved"
-                      ) : (
-                        item[column.id]
-                      )}
+              {loading ? (
+                <OutreachRowsSkeleton columns={columnSettings.visible.length} />
+              ) : (
+                !loadError &&
+                matches.map((item) => (
+                  <TableRow
+                    key={item.id}
+                    className="request-row"
+                    onClick={(event) => {
+                      if (
+                        event.target instanceof Element &&
+                        event.target.closest("button, input")
+                      )
+                        return;
+                      openTemplate(item.id);
+                    }}
+                  >
+                    <TableCell>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${item.name || "Untitled template"}`}
+                        checked={selectedTemplates.has(item.id)}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setSelectedTemplates((current) => {
+                            const next = new Set(current);
+                            if (checked) next.add(item.id);
+                            else next.delete(item.id);
+                            return next;
+                          });
+                        }}
+                      />
                     </TableCell>
-                  ))}
-                </TableRow>
-              ))}
+                    {columnSettings.visible.map((column) => (
+                      <TableCell key={column.id}>
+                        {column.id === "name" ? (
+                          <button
+                            className="table-link normal"
+                            onClick={() => openTemplate(item.id)}
+                          >
+                            {item.name || "Untitled template"}
+                          </button>
+                        ) : column.id === "status" ? (
+                          "Saved"
+                        ) : (
+                          item[column.id]
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))
+              )}
             </TableBody>
           </Table>
-          {!matches.length && <p>No matching templates.</p>}
+          {!loading && !loadError && !matches.length && (
+            <p>No matching templates.</p>
+          )}
         </section>
       )}
     </div>

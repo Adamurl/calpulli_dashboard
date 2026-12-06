@@ -486,3 +486,33 @@
   .icon-button:last-child {
   border-radius: 0 18px 18px 0;
 }
+
+.outreach-body-skeleton {
+  display: grid;
+  gap: 14px;
+  min-height: 240px;
+  padding: 12px 0;
+  align-content: start;
+}
+.outreach-skeleton-title {
+  display: block;
+  width: min(330px, 80%);
+  height: 26px;
+}
+.outreach-skeleton-subject {
+  display: block;
+  width: 65%;
+  height: 18px;
+  margin-bottom: 18px;
+}
+.outreach-skeleton-line {
+  display: block;
+  width: 100%;
+  height: 12px;
+}
+.outreach-skeleton-line.short {
+  width: 60%;
+}
+.outreach-sidebar > .skeleton {
+  margin-bottom: 18px;
+}
