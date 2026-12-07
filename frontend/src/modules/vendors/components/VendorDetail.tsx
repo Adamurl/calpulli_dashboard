@@ -35,6 +35,8 @@ import {
   X,
 } from "lucide-react";
 import { ApiError, apiFetch } from "../../../shared/api/apiClient";
+import { toast } from "../../../shared/ui/toast";
+import { z } from "zod";
 import {
   spotCountForSpace,
   vendorCommentSchema,
@@ -181,6 +183,9 @@ export function VendorRecord({
   const letterEditor = useRef<HTMLDivElement>(null);
   const [letterSubject, setLetterSubject] = useState("");
   const [letterBody, setLetterBody] = useState("");
+  const [letterSending, setLetterSending] = useState(false);
+  const [letterResult, setLetterResult] = useState("");
+  const [letterBlocked, setLetterBlocked] = useState(false);
   const decision = record(vendor.responses.decision);
   const legacy = record(vendor.responses.legacy_vendor);
   const staff = record(vendor.responses.staff_details);
@@ -472,6 +477,8 @@ export function VendorRecord({
   }
 
   function openDecisionDraft() {
+    setLetterResult("");
+    setLetterBlocked(false);
     const year = vendor.event_year;
     const name = contactName ?? "Vendor";
     const business = optionalText(vendor.business_name) ?? "your business";
@@ -494,11 +501,78 @@ export function VendorRecord({
       letterEditor.current.innerText = letterBody;
   }, [letterOpen]);
 
-  const acceptanceMailto = `mailto:${encodeURIComponent(contactEmail ?? "")}?subject=${encodeURIComponent(letterSubject)}&body=${encodeURIComponent(letterBody)}`;
+  async function sendVendorEmail() {
+    if (
+      !contactEmail ||
+      !letterSubject.trim() ||
+      !letterBody.trim() ||
+      letterSending ||
+      letterBlocked
+    )
+      return;
+    setLetterSending(true);
+    setLetterResult("");
+    try {
+      const response = await apiFetch(
+        `/api/v1/mny/vendors/${vendor.id}/email?event_year=${vendor.event_year}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            request_id: crypto.randomUUID(),
+            recipient: contactEmail,
+            subject: letterSubject,
+            body_html: letterEditor.current?.innerHTML || "",
+          }),
+        },
+      );
+      const result = z
+        .object({ status: z.enum(["sent", "failed", "uncertain"]) })
+        .parse(await response.json());
+      if (result.status === "sent") {
+        setLetterBlocked(true);
+        setLetterOpen(false);
+        toast.add({ title: "Email sent", type: "success" });
+        onSaved();
+      } else if (result.status === "failed") {
+        setLetterResult(
+          "Gmail did not accept the message. Review the settings and try again.",
+        );
+      } else {
+        setLetterResult(
+          "Delivery could not be confirmed. Check the Gmail sent folder before taking further action.",
+        );
+        setLetterBlocked(true);
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 503) {
+        setLetterResult(
+          "Live Gmail sending is unavailable. Check Gmail settings and test mode.",
+        );
+      } else if (error instanceof ApiError && error.status === 422) {
+        setLetterResult(
+          "Check the recipient, subject, and message formatting before sending.",
+        );
+      } else {
+        setLetterResult(
+          "Could not confirm delivery. Check Gmail and refresh before trying again.",
+        );
+        setLetterBlocked(true);
+      }
+    } finally {
+      setLetterSending(false);
+    }
+  }
 
   function formatLetter(command: string) {
     letterEditor.current?.focus();
     document.execCommand(command);
+    letterEditor.current
+      ?.querySelectorAll("[style], [class]")
+      .forEach((element) => {
+        element.removeAttribute("style");
+        element.removeAttribute("class");
+      });
     setLetterBody(letterEditor.current?.innerText ?? "");
   }
 
@@ -1047,7 +1121,12 @@ export function VendorRecord({
         />
       )}
       {letterOpen && (
-        <Modal title="Review email" close={() => setLetterOpen(false)} wide>
+        <Modal
+          title="Review email"
+          close={() => setLetterOpen(false)}
+          busy={letterSending}
+          wide
+        >
           <div className="composer-body vendor-letter-form">
             <div className="vendor-email-field vendor-email-recipient">
               <span>To</span>
@@ -1135,28 +1214,47 @@ export function VendorRecord({
                   role="textbox"
                   aria-multiline="true"
                   aria-labelledby="vendor-email-body-label"
-                  contentEditable
+                  contentEditable={!letterSending && !letterBlocked}
                   suppressContentEditableWarning
                   onInput={(event) =>
                     setLetterBody(event.currentTarget.innerText)
                   }
+                  onPaste={(event) => {
+                    event.preventDefault();
+                    document.execCommand(
+                      "insertText",
+                      false,
+                      event.clipboardData.getData("text/plain"),
+                    );
+                    setLetterBody(event.currentTarget.innerText);
+                  }}
+                  onDrop={(event) => event.preventDefault()}
                 />
               </div>
             </div>
+            {letterResult && <p role="status">{letterResult}</p>}
           </div>
           <div className="modal-footer">
             <button
               className="button vendor-email-action"
+              disabled={letterSending}
               onClick={() => setLetterOpen(false)}
             >
               Cancel
             </button>
-            <a
+            <button
+              type="button"
               className="button primary vendor-email-action"
-              href={acceptanceMailto}
+              disabled={
+                letterSending ||
+                letterBlocked ||
+                !letterSubject.trim() ||
+                !letterBody.trim()
+              }
+              onClick={() => void sendVendorEmail()}
             >
-              Open editable email draft
-            </a>
+              {letterSending ? "Sending…" : "Send email"}
+            </button>
           </div>
         </Modal>
       )}

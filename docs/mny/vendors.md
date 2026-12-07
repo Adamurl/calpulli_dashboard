@@ -40,6 +40,8 @@ Accept and Deny are available for applications awaiting a decision. Accepted, De
 
 Post a comment with a nonblank `body` of at most 10,000 characters. Vendor detail includes saved comments in `responses.comments`.
 
+Vendor detail can send an individually reviewed email through configured live Gmail with test mode disabled. The server checks the vendor's current email, records an idempotent send claim before contacting Gmail, and reports sent, failed, or uncertain. Sent means Gmail accepted the request, not that the recipient received it. An uncertain or interrupted send blocks another individual email for that vendor until an operator reconciles it; no automatic recovery action is provided. Test mode continues to block this live action; use the separate test-send workflow for labeled tests.
+
 ## Data tables
 
 `mny_vendors` is the central table for every event year. Vendor IDs and the original form or legacy payload are preserved. `mny_spots` holds individual booths by year. `mny_vendor_spots` links vendors to booths, with database constraints that require both records to belong to the same year.

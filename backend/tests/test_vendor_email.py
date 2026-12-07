@@ -1,0 +1,105 @@
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings
+from app.integrations.gmail import ProviderError
+from app.main import create_app
+from tests.test_outreach_jobs import HEADERS, Provider  # noqa: F401
+from tests.test_outreach_jobs import job_setup as job_setup
+from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "failure,expected",
+    [
+        (None, "sent"),
+        (ProviderError("rejected", "Rejected", False), "failed"),
+        (ProviderError("unknown", "Unknown", True, delivery_unknown=True), "uncertain"),
+    ],
+)
+def test_individual_send_records_result_and_does_not_repeat(
+    job_setup, staff_auth, failure, expected
+):
+    factory, settings, seed = job_setup
+    vendor, _, _ = seed()
+    app = create_app(
+        Settings(_env_file=None, **(settings.model_dump() | staff_auth("staff-token")))
+    )
+    provider = Provider([failure] if failure else [])
+    with TestClient(app) as client:
+        app.state.email_provider = provider
+        path = f"/api/v1/mny/vendors/{vendor.id}/email?event_year=2026"
+        payload = {
+            "request_id": str(uuid4()),
+            "recipient": vendor.email,
+            "subject": "Hello",
+            "body_html": "<p>Hello <strong>vendor</strong></p>",
+        }
+        assert client.post(path, json=payload).status_code == 401
+        response = client.post(path, headers=HEADERS, json=payload)
+        assert response.status_code == 200
+        assert response.json() == {"status": expected}
+        assert client.post(path, headers=HEADERS, json=payload).json() == {"status": expected}
+        assert (
+            client.post(path, headers=HEADERS, json={**payload, "subject": "Changed"}).status_code
+            == 409
+        )
+        assert len(provider.messages) == 1
+        assert provider.messages[0].body_html == "<p>Hello <strong>vendor</strong></p>"
+        if expected == "uncertain":
+            assert (
+                client.post(
+                    path, headers=HEADERS, json={**payload, "request_id": str(uuid4())}
+                ).status_code
+                == 409
+            )
+
+
+@pytest.mark.integration
+def test_changed_recipient_never_sends(job_setup, staff_auth):
+    _, settings, seed = job_setup
+    vendor, _, _ = seed()
+    app = create_app(
+        Settings(_env_file=None, **(settings.model_dump() | staff_auth("staff-token")))
+    )
+    provider = Provider()
+    with TestClient(app) as client:
+        app.state.email_provider = provider
+        response = client.post(
+            f"/api/v1/mny/vendors/{vendor.id}/email?event_year=2026",
+            headers=HEADERS,
+            json={
+                "request_id": str(uuid4()),
+                "recipient": "changed@example.org",
+                "subject": "Hello",
+                "body_html": "<p>Hello</p>",
+            },
+        )
+        assert response.status_code == 409
+        assert provider.messages == []
+
+
+@pytest.mark.integration
+def test_test_mode_blocks_real_vendor_send(job_setup, staff_auth):
+    _, settings, seed = job_setup
+    vendor, _, _ = seed()
+    config = settings.model_dump() | staff_auth("staff-token") | {"email_test_mode": True}
+    app = create_app(Settings(_env_file=None, **config))
+    provider = Provider()
+    with TestClient(app) as client:
+        app.state.email_provider = provider
+        response = client.post(
+            f"/api/v1/mny/vendors/{vendor.id}/email?event_year=2026",
+            headers=HEADERS,
+            json={
+                "request_id": str(uuid4()),
+                "recipient": vendor.email,
+                "subject": "Hello",
+                "body_html": "<p>Hello</p>",
+            },
+        )
+        assert response.status_code == 503
+        assert provider.messages == []
