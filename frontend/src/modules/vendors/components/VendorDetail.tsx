@@ -1033,30 +1033,35 @@ export function VendorRecord({
               To
               <input value={contactEmail ?? ""} readOnly />
             </label>
-            <label>
-              Subject
-              <input
-                value={letterSubject}
-                onChange={(event) => setLetterSubject(event.target.value)}
-              />
-            </label>
-            <label>
-              Message
-              <textarea
-                rows={12}
-                value={letterBody}
-                onChange={(event) => setLetterBody(event.target.value)}
-              />
-            </label>
-            <p className="muted">
-              Review and edit this draft before opening it in your email app.
-            </p>
+            <div className="vendor-email-editor">
+              <label className="vendor-email-subject">
+                Subject
+                <input
+                  value={letterSubject}
+                  onChange={(event) => setLetterSubject(event.target.value)}
+                />
+              </label>
+              <label className="vendor-email-body">
+                Body
+                <textarea
+                  rows={12}
+                  value={letterBody}
+                  onChange={(event) => setLetterBody(event.target.value)}
+                />
+              </label>
+            </div>
           </div>
           <div className="modal-footer">
-            <button className="button" onClick={() => setLetterOpen(false)}>
+            <button
+              className="button vendor-email-action"
+              onClick={() => setLetterOpen(false)}
+            >
               Cancel
             </button>
-            <a className="button primary" href={acceptanceMailto}>
+            <a
+              className="button primary vendor-email-action"
+              href={acceptanceMailto}
+            >
               Open editable email draft
             </a>
           </div>
