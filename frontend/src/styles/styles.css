@@ -5521,38 +5521,100 @@ input[type="checkbox"]:indeterminate::after {
 }
 
 .modal-footer .vendor-email-action {
-  border-radius: 6px;
+  border-radius: 999px;
 }
 
+.vendor-email-field {
+  display: grid;
+  gap: 8px;
+}
+.vendor-letter-form .vendor-email-field > span {
+  color: #171717;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.6;
+}
 .vendor-email-editor {
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 18px 22px;
+  border-radius: 8px;
+  overflow: hidden;
 }
-.vendor-email-editor label {
-  display: grid;
-  gap: 12px;
-  color: var(--text-muted);
-  font-size: 12px;
+.vendor-email-toolbar {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: #f5f5f5;
+  padding: 6px 12px;
 }
-.vendor-email-subject {
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 14px;
+.vendor-email-separator {
+  width: 1px;
+  height: 20px;
+  margin: 0 5px;
+  background: #dedede;
 }
-.vendor-email-editor :is(input, textarea) {
+.vendor-email-toolbar button:not(:disabled) {
+  color: #333;
+}
+.vendor-email-toolbar button svg {
+  stroke-width: 2;
+}
+.vendor-email-editor input {
   border: 0;
   border-radius: 0;
-  padding: 0;
+  padding: 12px;
   background: transparent;
-  color: var(--text);
+  color: #171717;
+  -webkit-text-fill-color: #171717;
+  font-size: 12px;
+  font-weight: 400;
 }
 .vendor-email-body {
-  padding-top: 16px;
-}
-.vendor-email-body textarea {
+  padding: 12px;
   min-height: 220px;
-  resize: vertical;
   line-height: 1.65;
+  white-space: pre-wrap;
+  color: #171717;
+  font-size: 12px;
+  font-weight: 400;
+  transition: none;
+}
+.vendor-email-body:focus {
+  outline: none;
+}
+.vendor-email-body:focus-visible {
+  outline: none;
+}
+.vendor-email-editor input:focus {
+  outline: none;
+  box-shadow: none;
+  transition: none;
+}
+.vendor-email-recipient > div {
+  color: #171717;
+  font-size: 12px;
+  font-weight: 400;
+}
+.modal:has(.vendor-letter-form) :is(.modal-head, .modal-footer) {
+  border: 0;
+  background: #fff;
+}
+.modal:has(.vendor-letter-form) .modal-head,
+.modal:has(.vendor-letter-form) .modal-footer,
+.modal .vendor-letter-form {
+  padding: 12px 16px;
+}
+.modal .vendor-letter-form {
+  gap: 12px;
+  padding-top: 4px;
+  padding-bottom: 0;
+}
+.modal:has(.vendor-letter-form) .modal-footer {
+  justify-content: flex-end;
+  padding-block: 12px;
+}
+.modal .vendor-email-field {
+  gap: 6px;
 }
 .workspace-table .table-filter-bar .search-field {
   min-width: 0;

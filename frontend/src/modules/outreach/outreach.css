@@ -470,6 +470,40 @@
 .outreach-detail .outreach-body-label {
   margin-bottom: 7px;
 }
+
+.outreach-detail .outreach-email-card {
+  padding: 0;
+}
+.outreach-detail .outreach-subject {
+  border: 0;
+  padding: 0;
+  margin-bottom: 16px;
+}
+.outreach-detail .outreach-subject input {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  background: white;
+}
+.outreach-body-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: white;
+}
+.outreach-detail .outreach-body-card .outreach-toolbar {
+  background: #f5f5f5;
+  padding: 6px 12px;
+}
+.outreach-detail .outreach-body-card .outreach-toolbar button:not(:disabled) {
+  color: #333;
+}
+.outreach-detail .outreach-body-card .outreach-toolbar button svg {
+  stroke-width: 2;
+}
+.outreach-detail .outreach-body-card .outreach-rich-editor {
+  padding: 12px;
+}
 .topbar .outreach-header-actions .outreach-template-pager {
   border-radius: 18px;
   overflow: hidden;

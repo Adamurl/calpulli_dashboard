@@ -509,10 +509,7 @@ export function TemplateEditor({
               </p>
             </div>
           </div>
-          <section
-            className="card outreach-email-card"
-            aria-label="Template editor"
-          >
+          <section className="outreach-email-card" aria-label="Template editor">
             <div className="outreach-subject">
               <label htmlFor="outreach-subject">Subject</label>
               <input
@@ -524,39 +521,18 @@ export function TemplateEditor({
                 onChange={(event) => update({ subject: event.target.value })}
               />
             </div>
-            <div className="outreach-toolbar">
-              <ToggleGroup
-                multiple
-                value={formats}
-                onValueChange={() => {}}
-                aria-label="Text formatting"
-              >
-                {formatTools.slice(0, 3).map(({ command, label, Icon }) => (
-                  <ToggleGroupItem
-                    key={command}
-                    value={command}
-                    aria-label={label}
-                    title={label}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => applyCommand(command)}
-                  >
-                    <Icon size={16} />
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-              <span className="outreach-toolbar-separator" aria-hidden="true" />
-              <div
-                className="outreach-list-tools"
-                role="group"
-                aria-label="Lists and indentation"
-              >
+            <div id="outreach-message-label" className="outreach-body-label">
+              Body
+            </div>
+            <div className="outreach-body-card">
+              <div className="outreach-toolbar">
                 <ToggleGroup
                   multiple
                   value={formats}
                   onValueChange={() => {}}
-                  aria-label="List formatting"
+                  aria-label="Text formatting"
                 >
-                  {formatTools.slice(3).map(({ command, label, Icon }) => (
+                  {formatTools.slice(0, 3).map(({ command, label, Icon }) => (
                     <ToggleGroupItem
                       key={command}
                       value={command}
@@ -569,94 +545,123 @@ export function TemplateEditor({
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
+                <span
+                  className="outreach-toolbar-separator"
+                  aria-hidden="true"
+                />
+                <div
+                  className="outreach-list-tools"
+                  role="group"
+                  aria-label="Lists and indentation"
+                >
+                  <ToggleGroup
+                    multiple
+                    value={formats}
+                    onValueChange={() => {}}
+                    aria-label="List formatting"
+                  >
+                    {formatTools.slice(3).map(({ command, label, Icon }) => (
+                      <ToggleGroupItem
+                        key={command}
+                        value={command}
+                        aria-label={label}
+                        title={label}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => applyCommand(command)}
+                      >
+                        <Icon size={16} />
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                  <button
+                    className="icon-button"
+                    aria-label="Decrease indent"
+                    title="Decrease indent"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => applyCommand("outdent")}
+                  >
+                    <IndentDecrease size={16} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    aria-label="Increase indent"
+                    title="Increase indent"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => applyCommand("indent")}
+                  >
+                    <IndentIncrease size={16} />
+                  </button>
+                </div>
+                <span
+                  className="outreach-toolbar-separator"
+                  aria-hidden="true"
+                />
                 <button
                   className="icon-button"
-                  aria-label="Decrease indent"
-                  title="Decrease indent"
+                  aria-label="Add attachments"
+                  title="Add attachments"
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => applyCommand("outdent")}
+                  onClick={() => setAttachmentsOpen(true)}
                 >
-                  <IndentDecrease size={16} />
-                </button>
-                <button
-                  className="icon-button"
-                  aria-label="Increase indent"
-                  title="Increase indent"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => applyCommand("indent")}
-                >
-                  <IndentIncrease size={16} />
+                  <Paperclip size={16} />
                 </button>
               </div>
-              <span className="outreach-toolbar-separator" aria-hidden="true" />
-              <button
-                className="icon-button"
-                aria-label="Add attachments"
-                title="Add attachments"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => setAttachmentsOpen(true)}
-              >
-                <Paperclip size={16} />
-              </button>
+              <div
+                ref={editor}
+                className="outreach-rich-editor"
+                contentEditable={!saving && !batchBusy}
+                suppressContentEditableWarning
+                role="textbox"
+                aria-multiline="true"
+                aria-labelledby="outreach-message-label"
+                onMouseUp={rememberSelection}
+                onKeyUp={rememberSelection}
+                onInput={(event) => {
+                  update({ body: event.currentTarget.innerHTML });
+                  rememberSelection();
+                }}
+                onPaste={(event) => {
+                  event.preventDefault();
+                  applyCommand(
+                    "insertText",
+                    event.clipboardData.getData("text/plain"),
+                  );
+                }}
+                onDrop={(event) => event.preventDefault()}
+              />
+              {files.length > 0 && (
+                <AttachmentGroup
+                  className="outreach-attachments"
+                  aria-label="Selected attachments"
+                >
+                  {files.map(({ id, file }) => (
+                    <Attachment key={id} size="sm">
+                      <AttachmentMedia>
+                        <FileText size={18} />
+                      </AttachmentMedia>
+                      <AttachmentContent>
+                        <AttachmentTitle>{file.name}</AttachmentTitle>
+                        <AttachmentDescription>
+                          {Math.ceil(file.size / 1024)} KB · Local only
+                        </AttachmentDescription>
+                      </AttachmentContent>
+                      <AttachmentActions>
+                        <AttachmentAction
+                          aria-label={`Remove ${file.name}`}
+                          onClick={() =>
+                            setFiles((items) =>
+                              items.filter((item) => item.id !== id),
+                            )
+                          }
+                        >
+                          <X size={14} />
+                        </AttachmentAction>
+                      </AttachmentActions>
+                    </Attachment>
+                  ))}
+                </AttachmentGroup>
+              )}
             </div>
-            <div id="outreach-message-label" className="outreach-body-label">
-              Body
-            </div>
-            <div
-              ref={editor}
-              className="outreach-rich-editor"
-              contentEditable={!saving && !batchBusy}
-              suppressContentEditableWarning
-              role="textbox"
-              aria-multiline="true"
-              aria-labelledby="outreach-message-label"
-              onMouseUp={rememberSelection}
-              onKeyUp={rememberSelection}
-              onInput={(event) => {
-                update({ body: event.currentTarget.innerHTML });
-                rememberSelection();
-              }}
-              onPaste={(event) => {
-                event.preventDefault();
-                applyCommand(
-                  "insertText",
-                  event.clipboardData.getData("text/plain"),
-                );
-              }}
-              onDrop={(event) => event.preventDefault()}
-            />
-            {files.length > 0 && (
-              <AttachmentGroup
-                className="outreach-attachments"
-                aria-label="Selected attachments"
-              >
-                {files.map(({ id, file }) => (
-                  <Attachment key={id} size="sm">
-                    <AttachmentMedia>
-                      <FileText size={18} />
-                    </AttachmentMedia>
-                    <AttachmentContent>
-                      <AttachmentTitle>{file.name}</AttachmentTitle>
-                      <AttachmentDescription>
-                        {Math.ceil(file.size / 1024)} KB · Local only
-                      </AttachmentDescription>
-                    </AttachmentContent>
-                    <AttachmentActions>
-                      <AttachmentAction
-                        aria-label={`Remove ${file.name}`}
-                        onClick={() =>
-                          setFiles((items) =>
-                            items.filter((item) => item.id !== id),
-                          )
-                        }
-                      >
-                        <X size={14} />
-                      </AttachmentAction>
-                    </AttachmentActions>
-                  </Attachment>
-                ))}
-              </AttachmentGroup>
-            )}
           </section>
           <section
             className="card outreach-preview"

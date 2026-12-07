@@ -9,11 +9,19 @@ import {
 import type { Profile, VendorPatch } from "../types/vendorProfile";
 import { formatClientPhone, optionalText } from "../../../shared/utils/display";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   ChevronDown,
   ChevronUp,
+  Bold,
+  Italic,
+  Underline,
+  List,
+  ListOrdered,
+  IndentDecrease,
+  IndentIncrease,
+  Paperclip,
   Check,
   Circle,
   ClipboardCheck,
@@ -170,6 +178,7 @@ export function VendorRecord({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [letterOpen, setLetterOpen] = useState(false);
+  const letterEditor = useRef<HTMLDivElement>(null);
   const [letterSubject, setLetterSubject] = useState("");
   const [letterBody, setLetterBody] = useState("");
   const decision = record(vendor.responses.decision);
@@ -480,7 +489,18 @@ export function VendorRecord({
     setLetterOpen(true);
   }
 
+  useEffect(() => {
+    if (letterOpen && letterEditor.current)
+      letterEditor.current.innerText = letterBody;
+  }, [letterOpen]);
+
   const acceptanceMailto = `mailto:${encodeURIComponent(contactEmail ?? "")}?subject=${encodeURIComponent(letterSubject)}&body=${encodeURIComponent(letterBody)}`;
+
+  function formatLetter(command: string) {
+    letterEditor.current?.focus();
+    document.execCommand(command);
+    setLetterBody(letterEditor.current?.innerText ?? "");
+  }
 
   return (
     <div className="detail-page live-detail vendor-detail">
@@ -1029,26 +1049,99 @@ export function VendorRecord({
       {letterOpen && (
         <Modal title="Review email" close={() => setLetterOpen(false)} wide>
           <div className="composer-body vendor-letter-form">
-            <label>
-              To
-              <input value={contactEmail ?? ""} readOnly />
-            </label>
-            <div className="vendor-email-editor">
-              <label className="vendor-email-subject">
-                Subject
+            <div className="vendor-email-field vendor-email-recipient">
+              <span>To</span>
+              <div>{contactEmail}</div>
+            </div>
+            <label className="vendor-email-field">
+              <span>Subject</span>
+              <div className="vendor-email-editor">
                 <input
                   value={letterSubject}
                   onChange={(event) => setLetterSubject(event.target.value)}
                 />
-              </label>
-              <label className="vendor-email-body">
-                Body
-                <textarea
-                  rows={12}
-                  value={letterBody}
-                  onChange={(event) => setLetterBody(event.target.value)}
+              </div>
+            </label>
+            <div className="vendor-email-field">
+              <span id="vendor-email-body-label">Body</span>
+              <div className="vendor-email-editor">
+                <div
+                  className="vendor-email-toolbar"
+                  role="toolbar"
+                  aria-label="Body formatting"
+                >
+                  {[
+                    { command: "bold", label: "Bold", Icon: Bold },
+                    { command: "italic", label: "Italic", Icon: Italic },
+                    {
+                      command: "underline",
+                      label: "Underline",
+                      Icon: Underline,
+                    },
+                    {
+                      command: "insertUnorderedList",
+                      label: "Bulleted list",
+                      Icon: List,
+                    },
+                    {
+                      command: "insertOrderedList",
+                      label: "Numbered list",
+                      Icon: ListOrdered,
+                    },
+                    {
+                      command: "outdent",
+                      label: "Decrease indent",
+                      Icon: IndentDecrease,
+                    },
+                    {
+                      command: "indent",
+                      label: "Increase indent",
+                      Icon: IndentIncrease,
+                    },
+                  ].map(({ command, label, Icon }, index) => (
+                    <Fragment key={command}>
+                      {index === 3 && (
+                        <span
+                          className="vendor-email-separator"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={label}
+                        title={label}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => formatLetter(command)}
+                      >
+                        <Icon size={16} aria-hidden="true" />
+                      </button>
+                    </Fragment>
+                  ))}
+                  <span className="vendor-email-separator" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Attachments unavailable"
+                    title="Attachments are not supported in this draft"
+                    disabled
+                  >
+                    <Paperclip size={16} aria-hidden="true" />
+                  </button>
+                </div>
+                <div
+                  ref={letterEditor}
+                  className="vendor-email-body"
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-labelledby="vendor-email-body-label"
+                  contentEditable
+                  suppressContentEditableWarning
+                  onInput={(event) =>
+                    setLetterBody(event.currentTarget.innerText)
+                  }
                 />
-              </label>
+              </div>
             </div>
           </div>
           <div className="modal-footer">
