@@ -10,9 +10,14 @@ import type { Analytics, StatisticsDays } from "../api/presentationIndexApi";
 import { pacificDateKey } from "../../../shared/utils/reporting";
 import type { LoadState } from "../api/presentationApi";
 import { Skeleton } from "../../../shared/components/Skeleton";
+import { TrendMetricCard } from "../../../shared/components/TrendMetricCard";
 
 const periods = [
-  { days: 1, label: "Today", comparison: "Compared to yesterday" },
+  {
+    days: 1,
+    label: "Today",
+    comparison: "Compared to yesterday",
+  },
   {
     days: 7,
     label: "Last 7 days",
@@ -81,6 +86,7 @@ type Props =
         state: LoadState<Analytics>;
         change: (days: StatisticsDays) => void;
         retry: () => void;
+        comparison?: "year";
       };
     };
 export function RequestStats(props: Props) {
@@ -138,7 +144,11 @@ export function RequestStats(props: Props) {
                 />
                 <span>
                   {option.label}
-                  <small>{option.comparison}</small>
+                  <small>
+                    {props.remote?.comparison === "year"
+                      ? "Compared to the same dates last year"
+                      : option.comparison}
+                  </small>
                 </span>
               </label>
             ))}
@@ -175,52 +185,21 @@ export function RequestStats(props: Props) {
             );
           const value = series.current.reduce((sum, count) => sum + count, 0),
             prior = series.previous.reduce((sum, count) => sum + count, 0);
-          const change =
-            value === prior
-              ? "—"
-              : prior
-                ? `${value > prior ? "↑" : "↓"} ${Math.round((Math.abs(value - prior) / prior) * 100)}%`
-                : "New";
-          const max = Math.max(1, ...series.current, ...series.previous);
-          function points(values: number[]) {
-            const line = values.length === 1 ? [values[0], values[0]] : values;
-            return line
-              .map(
-                (count, index) =>
-                  `${2 + (index / (line.length - 1)) * 92},${30 - (count / max) * 26}`,
-              )
-              .join(" ");
-          }
           return (
-            <div className="request-stat" key={metric.key}>
-              <div className="stat-copy">
-                <span className="stat-label">{metric.label}</span>
-                <div className="stat-value">
-                  <strong>{value}</strong>
-                  <small title={`${prior} in the previous period`}>
-                    {change}
-                  </small>
-                </div>
-              </div>
-              <svg
-                viewBox="0 0 96 34"
-                role="img"
-                aria-label={`${metric.label}: ${value} over ${period.label.toLowerCase()}, ${prior} in the previous period. Based on receipt dates in America/Los_Angeles and current statuses.`}
-              >
-                <title>
-                  {metric.label} by received date. Solid: selected period.
-                  Dashed: previous period.
-                </title>
-                <polyline
-                  className="stat-previous"
-                  points={points(series.previous)}
-                />
-                <polyline
-                  className="stat-current"
-                  points={points(series.current)}
-                />
-              </svg>
-            </div>
+            <TrendMetricCard
+              key={metric.key}
+              label={metric.label}
+              value={value}
+              currentTotal={value}
+              previousTotal={prior}
+              currentSeries={series.current}
+              previousSeries={series.previous}
+              comparisonLabel={
+                props.remote?.comparison === "year"
+                  ? "same period last year"
+                  : "previous period"
+              }
+            />
           );
         })
       )}

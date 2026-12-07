@@ -173,6 +173,7 @@ class VendorList(BaseModel):
 
 class VendorStatistics(BaseModel):
     total_vendors: int
+    previous_vendors_as_of: int
     total_paid: float | None
     requested_spots: int | None
     assigned_spots: int | None
@@ -327,13 +328,15 @@ def bulk_edit_vendors(
 def get_statistics(session: DbSession, event_year: EventYear) -> VendorStatistics:
     try:
         rows = session.execute(
-            select(VendorApplication.responses).where(VendorApplication.event_year == event_year)
+            select(VendorApplication.responses, vendor_stage()).where(
+                VendorApplication.event_year == event_year
+            )
         )
         total_vendors = 0
         total_paid: Decimal | None = None
         requested_spots: int | None = None
         assigned_spots: int | None = None
-        for (responses,) in rows:
+        for responses, stage in rows:
             total_vendors += 1
             facts = LegacyVendorFacts.from_snapshot(
                 responses.get("legacy_vendor"), responses.get("linked_spots")
@@ -345,19 +348,35 @@ def get_statistics(session: DbSession, event_year: EventYear) -> VendorStatistic
             )
             if paid_amount is not None:
                 total_paid = (total_paid or Decimal(0)) + paid_amount
-            requested = (
-                requested_spot_count(responses, facts.requested_count)
-                if isinstance(staff, dict) and "requested_spot_count" in staff
-                else facts.requested_count
-            )
-            if requested is not None:
+            requested = requested_spot_count(responses, facts.requested_count)
+            if stage == VendorStage.ACCEPTED and requested is not None:
                 requested_spots = (requested_spots or 0) + requested
             if facts.assigned_count is not None:
                 assigned_spots = (assigned_spots or 0) + facts.assigned_count
+        today = datetime.now(REPORTING_ZONE).date()
+        try:
+            previous_date = today.replace(year=today.year - 1)
+        except ValueError:
+            previous_date = today.replace(year=today.year - 1, day=28)
+        cutoff = datetime.combine(
+            previous_date + timedelta(days=1), time.min, tzinfo=REPORTING_ZONE
+        )
+        previous_vendors_as_of = (
+            session.scalar(
+                select(func.count())
+                .select_from(VendorApplication)
+                .where(
+                    VendorApplication.event_year == event_year - 1,
+                    VendorApplication.submitted_at < cutoff,
+                )
+            )
+            or 0
+        )
     except OperationalError:
         raise HTTPException(503, "Database unavailable") from None
     return VendorStatistics(
         total_vendors=total_vendors,
+        previous_vendors_as_of=previous_vendors_as_of,
         total_paid=float(total_paid) if total_paid is not None else None,
         requested_spots=requested_spots,
         assigned_spots=assigned_spots,
@@ -369,28 +388,43 @@ def get_vendor_activity(
     session: DbSession,
     event_year: EventYear,
     days: Annotated[int, Query(ge=1, le=MAX_REPORTING_DAYS)] = 30,
+    comparison: Literal["period", "year"] = "period",
 ) -> VendorActivity:
     today = datetime.now(REPORTING_ZONE).date()
-    earliest = today - timedelta(days=days * 2 - 1)
+    current_start = today - timedelta(days=days - 1)
+    if comparison == "year":
+        try:
+            previous_end = today.replace(year=today.year - 1)
+        except ValueError:
+            previous_end = today.replace(year=today.year - 1, day=28)
+    else:
+        previous_end = current_start - timedelta(days=1)
+    previous_start = previous_end - timedelta(days=days - 1)
+    earliest = min(current_start, previous_start)
     start = datetime.combine(earliest, time.min, tzinfo=REPORTING_ZONE)
     end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=REPORTING_ZONE)
     local_date = cast(func.timezone(REPORTING_ZONE.key, VendorApplication.submitted_at), Date)
     try:
         rows = session.execute(
-            select(local_date, func.count())
+            select(VendorApplication.event_year, local_date, func.count())
             .where(
-                VendorApplication.event_year == event_year,
+                VendorApplication.event_year.in_((event_year, event_year - 1)),
                 VendorApplication.submitted_at >= start,
                 VendorApplication.submitted_at < end,
             )
-            .group_by(local_date)
+            .group_by(VendorApplication.event_year, local_date)
         )
-        counts = [0] * (days * 2)
-        for submitted_date, count in rows:
-            counts[(submitted_date - earliest).days] = count
+        current = [0] * days
+        previous = [0] * days
+        for row_year, submitted_date, count in rows:
+            previous_year = event_year - 1 if comparison == "year" else event_year
+            if row_year == previous_year and previous_start <= submitted_date <= previous_end:
+                previous[(submitted_date - previous_start).days] = count
+            elif row_year == event_year and current_start <= submitted_date <= today:
+                current[(submitted_date - current_start).days] = count
     except OperationalError:
         raise HTTPException(503, "Database unavailable") from None
-    return VendorActivity(current=counts[days:], previous=counts[:days])
+    return VendorActivity(current=current, previous=previous)
 
 
 def vendor_record(

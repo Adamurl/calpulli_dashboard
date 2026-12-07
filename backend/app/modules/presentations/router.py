@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -82,9 +82,11 @@ def presentation_index(
 
 @router.get("/statistics", response_model=PresentationStatistics)
 def presentation_statistics(
-    session: DbSession, days: Annotated[int, Query(ge=1, le=MAX_REPORTING_DAYS)] = 1
+    session: DbSession,
+    days: Annotated[int, Query(ge=1, le=MAX_REPORTING_DAYS)] = 1,
+    comparison: Literal["period", "year", "ytd"] = "period",
 ) -> PresentationStatistics:
-    return index_service.read_statistics(session, days=days)
+    return index_service.read_statistics(session, days=days, comparison=comparison)
 
 
 @router.get("/{request_id}", response_model=PresentationRead)

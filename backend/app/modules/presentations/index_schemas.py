@@ -3,8 +3,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.core.reporting import MAX_REPORTING_DAYS
 from app.modules.presentations.schemas import PresentationSummary
+
+MAX_STATISTIC_DAYS = 366
 
 PresentationSort = Literal[
     "received_desc",
@@ -32,12 +33,12 @@ class PresentationIndex(BaseModel):
 
 class StatisticSeries(BaseModel):
     key: Literal["presentations", "reviewing", "booked", "completed"]
-    current: list[int] = Field(min_length=1, max_length=MAX_REPORTING_DAYS)
-    previous: list[int] = Field(min_length=1, max_length=MAX_REPORTING_DAYS)
+    current: list[int] = Field(min_length=1, max_length=MAX_STATISTIC_DAYS)
+    previous: list[int] = Field(min_length=1, max_length=MAX_STATISTIC_DAYS)
 
 
 class PresentationStatistics(BaseModel):
-    days: int = Field(ge=1, le=MAX_REPORTING_DAYS)
+    days: int = Field(ge=1, le=MAX_STATISTIC_DAYS)
     timezone: Literal["America/Los_Angeles"] = "America/Los_Angeles"
     start_date: date
     end_date: date

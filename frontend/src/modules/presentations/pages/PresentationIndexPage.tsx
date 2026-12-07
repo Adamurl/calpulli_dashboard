@@ -87,7 +87,7 @@ export function LivePresentationIndex({
     if (detailMode) return;
     const controller = new AbortController();
     setStats({ days, state: { kind: "loading" } });
-    fetchPresentationStatistics(days, controller.signal)
+    fetchPresentationStatistics(days, controller.signal, "year")
       .then((data) => {
         if (!controller.signal.aborted)
           setStats({ days, state: { kind: "ready", data } });
@@ -143,6 +143,7 @@ export function LivePresentationIndex({
             state: statsState,
             change: setDays,
             retry: () => retryStats((value) => value + 1),
+            comparison: "year",
           }}
         />
       }

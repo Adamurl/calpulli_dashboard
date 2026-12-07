@@ -7,7 +7,10 @@ import {
   fetchPresentationStatistics,
 } from "../../presentations/api/presentationIndexApi";
 import type { Inquiry } from "../../presentations/types";
-import { fetchVendorActivity } from "../../vendors/api/vendorApi";
+import {
+  fetchVendorActivity,
+  fetchVendorStatistics,
+} from "../../vendors/api/vendorApi";
 import type { HomePeriod } from "../components/HomeDashboard";
 import {
   homeActivity,
@@ -25,6 +28,7 @@ export function useHomeDashboard(vendorYear: VendorYear) {
   const [pendingRequests, setPendingRequests] = useState<MetricCount>(loading);
   const awaitingReply = homeCount(null);
   const [vendors, setVendors] = useState<MetricCount>(loading);
+  const [vendorTotal, setVendorTotal] = useState<MetricCount>(loading);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<{
     query: string;
@@ -48,26 +52,42 @@ export function useHomeDashboard(vendorYear: VendorYear) {
       }
     }
     void load(
-      fetchPresentationStatistics(days, signal),
+      fetchPresentationStatistics(days, signal, "year"),
       (data) => {
         const activity = data.metrics.find(
           (metric) => metric.key === "presentations",
         );
         setPresentations(
           activity
-            ? homeActivity(activity.current, activity.previous)
+            ? homeActivity(
+                activity.current,
+                activity.previous,
+                "same period last year",
+              )
             : homeCount(null),
         );
       },
       () => setPresentations(homeCount(null)),
     );
     void load(
-      fetchVendorActivity(vendorYear, days, signal),
-      (data) => setVendors(homeActivity(data.current, data.previous)),
+      fetchVendorActivity(vendorYear, days, signal, "year"),
+      (data) =>
+        setVendors(
+          homeActivity(data.current, data.previous, "same dates last year"),
+        ),
       () => setVendors(homeCount(null)),
     );
     return () => controller.abort();
   }, [days, vendorYear]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchVendorStatistics(vendorYear, controller.signal).then(
+      (data) => setVendorTotal(homeCount(data.total_vendors)),
+      () => setVendorTotal(homeCount(null)),
+    );
+    return () => controller.abort();
+  }, [vendorYear]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -131,6 +151,7 @@ export function useHomeDashboard(vendorYear: VendorYear) {
     emailCount,
     presentations,
     vendors,
+    vendorTotal,
     awaitingReply,
     pendingRequests,
   };

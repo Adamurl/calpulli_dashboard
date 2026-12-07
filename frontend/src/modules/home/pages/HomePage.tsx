@@ -8,11 +8,13 @@ export function LiveHome({
   navigate,
   newRequests,
   open,
+  mny = false,
 }: {
   vendorYear: VendorYear;
   navigate: (page: Page) => void;
   newRequests: () => void;
   open: (id: string) => void;
+  mny?: boolean;
 }) {
   const {
     period,
@@ -23,6 +25,7 @@ export function LiveHome({
     emailCount,
     presentations,
     vendors,
+    vendorTotal,
     awaitingReply,
     pendingRequests,
   } = useHomeDashboard(vendorYear);
@@ -53,9 +56,9 @@ export function LiveHome({
           count: presentations,
         },
         {
-          label: "MNY vendor applications",
+          label: mny ? "Applications" : "MNY vendor applications",
           page: "Vendors",
-          count: vendors,
+          count: mny ? vendorTotal : vendors,
           scope: String(vendorYear),
         },
       ]}
@@ -63,6 +66,7 @@ export function LiveHome({
         awaitingReply,
         newRequests: pendingRequests,
       }}
+      showPeriod={!mny}
     />
   );
 }

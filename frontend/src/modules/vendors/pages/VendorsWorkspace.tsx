@@ -14,7 +14,7 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
-import type { z } from "zod";
+import { z } from "zod";
 import { vendorPath, vendorYears } from "../../../app/navigation";
 import type { VendorRoute, VendorYear } from "../../../app/navigation";
 import type { LoadState } from "../../presentations/api/presentationApi";
@@ -32,6 +32,7 @@ import { VendorRecord } from "../components/VendorDetail";
 import { VendorDetailSkeleton } from "../components/VendorDetailSkeleton";
 import { VendorBulkEditor } from "../components/VendorBulkEditor";
 import { Skeleton } from "../../../shared/components/Skeleton";
+import { TrendMetricCard } from "../../../shared/components/TrendMetricCard";
 import type { VendorStage, VendorSummary } from "../api/vendorApi";
 import {
   Table,
@@ -57,6 +58,8 @@ import {
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
 import { useVendorResource } from "../hooks/useVendorResource";
+import { apiFetch, ApiError } from "../../../shared/api/apiClient";
+import { toast } from "../../../shared/ui/toast";
 
 type VendorNavigate = (route: VendorRoute) => void;
 const columns = [
@@ -99,7 +102,7 @@ const applicationDate = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Los_Angeles",
 });
 const metrics = [
-  { key: "total_vendors", label: "Vendors" },
+  { key: "total_vendors", label: "Applications" },
   { key: "total_paid", label: "Total paid" },
   { key: "requested_spots", label: "Requested spots" },
   { key: "assigned_spots", label: "Assigned spots" },
@@ -198,25 +201,46 @@ function VendorStatistics({
             state.kind === "ready"
               ? (state.data[key] ?? (zeroWhenEmpty ? 0 : null))
               : null;
-          return (
-            <div className="request-stat" key={key}>
-              <div className="stat-copy">
-                <span className="stat-label">{label}</span>
-                <div className="stat-value">
-                  {state.kind === "loading" ? (
-                    <Skeleton className="skeleton-stat-value" />
-                  ) : value === null ? (
-                    <span className="muted">-</span>
+          if (key === "total_vendors") {
+            return (
+              <TrendMetricCard
+                key={key}
+                label={label}
+                value={
+                  state.kind === "ready" ? (
+                    number.format(state.data.total_vendors)
                   ) : (
-                    <strong>
-                      {key === "total_paid"
-                        ? currency.format(value)
-                        : number.format(value)}
-                    </strong>
-                  )}
-                </div>
-              </div>
-            </div>
+                    <Skeleton className="skeleton-stat-value" />
+                  )
+                }
+                currentTotal={
+                  state.kind === "ready" ? state.data.total_vendors : undefined
+                }
+                previousTotal={
+                  state.kind === "ready"
+                    ? state.data.previous_vendors_as_of
+                    : undefined
+                }
+                comparisonLabel="same date last year"
+              />
+            );
+          }
+          return (
+            <TrendMetricCard
+              key={key}
+              label={label}
+              value={
+                state.kind === "loading" ? (
+                  <Skeleton className="skeleton-stat-value" />
+                ) : value === null ? (
+                  <span className="muted">-</span>
+                ) : key === "total_paid" ? (
+                  currency.format(value)
+                ) : (
+                  number.format(value)
+                )
+              }
+            />
           );
         })
       )}
@@ -264,15 +288,18 @@ function VendorIndex({
   revision,
   yearTotal,
   yearTotalLoading,
+  onSaved,
 }: {
   year: VendorYear;
   navigate: VendorNavigate;
   revision: number;
   yearTotal: number | null;
   yearTotalLoading: boolean;
+  onSaved: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<VendorSummary[]>([]);
+  const [accepting, setAccepting] = useState(false);
   const [stage, setStage] = useState<VendorStage | null>(null);
   const [sort, setSort] = useState<TableSort<VendorSort>>({
     field: "received",
@@ -300,6 +327,42 @@ function VendorIndex({
   const total = state.kind === "ready" ? state.data.total : 0;
   const visibleColumns = columnSettings.visible;
   const nameHidden = columnSettings.hidden.includes("name");
+
+  async function acceptSelected() {
+    const changes = selected.filter((vendor) => vendor.stage !== "accepted");
+    if (!changes.length || selected.length > 100 || accepting) return;
+    setAccepting(true);
+    try {
+      await apiFetch(`/api/v1/mny/vendors/bulk-edit?event_year=${year}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: changes.map((vendor) => ({
+            id: vendor.id,
+            expected_stage: vendor.stage,
+            expected_category: vendor.category,
+            stage: "accepted",
+          })),
+        }),
+      });
+      setSelected([]);
+      onSaved();
+      toast.add({
+        title: `${changes.length} vendors set to accepted`,
+        type: "success",
+      });
+    } catch (error) {
+      toast.add({
+        title:
+          error instanceof ApiError
+            ? error.message
+            : "Unable to update vendors. Please try again.",
+        type: "error",
+      });
+    } finally {
+      setAccepting(false);
+    }
+  }
 
   function changeSort(next: TableSort<VendorSort>) {
     setSort(next);
@@ -450,7 +513,7 @@ function VendorIndex({
                       <span>{selected.length} selected</span>
                       <button
                         className="button"
-                        disabled={selected.length > 100}
+                        disabled={selected.length > 100 || accepting}
                         title={
                           selected.length > 100
                             ? "Select at most 100 vendors to edit together"
@@ -465,6 +528,19 @@ function VendorIndex({
                         }
                       >
                         Bulk edit
+                      </button>
+                      <button
+                        className="button"
+                        disabled={
+                          accepting ||
+                          selected.length > 100 ||
+                          selected.every(
+                            (vendor) => vendor.stage === "accepted",
+                          )
+                        }
+                        onClick={() => void acceptSelected()}
+                      >
+                        {accepting ? "Updating…" : "Set to accepted"}
                       </button>
                     </div>
                   )}
@@ -615,15 +691,19 @@ function VendorIndexPage({
   navigate,
   revision,
   hidden,
+  onSaved,
 }: {
   year: VendorYear;
   navigate: VendorNavigate;
   revision: number;
   hidden: boolean;
+  onSaved: () => void;
 }) {
   const { state, retry } = useVendorResource(
     vendorStatisticsPath(year),
     vendorStatsSchema,
+    0,
+    revision,
   );
   return (
     <div className="list-page paginated-list-page" hidden={hidden}>
@@ -640,6 +720,7 @@ function VendorIndexPage({
         revision={revision}
         yearTotal={state.kind === "ready" ? state.data.total_vendors : null}
         yearTotalLoading={state.kind === "loading"}
+        onSaved={onSaved}
       />
     </div>
   );
@@ -787,6 +868,7 @@ export function VendorsWorkspace({
           navigate={navigate}
           revision={revision}
           hidden={Boolean(id)}
+          onSaved={() => setRevision((value) => value + 1)}
         />
       )}
       {id && (

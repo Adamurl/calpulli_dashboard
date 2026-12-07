@@ -62,6 +62,7 @@
   gap: 2px;
   min-width: 0;
   padding: 5px 4px;
+  text-align: center;
   border-radius: 8px;
 }
 
@@ -88,6 +89,39 @@
   font-size: 13px;
   font-weight: 600;
   line-height: 16px;
+}
+
+.home-analytics-item .home-metric-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 16px;
+  padding: 0;
+}
+
+.home-metric-card strong {
+  color: #171717;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.home-metric-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.home-metric-change[data-trend="up"] {
+  color: #008525;
+}
+
+.home-metric-change[data-trend="down"] {
+  color: #dc2020;
 }
 
 .home-analytics-label,

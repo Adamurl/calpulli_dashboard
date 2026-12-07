@@ -3498,6 +3498,51 @@ tr[data-state="selected"] {
   stroke: #b3b3b3;
   stroke-dasharray: 2 3;
 }
+.trend-metric-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: stretch;
+  gap: 6px;
+  text-align: left;
+}
+.trend-metric-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.trend-metric-value {
+  color: #171717;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.trend-metric-change {
+  color: #626262;
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.trend-metric-change[data-trend="up"] {
+  color: #008525;
+}
+.trend-metric-change[data-trend="down"] {
+  color: #dc2020;
+}
+.trend-metric-row svg {
+  width: 78px;
+  max-width: 42%;
+  height: 28px;
+  margin-left: auto;
+  overflow: visible;
+  flex-shrink: 0;
+}
+.trend-metric-detail {
+  color: #626262;
+  font-size: 10px;
+}
 input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
@@ -3611,6 +3656,11 @@ input[type="checkbox"]:indeterminate::after {
 .request-stat {
   justify-content: center;
   text-align: center;
+}
+.request-stat.trend-metric-card {
+  text-align: left;
+  justify-content: center;
+  padding: 6px 14px;
 }
 .request-stat > div {
   min-width: 80px;
@@ -4198,7 +4248,7 @@ input[type="checkbox"]:indeterminate::after {
 
 .request-stats {
   grid-template-columns: 128px repeat(4, minmax(0, 1fr));
-  min-height: 59px;
+  min-height: 74px;
   gap: 8px;
   margin-bottom: 14px;
 }
@@ -4238,6 +4288,9 @@ input[type="checkbox"]:indeterminate::after {
   justify-content: flex-start;
   width: 100%;
   margin-top: 4px;
+}
+.trend-metric-card .stat-label {
+  justify-self: start;
 }
 .stat-current {
   stroke: #1695f7;
@@ -5458,8 +5511,13 @@ input[type="checkbox"]:indeterminate::after {
   white-space: nowrap;
 }
 .vendor-selection-bar .button {
-  min-height: 28px;
-  padding: 4px 8px;
+  min-height: 30px;
+  height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 18px;
+  background: #eeeeef;
+  box-shadow: none;
 }
 .workspace-table .table-filter-bar .search-field {
   min-width: 0;
@@ -5755,6 +5813,26 @@ input[type="checkbox"]:indeterminate::after {
   padding: 8px 12px;
   border-radius: 7px;
   font-size: 12px;
+}
+
+.vendor-stats {
+  min-height: 69px;
+  margin-bottom: 11px;
+}
+
+.vendor-stats .period-menu {
+  padding-block: 3.2px;
+}
+
+.vendor-stats .request-stat.trend-metric-card {
+  padding: 4.8px 11.2px;
+  gap: 4.8px;
+}
+
+.sidebar nav > .nav-item,
+.sidebar .module-nav-row .nav-item,
+.sidebar .sidebar-module-icon {
+  height: 31px;
 }
 .sidebar-module-menu .dropdown-menu-item[data-highlighted] {
   background: #292929;

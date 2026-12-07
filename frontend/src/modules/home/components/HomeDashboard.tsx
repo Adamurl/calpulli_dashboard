@@ -8,11 +8,6 @@ import type { Inquiry } from "../../presentations/types";
 import "../styles/home.css";
 
 const number = new Intl.NumberFormat("en-US");
-const percentage = new Intl.NumberFormat("en-US", {
-  style: "percent",
-  maximumFractionDigits: 1,
-  signDisplay: "exceptZero",
-});
 const homePeriods = ["Last 7 days", "Last 30 days", "This quarter"] as const;
 export type HomePeriod = (typeof homePeriods)[number];
 
@@ -30,20 +25,34 @@ type Count =
   | {
       kind: "ready";
       value: number;
-      comparison?: { daily: number[]; previous: number };
+      comparison?: {
+        daily: number[];
+        previousDaily: number[];
+        previous: number;
+        label: string;
+      };
     };
 
 export function homeCount(value: number | null): Count {
   return value === null ? { kind: "unavailable" } : { kind: "ready", value };
 }
 
-export function homeActivity(current: number[], previous: number[]): Count {
+export function homeActivity(
+  current: number[],
+  previous: number[],
+  label = "previous period",
+): Count {
   const sum = (values: number[]) =>
     values.reduce((total, value) => total + value, 0);
   return {
     kind: "ready",
     value: sum(current),
-    comparison: { daily: current, previous: sum(previous) },
+    comparison: {
+      daily: current,
+      previousDaily: previous,
+      previous: sum(previous),
+      label,
+    },
   };
 }
 
@@ -65,62 +74,63 @@ function CountValue({ count }: { count: Count }) {
   );
 }
 
-function Change({
-  current,
-  previous,
-  daily,
-}: {
-  current: number;
-  previous: number;
-  daily: number[];
-}) {
-  const difference = current - previous;
-  const label = previous
-    ? percentage.format(difference / previous)
-    : current
+function HomeMetricCard({ count }: { count: Count }) {
+  if (count.kind !== "ready" || !count.comparison) {
+    return (
+      <div className="home-metric-card">
+        <strong>
+          <CountValue count={count} />
+        </strong>
+      </div>
+    );
+  }
+  const difference = count.value - count.comparison.previous;
+  const trend = difference > 0 ? "up" : difference < 0 ? "down" : "flat";
+  const change = count.comparison.previous
+    ? `${difference > 0 ? "+" : ""}${number.format(Math.round((difference / count.comparison.previous) * 100))}%`
+    : count.value
       ? "New"
       : "";
-  const trend = difference > 0 ? "up" : difference < 0 ? "down" : "flat";
-  const description = previous
-    ? `${label} vs. the previous ${daily.length} days`
-    : current
-      ? `${number.format(current)} new in this period, zero in the previous period`
-      : "No activity in either period";
-  const pointCount = Math.min(6, daily.length);
-  const points = Array.from({ length: pointCount }, (_, index) => {
-    const start = Math.floor((index * daily.length) / pointCount);
-    const end = Math.floor(((index + 1) * daily.length) / pointCount);
-    const segment = daily.slice(start, end);
-    return segment.reduce((sum, value) => sum + value, 0) / segment.length;
-  });
-  if (points.length === 1) points.push(points[0]);
-  const maximum = Math.max(...points) || 1;
-  const line = points
+  const daily = count.comparison.daily;
+  const values = Array.from(
+    { length: Math.min(6, daily.length) },
+    (_, index) => {
+      const start = Math.floor((index * daily.length) / 6);
+      const end = Math.floor(((index + 1) * daily.length) / 6);
+      const segment = daily.slice(start, end);
+      return segment.reduce((sum, value) => sum + value, 0) / segment.length;
+    },
+  );
+  const maximum = Math.max(...values) || 1;
+  const points = values
     .map(
       (value, index) =>
-        `${1 + (index * 20) / (points.length - 1)},${10 - (value / maximum) * 8}`,
+        `${1 + (index * 20) / Math.max(1, values.length - 1)},${10 - (value / maximum) * 8}`,
     )
     .join(" ");
   return (
-    <span
-      className="home-change"
-      data-trend={trend}
-      title={description}
-      aria-label={description}
-      role="img"
-    >
-      <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
-        <polyline
-          points={line}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        />
-      </svg>
-      {label}
-    </span>
+    <div className="home-metric-card">
+      <strong>
+        <CountValue count={count} />
+      </strong>
+      <span
+        className="home-metric-change"
+        data-trend={trend}
+        title={`${change} ${count.comparison.label}`}
+      >
+        <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
+          <polyline
+            points={points}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </svg>
+        {change}
+      </span>
+    </div>
   );
 }
 
@@ -134,39 +144,49 @@ export function Home({
   newRequests,
   replyDescription,
   extra,
+  showPeriod = true,
 }: {
   search: ReactNode;
   period: HomePeriod;
   changePeriod: (period: HomePeriod) => void;
-  metrics: { label: string; page: Page; count: Count; scope?: string }[];
+  metrics: {
+    label: string;
+    page: Page;
+    count: Count;
+    scope?: string;
+    detail?: ReactNode;
+  }[];
   tasks: { awaitingReply: Count; newRequests: Count };
   navigate: (page: Page) => void;
   newRequests: () => void;
   replyDescription?: string;
   extra?: ReactNode;
+  showPeriod?: boolean;
 }) {
   return (
     <div className="home-overview">
       <div className="home-summary">
-        <label className="home-period">
-          <span className="sr-only">Analytics period</span>
-          <select
-            value={period}
-            onChange={(event) => {
-              const selected = homePeriods.find(
-                (option) => option === event.target.value,
-              );
-              if (selected) changePeriod(selected);
-            }}
-          >
-            {homePeriods.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </select>
-          <ChevronDown size={12} aria-hidden="true" />
-        </label>
+        {showPeriod && (
+          <label className="home-period">
+            <span className="sr-only">Analytics period</span>
+            <select
+              value={period}
+              onChange={(event) => {
+                const selected = homePeriods.find(
+                  (option) => option === event.target.value,
+                );
+                if (selected) changePeriod(selected);
+              }}
+            >
+              {homePeriods.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
+            </select>
+            <ChevronDown size={12} aria-hidden="true" />
+          </label>
+        )}
         <section className="home-analytics" aria-label="Workspace analytics">
-          {metrics.map(({ label, page, count, scope }) => (
+          {metrics.map(({ label, page, count, scope, detail }) => (
             <button
               className="home-analytics-item"
               key={page}
@@ -177,14 +197,8 @@ export function Home({
                 {label}
                 {scope && <span> · {scope}</span>}
               </span>
-              <span className="home-analytics-value">
-                <strong>
-                  <CountValue count={count} />
-                </strong>
-                {count.kind === "ready" && count.comparison && (
-                  <Change current={count.value} {...count.comparison} />
-                )}
-              </span>
+              <HomeMetricCard count={count} />
+              {detail && <small className="home-metric-detail">{detail}</small>}
             </button>
           ))}
         </section>

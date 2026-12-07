@@ -80,11 +80,29 @@ def read_index(
 
 
 def read_statistics(
-    session: Session, *, days: int, today: date | None = None
+    session: Session, *, days: int, comparison: str = "period", today: date | None = None
 ) -> PresentationStatistics:
     end_date = today if today is not None else datetime.now(REPORTING_ZONE).date()
-    first_day = end_date - timedelta(days=days * 2 - 1)
-    lower = datetime.combine(first_day, time.min, tzinfo=REPORTING_ZONE)
+    if comparison == "ytd":
+        days = end_date.timetuple().tm_yday
+        current_start = end_date.replace(month=1, day=1)
+        try:
+            previous_end = end_date.replace(year=end_date.year - 1)
+        except ValueError:
+            previous_end = end_date.replace(year=end_date.year - 1, day=28)
+        previous_start = previous_end.replace(month=1, day=1)
+    else:
+        current_start = end_date - timedelta(days=days - 1)
+    if comparison == "year":
+        try:
+            previous_end = end_date.replace(year=end_date.year - 1)
+        except ValueError:
+            previous_end = end_date.replace(year=end_date.year - 1, day=28)
+        previous_start = previous_end - timedelta(days=days - 1)
+    elif comparison != "ytd":
+        previous_end = current_start - timedelta(days=1)
+        previous_start = previous_end - timedelta(days=days - 1)
+    lower = datetime.combine(min(current_start, previous_start), time.min, tzinfo=REPORTING_ZONE)
     upper = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=REPORTING_ZONE)
     local_day = cast(func.timezone(REPORTING_ZONE.key, PresentationRequest.received_at), Date)
     rows = session.execute(
@@ -97,14 +115,21 @@ def read_statistics(
         for key in ("presentations", "reviewing", "booked", "completed")
     ]
     for received_day, status, count in rows:
-        position = (received_day - first_day).days
+        if previous_start <= received_day <= previous_end:
+            previous_position = (received_day - previous_start).days
+            current_period = False
+        elif current_start <= received_day <= end_date:
+            previous_position = (received_day - current_start).days
+            current_period = True
+        else:
+            continue
         for metric in metrics:
             if metric.key == "presentations" or metric.key == status:
-                values = metric.previous if position < days else metric.current
-                values[position % days] += count
+                values = metric.current if current_period else metric.previous
+                values[previous_position] += count
     return PresentationStatistics(
         days=days,
-        start_date=end_date - timedelta(days=days - 1),
+        start_date=current_start,
         end_date=end_date,
         metrics=metrics,
     )

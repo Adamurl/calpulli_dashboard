@@ -451,13 +451,15 @@ def test_vendor_statistics_cover_year_and_table_search_is_paginated(
         stats = client.get(stats_url, params={"event_year": 2026}, headers=headers)
         assert stats.json() == {
             "total_vendors": 2,
+            "previous_vendors_as_of": 0,
             "total_paid": 125.5,
-            "requested_spots": 5,
+            "requested_spots": None,
             "assigned_spots": 3,
         }
         stats = client.get(stats_url, params={"event_year": 2027}, headers=headers)
         assert stats.json() == {
             "total_vendors": 1,
+            "previous_vendors_as_of": 0,
             "total_paid": None,
             "requested_spots": None,
             "assigned_spots": None,
@@ -854,7 +856,7 @@ def test_bulk_profile_edits_are_atomic_and_preserve_imported_history(
             client.get(f"{API}/statistics", params=params, headers=headers).json()[
                 "requested_spots"
             ]
-            == 5
+            is None
         )
         assert (
             client.post(

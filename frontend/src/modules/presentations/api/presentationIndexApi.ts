@@ -79,9 +79,10 @@ export async function fetchPresentationIndex(
 export async function fetchPresentationStatistics(
   days: number,
   signal: AbortSignal,
+  comparison: "period" | "year" = "period",
 ): Promise<Analytics> {
   const response = await apiFetch(
-    `/api/v1/presentations/statistics?days=${days}`,
+    `/api/v1/presentations/statistics?days=${days}&comparison=${comparison}`,
     { signal },
   );
   const data = analyticsSchema.parse(await response.json());

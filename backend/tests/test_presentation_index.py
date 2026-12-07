@@ -181,7 +181,7 @@ def test_index_and_statistics_have_separate_authenticated_contracts(staff_auth, 
                 "index",
                 dict(limit=10, offset=0, q="", status=None, sort="received_desc"),
             ),
-            ("statistics", {"days": 7}),
+            ("statistics", {"days": 7, "comparison": "period"}),
         ]
         for path in [
             "/index?sort=event_date",

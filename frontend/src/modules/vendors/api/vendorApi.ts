@@ -28,13 +28,22 @@ export const vendorStages = {
 
 const count = z.number().int().nonnegative();
 
+export async function fetchVendorStatistics(
+  year: VendorYear,
+  signal: AbortSignal,
+) {
+  const response = await apiFetch(vendorStatisticsPath(year), { signal });
+  return vendorStatsSchema.parse(await response.json());
+}
+
 export async function fetchVendorActivity(
   year: VendorYear,
   days: number,
   signal: AbortSignal,
+  comparison: "period" | "year" = "period",
 ) {
   const response = await apiFetch(
-    `${vendorIndexPath}/activity?event_year=${year}&days=${days}`,
+    `${vendorIndexPath}/activity?event_year=${year}&days=${days}&comparison=${comparison}`,
     { signal },
   );
   const series = z.array(count).length(days);
@@ -64,6 +73,7 @@ export const vendorListSchema = z.object({
 });
 export const vendorStatsSchema = z.object({
   total_vendors: count,
+  previous_vendors_as_of: count,
   total_paid: z.number().nullable(),
   requested_spots: count.nullable(),
   assigned_spots: count.nullable(),
