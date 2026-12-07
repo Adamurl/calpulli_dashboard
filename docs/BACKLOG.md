@@ -44,7 +44,7 @@ Verify saved-template reload, no-op and stale saves, preserved drafts after erro
 
 Before mass email, verify a reviewed sender and recipient, real provider acceptance and mailbox receipt, worker hosting, campaign selection, and provider rejection/uncertainty recovery. Broader arbitrary-contact bulk campaigns need a defined audience, suppression and unsubscribe policy, and delivery rules beyond current vendor invitations.
 
-File attachments remain local selections. Before persistence or delivery, define private storage, access, supported types, size and provider limits, lifecycle, and deletion. Acceptance emails need explicit audience and decision rules; invitation delivery must never imply vendor acceptance.
+File attachments remain local selections. Before persistence or delivery, define private storage, access, supported types, size and provider limits, lifecycle, and deletion. The December 6 request specifies editable staff review for acceptance letters; provider-backed delivery, sent status, and retries remain open. Invitation delivery must never imply vendor acceptance.
 
 Acceptance: PostgreSQL and browser evidence plus the separately authorized single-email checklist in [outreach operations](mny/outreach-operations.md). No automatic resend after ambiguous provider acceptance.
 
@@ -68,9 +68,9 @@ Acceptance: documented target review, observed recovery results, and explicit au
 
 ## B07 Vendor decisions and spot assignments
 
-Status: open; reversal policy needs decision.
+Status: open; acceptance-letter delivery and spot assignment remain open.
 
-Single and bulk status edits and vendor milestone history already exist. Verify PostgreSQL conflict handling and repeated-action behavior. Decide how staff reverse decisions and how declined applications appear. Keep decisions, payment, assignments, and email outcomes independent.
+Single and bulk status edits and vendor milestone history already exist. Staff can reverse decisions from the three-dot menu, and accepted vendors can open an editable acceptance email draft. Decide how declined applications appear and add durable, provider-backed letter delivery with status and recovery. Keep decisions, payment, assignments, and email outcomes independent.
 
 Add staff spot-assignment workflows using year-scoped inventory. Define capacity, unavailable spots, concurrent assignment conflicts, payment interactions, and before/after assignment milestones. Existing inventory reads and historical links are not an editable assignment workflow.
 
@@ -78,9 +78,9 @@ Acceptance: transaction-safe assignment changes, stable audit events, conflict t
 
 ## B08 Event workspace and map
 
-Status: needs decision.
+Status: open; rolling 30-day year-over-year signup trends are implemented, and a year-to-date view remains open.
 
-Keep Mexica New Year as an event workspace. Build a year-scoped overview with application totals and signup trends using available data. Add an event map once layout and coordinates are supplied; distinguish available, assigned, and unavailable spots and link assignments to vendors. Add event email and outstanding follow-ups after B03 defines matching.
+Keep Mexica New Year as an event workspace. The Applications page compares the selected event year’s total with prior-year applications through the same date. Add a year-to-date view for application totals and trends. Add an event map once layout and coordinates are supplied; distinguish available, assigned, and unavailable spots and link assignments to vendors. Add event email and outstanding follow-ups after B03 defines matching.
 
 Define volunteer, dancer, parking, Día de Muertos, participant, and logistics workflows before adding modules. Consider a cross-event Vendors section only when another event needs it. A shared vendor profile must keep event-specific applications, decisions, payments, and assignments separate.
 
