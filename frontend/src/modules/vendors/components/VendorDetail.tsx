@@ -169,9 +169,13 @@ export function VendorRecord({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [letterOpen, setLetterOpen] = useState(false);
+  const [letterSubject, setLetterSubject] = useState("");
+  const [letterBody, setLetterBody] = useState("");
   const decision = record(vendor.responses.decision);
   const legacy = record(vendor.responses.legacy_vendor);
   const staff = record(vendor.responses.staff_details);
+  const assumedPaidInFull = staff.assumed_paid_in_full === true;
   const submitted = timestamp(vendor.submitted_at ?? legacy.submitted_at);
   const accepted = timestamp(legacy.acceptance_email_sent_at);
   const importedNotes = [
@@ -262,6 +266,13 @@ export function VendorRecord({
         vendor.requested_spot_count);
   const merchandise = optionalText(
     text(vendor.responses.merchandise ?? legacy.merchandise),
+  );
+  const tribalAffiliation = optionalText(
+    text(
+      vendor.responses.tribal_affiliation ??
+        legacy.tribal_affiliation ??
+        legacy.tribe,
+    ),
   );
   const links = [
     {
@@ -451,6 +462,26 @@ export function VendorRecord({
     }
   }
 
+  function openDecisionDraft() {
+    const year = vendor.event_year;
+    const name = contactName ?? "Vendor";
+    const business = optionalText(vendor.business_name) ?? "your business";
+    const accepted = vendor.stage === "accepted";
+    setLetterSubject(
+      accepted
+        ? `Application accepted for Mexica New Year ${year}`
+        : `Mexica New Year ${year} application update`,
+    );
+    setLetterBody(
+      accepted
+        ? `Hello ${name},\n\nWe are pleased to let you know that ${business} has been accepted as a vendor for Mexica New Year ${year}.\n\nWe will follow up with additional event details.\n\nBest,\nMexica New Year team`
+        : `Hello ${name},\n\nWe are writing about your application for Mexica New Year ${year}.\n\nBest,\nMexica New Year team`,
+    );
+    setLetterOpen(true);
+  }
+
+  const acceptanceMailto = `mailto:${encodeURIComponent(contactEmail ?? "")}?subject=${encodeURIComponent(letterSubject)}&body=${encodeURIComponent(letterBody)}`;
+
   return (
     <div className="detail-page live-detail vendor-detail">
       <div className="detail-grid">
@@ -489,7 +520,7 @@ export function VendorRecord({
               </span>
               <h3>
                 {vendor.stage === "accepted"
-                  ? "Accepted"
+                  ? "Notify approval"
                   : vendor.stage === "declined"
                     ? "Denied"
                     : vendor.stage === "hold"
@@ -509,43 +540,57 @@ export function VendorRecord({
                 <DropdownMenuContent aria-label="Application actions">
                   <DropdownMenuItem
                     className="dropdown-menu-item"
+                    disabled={saving || vendor.stage === "accepted"}
+                    onClick={() => void decide("accepted")}
+                  >
+                    Accepted
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="dropdown-menu-item"
                     disabled={saving || vendor.stage === "hold"}
                     onClick={() => void decide("hold")}
                   >
                     Hold
                   </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <button
-                type="button"
-                className="button vendor-decision-button"
-                disabled={saving || vendor.stage === "accepted"}
-                onClick={() => void decide("accepted")}
-              >
-                <Check size={14} aria-hidden="true" /> Accept
-              </button>
-              <button
-                type="button"
-                className="button vendor-decision-button"
-                disabled={saving || vendor.stage === "declined"}
-                onClick={() => void decide("declined")}
-              >
-                <X size={14} aria-hidden="true" /> Deny
-              </button>
-              <DropdownMenu>
-                <DropdownMenuTrigger className="button primary vendor-letter-button">
-                  <Mail size={14} aria-hidden="true" /> Send letter
-                  <ChevronDown size={13} aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" aria-label="Decision letter">
-                  <DropdownMenuItem className="dropdown-menu-item" disabled>
-                    Send acceptance letter
-                  </DropdownMenuItem>
-                  <DropdownMenuItem className="dropdown-menu-item" disabled>
-                    Send denial letter
+                  <DropdownMenuItem
+                    className="dropdown-menu-item"
+                    disabled={saving || vendor.stage === "declined"}
+                    onClick={() => void decide("declined")}
+                  >
+                    Denied
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              {(vendor.stage === "applied" || vendor.stage === "unknown") && (
+                <>
+                  <button
+                    type="button"
+                    className="button vendor-decision-button"
+                    disabled={saving}
+                    onClick={() => void decide("accepted")}
+                  >
+                    <Check size={14} aria-hidden="true" /> Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="button vendor-decision-button"
+                    disabled={saving}
+                    onClick={() => void decide("declined")}
+                  >
+                    <X size={14} aria-hidden="true" /> Deny
+                  </button>
+                </>
+              )}
+              {vendor.stage !== "applied" && vendor.stage !== "unknown" && (
+                <button
+                  type="button"
+                  className="button primary vendor-letter-button"
+                  disabled={!contactEmail}
+                  onClick={openDecisionDraft}
+                >
+                  <Mail size={14} aria-hidden="true" /> Send email
+                </button>
+              )}
             </div>
           </section>
           {!editOpen && !sectionEdit && !categoryChanged && error && (
@@ -567,6 +612,9 @@ export function VendorRecord({
               <p className="vendor-business-description">
                 {merchandise ?? "-"}
               </p>
+              {tribalAffiliation && (
+                <FactRows rows={[["Tribal affiliation", tribalAffiliation]]} />
+              )}
             </section>
             <section className="card detail-facts" aria-label="Payment">
               <div className="vendor-payment-heading">
@@ -597,7 +645,17 @@ export function VendorRecord({
                 <div className="vendor-payment-paid">
                   <span className="vendor-payment-label">Paid</span>
                   <span />
-                  <span>{displayCents(paidCents)}</span>
+                  <span
+                    title={
+                      assumedPaidInFull
+                        ? "Historical payment assumed paid in full per staff instruction; exact amount was not recorded."
+                        : undefined
+                    }
+                  >
+                    {assumedPaidInFull
+                      ? "Paid in full (assumed)"
+                      : displayCents(paidCents)}
+                  </span>
                   <div className="vendor-payment-control">
                     {paidCents !== null &&
                     (paidCents > 0 ||
@@ -967,6 +1025,42 @@ export function VendorRecord({
           saving={saving}
           error={error}
         />
+      )}
+      {letterOpen && (
+        <Modal title="Review email" close={() => setLetterOpen(false)} wide>
+          <div className="composer-body vendor-letter-form">
+            <label>
+              To
+              <input value={contactEmail ?? ""} readOnly />
+            </label>
+            <label>
+              Subject
+              <input
+                value={letterSubject}
+                onChange={(event) => setLetterSubject(event.target.value)}
+              />
+            </label>
+            <label>
+              Message
+              <textarea
+                rows={12}
+                value={letterBody}
+                onChange={(event) => setLetterBody(event.target.value)}
+              />
+            </label>
+            <p className="muted">
+              Review and edit this draft before opening it in your email app.
+            </p>
+          </div>
+          <div className="modal-footer">
+            <button className="button" onClick={() => setLetterOpen(false)}>
+              Cancel
+            </button>
+            <a className="button primary" href={acceptanceMailto}>
+              Open editable email draft
+            </a>
+          </div>
+        </Modal>
       )}
       {categoryChanged && (
         <EditConfirmationBar
