@@ -116,6 +116,49 @@ def outcome(factory, job_id):
         return session.scalar(select(OutreachDelivery).where(OutreachDelivery.job_id == job_id))
 
 
+@pytest.mark.integration
+def test_batch_of_100_resumes_and_reports_each_delivery(job_setup, staff_auth):
+    factory, settings, seed = job_setup
+    seeded = [seed() for _ in range(100)]
+    vendors = [item[0] for item in seeded]
+    payload = seeded[0][2].model_copy(update={"vendor_ids": [vendor.id for vendor in vendors]})
+    config = Settings(_env_file=None, **(settings.model_dump() | staff_auth("staff-token")))
+    app = create_app(config)
+    provider = Provider()
+    with TestClient(app) as client:
+        app.state.email_provider = provider
+        route = "/api/v1/mny/outreach/jobs"
+        response = client.post(route, headers=HEADERS, json=payload.model_dump(mode="json"))
+        assert response.status_code == 201
+        job_id = response.json()["id"]
+        assert response.json()["counts"]["queued"] == 100
+        for _ in range(37):
+            assert run_once(factory, provider, settings)
+        progress = client.get(f"{route}/{job_id}", headers=HEADERS).json()
+        assert progress["counts"]["sent"] == 37
+        assert progress["counts"]["queued"] == 63
+        for _ in range(63):
+            assert run_once(factory, provider, settings)
+        assert not run_once(factory, provider, settings)
+        progress = client.get(f"{route}/{job_id}", headers=HEADERS).json()
+        assert progress["status"] == "complete"
+        assert progress["counts"] == {
+            "queued": 0,
+            "claimed": 0,
+            "sent": 100,
+            "failed": 0,
+            "uncertain": 0,
+        }
+        outcomes = client.get(f"{route}/{job_id}/items?limit=100", headers=HEADERS).json()
+        assert outcomes["total"] == 100
+        assert {item["vendor_id"] for item in outcomes["items"]} == {
+            str(vendor.id) for vendor in vendors
+        }
+        assert all(item["status"] == "sent" and item["attempts"] == 1 for item in outcomes["items"])
+        assert len(provider.messages) == 100
+        assert len({message.recipient_email for message in provider.messages}) == 100
+
+
 @pytest.mark.parametrize("path", ["", f"/{uuid4()}", f"/{uuid4()}/items"])
 def test_job_routes_require_staff(staff_auth, path):
     app = create_app(

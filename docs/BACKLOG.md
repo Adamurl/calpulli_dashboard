@@ -44,9 +44,11 @@ Verify saved-template reload, no-op and stale saves, preserved drafts after erro
 
 Before mass email, verify a reviewed sender and recipient, real provider acceptance and mailbox receipt, worker hosting, campaign selection, and provider rejection/uncertainty recovery. Broader arbitrary-contact bulk campaigns need a defined audience, suppression and unsubscribe policy, and delivery rules beyond current vendor invitations.
 
+Add an explicitly selected current-applicant audience and stage-appropriate messages; the existing invitation audience covers eligible past vendors without a current application. Choose and document a low-volume worker hosting approach, monitoring, and an operator workflow for failed and uncertain deliveries. Preserve single-recipient test sends when live batches are enabled; review any retry or dead-letter recovery against provider evidence before resending.
+
 File attachments remain local selections. Before persistence or delivery, define private storage, access, supported types, size and provider limits, lifecycle, and deletion. The December 6 request specifies editable staff review for acceptance letters; provider-backed delivery, sent status, and retries remain open. Invitation delivery must never imply vendor acceptance.
 
-Acceptance: PostgreSQL and browser evidence plus the separately authorized single-email checklist in [outreach operations](mny/outreach-operations.md). No automatic resend after ambiguous provider acceptance.
+Acceptance: PostgreSQL and browser evidence for applicant selection, test sends, bounded retries, and recovery; a reviewed hosting and monitoring procedure; plus the separately authorized single-email checklist in [outreach operations](mny/outreach-operations.md). No automatic resend after ambiguous provider acceptance. Dependencies: B03 for reply matching; B06 for hosting and operational ownership.
 
 ## B05 Staff roles, audit coverage, and data policy
 
