@@ -1,5 +1,6 @@
 export type Page =
   | "Home"
+  | "MNY"
   | "Presentations"
   | "Inbox"
   | "Drafts"

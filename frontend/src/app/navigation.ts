@@ -2,12 +2,13 @@ import type { Page } from "./types";
 
 export const pagePaths = {
   Home: "/",
+  MNY: "/mexica-new-year",
   Inbox: "/inbox",
   Presentations: "/presentations",
   Drafts: "/presentations/drafts",
   Clients: "/presentations/clients",
   Templates: "/presentations/templates",
-  Vendors: "/mexica-new-year/vendors",
+  Vendors: "/mexica-new-year/applications",
   Assignments: "/mexica-new-year/assignments",
   Outreach: "/mexica-new-year/outreach",
   Settings: "/settings",
@@ -22,7 +23,7 @@ export const mexicaNewYearPages: Page[] = [
   "Outreach",
 ];
 const aliases = new Map<string, Page>([
-  ["/mexica-new-year", "Vendors"],
+  ["/mexica-new-year/vendors", "Vendors"],
   ["/drafts", "Drafts"],
   ["/clients", "Clients"],
   ["/templates", "Templates"],
@@ -86,7 +87,7 @@ export const defaultVendorRoute: VendorRoute = {
 };
 
 const vendorPathPattern =
-  /^\/mexica-new-year\/vendors(?:\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?\/?$/i;
+  /^\/mexica-new-year\/(?:applications|vendors)(?:\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?\/?$/i;
 
 export function vendorPath({ year, id, bulkIds }: VendorRoute): string {
   if (bulkIds) {

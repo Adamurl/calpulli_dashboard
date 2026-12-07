@@ -12,6 +12,7 @@ import {
   X,
   ArrowUpRight,
   Home as HomeIcon,
+  Sun as SunIcon,
   FileText,
   Inbox as InboxIcon,
   Mail,
@@ -72,6 +73,7 @@ function loadWorkspace(): Workspace {
 }
 const pageIcons = {
   Home: HomeIcon,
+  MNY: SunIcon,
   Presentations: FileText,
   Inbox: InboxIcon,
   Drafts: Mail,
@@ -504,7 +506,7 @@ function WorkspaceApp() {
               );
             }}
           />
-        ) : page === "Home" ? (
+        ) : page === "Home" || page === "MNY" ? (
           <DemoHome
             items={activeItems}
             vendorYear={vendor.year}

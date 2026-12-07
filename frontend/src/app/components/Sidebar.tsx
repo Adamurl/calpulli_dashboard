@@ -64,7 +64,7 @@ function SidebarModuleMenu({
             onClick={() => navigate(child)}
           >
             {child === "Vendors"
-              ? "Vendor Applications"
+              ? "Applications"
               : child === "Assignments"
                 ? "Spot Assignments"
                 : child === "Outreach"
@@ -101,7 +101,7 @@ export function Sidebar({
   close: () => void;
   collapsed: boolean;
 }) {
-  const mnyActive = mexicaNewYearPages.includes(page);
+  const mnyActive = page === "MNY" || mexicaNewYearPages.includes(page);
   const mnyOpen = mnyActive && (!collapsed || open);
   const [account, setAccount] = useState(false);
   const childActive = presentationChildren.includes(page);
@@ -224,12 +224,15 @@ export function Sidebar({
             </Collapsible>
           )}
           {collapsed && !open ? (
-            <SidebarModuleMenu
-              label="Mexica New Year"
-              active={mnyActive}
-              children={mexicaNewYearPages}
-              navigate={navigate}
-            />
+            <button
+              className={`nav-item sidebar-module-icon ${mnyActive ? "active" : ""}`}
+              aria-label="Mexica New Year"
+              title="Mexica New Year"
+              aria-current={page === "MNY" ? "page" : undefined}
+              onClick={() => navigate("MNY")}
+            >
+              <Sun size={16} />
+            </button>
           ) : (
             <Collapsible className="mny-module" open={mnyOpen}>
               <div className="module-nav-row">
@@ -241,7 +244,7 @@ export function Sidebar({
                   aria-controls="mny-tools"
                   onClick={() => {
                     if (collapsed) close();
-                    navigate("Vendors");
+                    navigate("MNY");
                   }}
                 >
                   <Sun size={16} />
@@ -273,7 +276,7 @@ export function Sidebar({
                   >
                     <span>
                       {child === "Vendors"
-                        ? "Vendor Applications"
+                        ? "Applications"
                         : child === "Assignments"
                           ? "Spot Assignments"
                           : child === "Outreach"

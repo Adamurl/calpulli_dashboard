@@ -46,6 +46,7 @@ import { SettingsPage } from "../../modules/settings/pages/SettingsPage";
 
 const icons = {
   Home,
+  MNY: Sun,
   Presentations: FileText,
   Inbox,
   Drafts: Mail,
@@ -241,7 +242,7 @@ export function LiveWorkspace({
       <main className="workspace">
         {!(page === "Vendors" && vendor.bulkIds) && (
           <header
-            className={`topbar ${!detail && page === "Templates" ? "templates-topbar" : ""}${page === "Home" ? " home-topbar" : ""}`}
+            className={`topbar ${!detail && page === "Templates" ? "templates-topbar" : ""}${page === "Home" || page === "MNY" ? " home-topbar" : ""}`}
           >
             <div>
               <button
@@ -262,8 +263,10 @@ export function LiveWorkspace({
                     presentation.
                   </p>
                 </div>
-              ) : page === "Home" ? (
-                <h1 className="sr-only">Home</h1>
+              ) : page === "Home" || page === "MNY" ? (
+                <h1 className="sr-only">
+                  {page === "MNY" ? "Mexica New Year" : "Home"}
+                </h1>
               ) : page === "Vendors" && vendor.bulkIds ? null : (
                 <div className="topbar-page-heading">
                   {(detail ||
@@ -324,10 +327,11 @@ export function LiveWorkspace({
           detailView
         ) : page === "Clients" ? (
           <Clients items={items} open={open} live />
-        ) : page === "Home" ? (
+        ) : page === "Home" || page === "MNY" ? (
           <LiveHome
             key={vendor.year}
             vendorYear={vendor.year}
+            mny={page === "MNY"}
             navigate={(next) => {
               setNewRequestsOnly(false);
               go(next);
