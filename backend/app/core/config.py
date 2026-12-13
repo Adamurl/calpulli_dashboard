@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     email_allow_custom_test_recipients: bool = False
     email_test_recipient: str | None = None
     email_send_again_token: SecretStr | None = Field(default=None, min_length=32)
+    booking_code_secret: SecretStr | None = Field(default=None, min_length=32)
+    booking_public_origin: str | None = None
+    resend_api_key: SecretStr | None = Field(default=None, min_length=1)
+    resend_verification_sender: str | None = None
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None

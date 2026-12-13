@@ -4,6 +4,7 @@ from app.api.auth import router as auth_router
 from app.integrations.wix import router as wix_router
 from app.modules.contact_messages.router import router as contact_messages_router
 from app.modules.health.router import router as health_router
+from app.modules.mny.booking_access import router as booking_access_router
 from app.modules.mny.outreach import router as mny_outreach_router
 from app.modules.mny.outreach_jobs import jobs_router
 from app.modules.mny.outreach_templates import router as outreach_templates_router
@@ -19,6 +20,7 @@ router.include_router(auth_router)
 router.include_router(health_router)
 router.include_router(presentations_router)
 router.include_router(mny_router)
+router.include_router(booking_access_router)
 router.include_router(mny_outreach_router)
 router.include_router(outreach_templates_router)
 router.include_router(jobs_router)
