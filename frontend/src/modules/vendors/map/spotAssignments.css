@@ -1,0 +1,339 @@
+.spot-map-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.spot-map-toolbar p,
+.spot-details p {
+  margin-top: 6px;
+  color: #777;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.spot-inventory-message {
+  margin: 16px 0;
+  color: #666;
+  font-size: 12px;
+}
+.list-page.spot-page {
+  padding-inline: 22px;
+  padding-bottom: 12px;
+  box-sizing: border-box;
+  height: calc(100dvh - 59px);
+  display: flex;
+  flex-direction: column;
+}
+.spot-map-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-rows: minmax(0, 1fr) 56px;
+  column-gap: 16px;
+}
+.spot-map-grid > [aria-label="Vendor spot map"] {
+  grid-area: 1 / 1;
+}
+.spot-map-grid > [aria-label="Accepted vendor list"] {
+  grid-area: 1 / 2 / 3 / 3;
+}
+.spot-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.spot-map-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.spot-map-toolbar {
+  flex: 0 0 36px;
+  height: 36px;
+  margin-bottom: 8px;
+  padding: 0;
+}
+.spot-vendors-card .table-filter-bar {
+  box-sizing: border-box;
+  flex: 0 0 36px;
+  height: 36px;
+}
+.spot-map-toolbar h3,
+.spot-details h3 {
+  font-size: 13px;
+  font-weight: 650;
+}
+.spot-map-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.spot-map-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.spot-help-trigger {
+  display: inline-flex;
+  align-items: center;
+  color: #777;
+  border-radius: 50%;
+}
+.spot-help-trigger:hover,
+.spot-help-trigger:focus-visible {
+  color: #222;
+}
+.spot-help-trigger:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+.spot-help-positioner {
+  z-index: 30;
+}
+.spot-help-card {
+  width: 240px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: var(--shadow);
+  color: #333;
+  font-size: 12px;
+}
+.spot-help-card p {
+  margin-top: 9px;
+  color: #666;
+  line-height: 1.4;
+}
+.spot-help-shortcut {
+  margin-top: 10px;
+}
+.spot-help-shortcut p {
+  margin: 0 0 5px;
+}
+.spot-map-controls .button,
+.spot-map-controls .icon-button {
+  min-height: 30px;
+  height: 30px;
+  border: 0;
+  background: #eeeeef;
+  box-shadow: none;
+}
+.spot-map-controls .spot-reset {
+  border-radius: 18px;
+}
+.spot-zoom-group {
+  display: flex;
+}
+.spot-zoom-group .icon-button {
+  width: 34px;
+  border-radius: 18px 0 0 18px;
+}
+.spot-zoom-group .icon-button + .icon-button {
+  border-radius: 0 18px 18px 0;
+}
+.spot-map-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #e8e8e8;
+  scrollbar-width: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.spot-map-skeleton {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  border-radius: 0;
+}
+.spot-map-viewport.is-loading .spot-map {
+  visibility: hidden;
+}
+.spot-map-viewport.is-loading {
+  pointer-events: none;
+}
+.spot-map-viewport.has-error .spot-map {
+  filter: blur(5px);
+  pointer-events: none;
+}
+.spot-map-error {
+  position: sticky;
+  top: 40%;
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 90%;
+  margin: 0 auto -5rem;
+  padding: 1rem 1.25rem;
+  border-radius: 0.5rem;
+  background: white;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 18%);
+  text-align: center;
+}
+.spot-map-error p {
+  margin: 0 0 0.75rem;
+}
+.spot-map-viewport::-webkit-scrollbar {
+  display: none;
+}
+.spot-map-viewport:active {
+  cursor: grabbing;
+}
+.spot-map {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+.spot-marker {
+  cursor: pointer;
+  outline: none;
+}
+.spot-marker rect {
+  fill: #fff;
+  stroke: none;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 30%));
+}
+.spot-marker text {
+  fill: #1f2937;
+  font-weight: 700;
+  pointer-events: none;
+}
+.spot-marker.assigned rect {
+  fill: #d1fae5;
+}
+.spot-marker.unavailable rect {
+  fill: #fee2e2;
+}
+.spot-marker.unknown rect {
+  fill: #e5e7eb;
+}
+.spot-marker.selected rect,
+.spot-marker:focus-visible rect {
+  stroke: #2563eb;
+  stroke-width: 4;
+}
+.spot-map-legend {
+  grid-area: 2 / 1;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 0;
+  color: #666;
+  font-size: 11px;
+}
+.spot-map-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.spot-map-legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid #64748b;
+  background: white;
+}
+.spot-map-legend i.assigned {
+  background: #d1fae5;
+  border-color: #059669;
+}
+.spot-map-legend i.unavailable {
+  background: #fee2e2;
+  border-color: #dc2626;
+}
+.spot-map-legend i.unknown {
+  background: #e5e7eb;
+  border-color: #6b7280;
+}
+.spot-details {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: min(240px, 70%);
+  max-height: 70%;
+  overflow: auto;
+  padding: 14px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.spot-vendors-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.workspace-table.spot-vendors-card .table-scroll {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+}
+.spot-vendors-card .data-pagination {
+  box-sizing: border-box;
+  flex: 0 0 56px;
+  min-height: 56px;
+  flex-wrap: wrap;
+}
+.spot-details dl {
+  margin: 16px 0 0;
+}
+.spot-details dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 11px 0;
+  font-size: 12px;
+}
+.spot-details dt {
+  color: #777;
+}
+.spot-details dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.spot-status {
+  text-transform: capitalize;
+}
+@media (max-width: 800px) {
+  .list-page.spot-page {
+    height: auto;
+  }
+  .spot-map-grid {
+    flex: none;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto;
+    height: auto;
+  }
+  .spot-map-grid > [aria-label="Vendor spot map"] {
+    grid-area: 1 / 1;
+  }
+  .spot-map-legend {
+    grid-area: 2 / 1;
+    min-height: 56px;
+  }
+  .spot-map-grid > [aria-label="Accepted vendor list"] {
+    grid-area: 3 / 1;
+  }
+  .spot-panel {
+    height: 550px;
+  }
+}

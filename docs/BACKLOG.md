@@ -80,13 +80,21 @@ Acceptance: transaction-safe assignment changes, stable audit events, conflict t
 
 ## B08 Event workspace and map
 
-Status: open; rolling 30-day year-over-year signup trends are implemented, and a year-to-date view remains open.
+Status: open; the legacy spot map and rolling 30-day year-over-year signup trends are implemented locally. Layout confirmation and a year-to-date view remain open.
 
-Keep Mexica New Year as an event workspace. The Applications page compares the selected event year’s total with prior-year applications through the same date. Add a year-to-date view for application totals and trends. Add an event map once layout and coordinates are supplied; distinguish available, assigned, and unavailable spots and link assignments to vendors. Add event email and outstanding follow-ups after B03 defines matching.
+The initial map reuses the layout and background from the [legacy MNY vendor dashboard](https://github.com/Adamurl/MNY-vendor-dashboard), matches labels to the year-scoped spots API, and treats missing inventory as unknown. Confirm that the layout applies to each event year. Spot editing and saved assignments remain under B07.
+
+Yearly layout request (December 13, 2026): staff will prepare layouts in Figma and code, not through a dashboard editor or copy feature. Store each year's map and spot geometry independently, and render the selected year's saved data. Staff can assign vendors for the new year through B07 and inspect vendors recorded for a spot in past years. Decide how to retire a spot with existing assignments or holds without losing history, and how to handle conflicting historical assignment sources.
+
+Yearly layout acceptance: load reviewed layout data for each year and render it with that year's inventory and recorded vendors. Later-year changes leave earlier maps and assignments intact. The map and booking availability use the same inventory; changes coordinate with active holds and assignments. Verify 2026 and 2027 isolation, historical shared assignments, missing inventory, and concurrent booking conflicts. Dependencies: reviewed 2026 source map and inventory, B07 assignment rules, and a tested database migration. A backlog entry does not authorize changes to a shared database.
+
+The map's top bar displays the Applications page's selected-year metrics: applications, total paid, requested spots, and assigned spots.
+
+Keep Mexica New Year as an event workspace. The Applications page compares the selected event year’s total with prior-year applications through the same date. Add a year-to-date view for application totals and trends. Confirm authoritative map coordinates and add links to vendor records. Add event email and outstanding follow-ups after B03 defines matching.
 
 Define volunteer, dancer, parking, Día de Muertos, participant, and logistics workflows before adding modules. Consider a cross-event Vendors section only when another event needs it. A shared vendor profile must keep event-specific applications, decisions, payments, and assignments separate.
 
-Acceptance: agreed event workflows, accessible overview, and authoritative map/inventory data. Dependencies: B03 and B07 where applicable.
+Acceptance: the initial map displays the reviewed layout, supports accessible spot selection and details, and accurately represents available inventory or its absence. Full event workspace acceptance requires agreed workflows and authoritative map/inventory data. Dependencies: source layout review; B03 and B07 where applicable.
 
 ## B09 Presentation scheduling and coordination
 

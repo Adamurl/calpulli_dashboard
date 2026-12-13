@@ -32,6 +32,7 @@ import type {
 import { mexicaNewYearPages } from "../navigation";
 import type { VendorRoute } from "../navigation";
 import { VendorsWorkspace } from "../../modules/vendors/pages/VendorsWorkspace";
+import { SpotAssignments } from "../../modules/vendors/map/SpotAssignments";
 import { Sidebar } from "./Sidebar";
 import { LivePresentationIndex } from "../../modules/presentations/pages/PresentationIndexPage";
 import { fetchPresentationIndex } from "../../modules/presentations/api/presentationIndexApi";
@@ -101,6 +102,10 @@ export function LiveWorkspace({
   const [exportTarget, setExportTarget] = useState<HTMLDivElement | null>(null);
   const [headerActions, setHeaderActions] = useState<ReactNode>(null);
   const detailOrigin = useRef<Page>("Presentations");
+  const vendorOrigin = useRef<{
+    page: "Vendors" | "Assignments";
+    year: VendorRoute["year"];
+  }>({ page: "Vendors", year: vendor.year });
   useEffect(() => {
     if (!needsOverview) return;
     const controller = new AbortController();
@@ -280,7 +285,9 @@ export function LiveWorkspace({
                           ? templateNavigation.back()
                           : detail
                             ? go(detailOrigin.current)
-                            : navigateVendor({ year: vendor.year, id: null })
+                            : vendorOrigin.current.page === "Assignments"
+                              ? go("Assignments")
+                              : navigateVendor({ year: vendor.year, id: null })
                       }
                     >
                       <ArrowLeft size={17} aria-hidden="true" />
@@ -292,9 +299,11 @@ export function LiveWorkspace({
                       ? `Presentation #${detail.slice(0, 8)}`
                       : page === "Vendors" && vendor.id
                         ? "Vendor details"
-                        : page === "Outreach"
-                          ? "Vendor Outreach"
-                          : page}
+                        : page === "Assignments"
+                          ? "Spot Assignments"
+                          : page === "Outreach"
+                            ? "Vendor Outreach"
+                            : page}
                   </h1>
                 </div>
               )}
@@ -395,8 +404,24 @@ export function LiveWorkspace({
           <VendorsWorkspace
             route={vendor}
             staffName={name}
-            navigate={navigateVendor}
+            navigate={(route) => {
+              if (!vendor.id && route.id)
+                vendorOrigin.current = { page: "Vendors", year: route.year };
+              navigateVendor(route);
+            }}
             setHeaderActions={setHeaderActions}
+          />
+        ) : page === "Assignments" ? (
+          <SpotAssignments
+            initialYear={
+              vendorOrigin.current.page === "Assignments"
+                ? vendorOrigin.current.year
+                : undefined
+            }
+            navigateVendor={(route) => {
+              vendorOrigin.current = { page: "Assignments", year: route.year };
+              navigateVendor(route);
+            }}
           />
         ) : page === "Outreach" ? (
           <VendorOutreach

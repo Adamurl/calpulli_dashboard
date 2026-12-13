@@ -136,7 +136,7 @@ function follow(
   navigate(route);
 }
 
-function VendorStatistics({
+export function VendorStatistics({
   year,
   navigate,
   state,

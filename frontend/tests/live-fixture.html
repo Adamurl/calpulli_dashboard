@@ -162,7 +162,8 @@
       submitted_at: stamp,
       contact_name: index ? null : "Fixture Vendor Contact",
       requested_spot_count: null,
-      assigned_spot_labels: null,
+      assigned_spot_labels:
+        parameters.has("spot-map-test") && index === 2 ? ["12", "f3"] : null,
       paid_before_deadline: null,
       follower_count: index ? null : 5000,
     }));
@@ -171,7 +172,7 @@
       id: "44444444-4444-4444-8444-444444444444",
       event_year: 2026,
       source: "legacy_vendor",
-      stage: "unknown",
+      stage: parameters.has("accepted-archive") ? "accepted" : "unknown",
       business_name: "Archived Vendor",
       requested_spot_count: 2,
       submitted_at: null,
@@ -336,6 +337,49 @@
         authorization: headers.get("Authorization"),
         body: options.body,
       });
+      if (url.pathname === "/api/v1/mny/spots/layout") {
+        if (parameters.has("layout-failure")) return reply(503, {});
+        const year = Number(url.searchParams.get("event_year"));
+        return reply(200, window.fixture.layouts?.[year] || { event_year: year, map: null, positions: [] });
+      }
+      if (url.pathname === "/api/v1/mny/spots") {
+        await delay(
+          Number(parameters.get("spot-delay") || 0),
+          options.signal,
+          calls.at(-1),
+        );
+        const year = Number(url.searchParams.get("event_year"));
+        if (window.fixture.spotFailure) return reply(503, {});
+        return reply(200, {
+          event_year: year,
+          inventory_available: year === 2026,
+          spots:
+            year === 2026
+              ? [
+                  {
+                    id: "1",
+                    label: "1",
+                    status: "reserved",
+                    price: 100,
+                    vendors: [
+                      {
+                        id: "44444444-4444-4444-8444-444444444444",
+                        business_name: "Fixture Artisan",
+                        category: "Craft",
+                      },
+                    ],
+                  },
+                  {
+                    id: "2",
+                    label: "2",
+                    status: "free",
+                    price: null,
+                    vendors: [],
+                  },
+                ]
+              : [],
+        });
+      }
       if (
         url.pathname.startsWith("/api/v1/mny/outreach") ||
         /^\/api\/v1\/mny\/vendors\/[^/]+\/events$/.test(url.pathname)
@@ -424,6 +468,7 @@
         if (url.pathname === `${vendorsPath}/statistics`) {
           return reply(200, {
             total_vendors: candidates.length,
+            previous_vendors_as_of: 0,
             total_paid: historic ? 125.5 : null,
             requested_spots: historic ? 2 : null,
             assigned_spots: historic ? 2 : null,
@@ -493,6 +538,12 @@
         }
         if (window.fixture.vendorFailure) return reply(503, {});
         if (url.pathname === vendorsPath) {
+          if (url.searchParams.get("stage") === "accepted")
+            await delay(
+              Number(parameters.get("accepted-delay") || 0),
+              options.signal,
+              calls.at(-1),
+            );
           const ids = url.searchParams.getAll("ids");
           const query = (url.searchParams.get("q") || "").toLowerCase();
           const stage = url.searchParams.get("stage");
