@@ -29,6 +29,37 @@ class Spot(Base):
     price: Mapped[float | None] = mapped_column(Float)
 
 
+class SpotMap(Base):
+    __tablename__ = "mny_spot_maps"
+    __table_args__ = (
+        CheckConstraint("event_year BETWEEN 2000 AND 9999", name="year_range"),
+        CheckConstraint("width > 0 AND height > 0", name="positive_size"),
+    )
+
+    event_year: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    left: Mapped[float] = mapped_column(Float)
+    top: Mapped[float] = mapped_column(Float)
+    width: Mapped[float] = mapped_column(Float)
+    height: Mapped[float] = mapped_column(Float)
+
+
+class SpotPosition(Base):
+    __tablename__ = "mny_spot_positions"
+    __table_args__ = (
+        ForeignKeyConstraint(["event_year"], [SpotMap.event_year]),
+        ForeignKeyConstraint(["event_year", "spot_id"], [Spot.event_year, Spot.id]),
+        CheckConstraint("width > 0 AND height > 0", name="positive_size"),
+    )
+
+    event_year: Mapped[int] = mapped_column(primary_key=True)
+    spot_id: Mapped[str] = mapped_column(primary_key=True)
+    left: Mapped[float] = mapped_column(Float)
+    top: Mapped[float] = mapped_column(Float)
+    width: Mapped[float] = mapped_column(Float)
+    height: Mapped[float] = mapped_column(Float)
+    rotation: Mapped[float] = mapped_column(Float, default=0)
+
+
 class VendorSpot(Base):
     __tablename__ = "mny_vendor_spots"
     __table_args__ = (

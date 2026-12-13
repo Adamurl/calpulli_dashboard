@@ -1,5 +1,9 @@
 # Verification record
 
+## 2026-12-13 spot map update
+
+With staff authorization, the configured Calpulli Supabase database was upgraded from Alembic revision `0016` to `0020`. The map backfill saved 192 positions for each of 2026 and 2027 and created 192 free 2027 spots without copying prices or assignments. Read-only verification found no coordinate differences between years, and the count of 2026 vendor–spot links remained 180. The 2026 inventory and the reviewed drawing each had 192 matching labels, with no duplicate labels. The backfill was exercised first against a fresh dedicated PostgreSQL test database. This record does not imply deployment of the local application changes.
+
 ## Completed local checks
 
 The current suite passed **61 tests**, with **five isolated PostgreSQL integration tests skipped**. Ruff lint and formatting passed across 40 Python files. These checks used preinstalled Python packages, not a locked installation. Local PostgreSQL initialization remains unavailable because `initdb` cannot resolve the process user.
