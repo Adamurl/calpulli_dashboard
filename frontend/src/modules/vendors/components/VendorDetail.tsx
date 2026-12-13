@@ -1,5 +1,6 @@
 import { useVendorPayment } from "../hooks/useVendorPayment";
 import { VendorActivityPanel } from "./VendorActivityPanel";
+import { VendorBookingAccess } from "./VendorBookingAccess";
 import { VendorProfileEditor } from "./VendorProfileEditor";
 import {
   profileFields,
@@ -847,6 +848,13 @@ export function VendorRecord({
               </table>
             </div>
           </section>
+          <VendorBookingAccess
+            key={vendor.id}
+            vendorId={vendor.id}
+            eventYear={vendor.event_year}
+            email={vendor.email}
+            requestedCount={requestedCount}
+          />
           <VendorActivityPanel
             key={vendor.id}
             vendorId={vendor.id}

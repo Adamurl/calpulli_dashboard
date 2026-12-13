@@ -337,6 +337,17 @@
         authorization: headers.get("Authorization"),
         body: options.body,
       });
+      if (url.pathname.startsWith("/api/v1/mny/booking/staff/")) {
+        if (url.pathname.endsWith("/invite"))
+          return reply(200, { status: window.fixture.bookingEmailStatus || "sent" });
+        if (options.method === "PUT") {
+          const payload = JSON.parse(options.body);
+          window.fixture.bookingAccess = { ...payload, assigned_count: 0 };
+        }
+        return reply(200, window.fixture.bookingAccess || {
+          quantity: 0, paid: false, assigned_count: 0,
+        });
+      }
       if (url.pathname === "/api/v1/mny/spots/layout") {
         if (parameters.has("layout-failure")) return reply(503, {});
         const year = Number(url.searchParams.get("event_year"));
