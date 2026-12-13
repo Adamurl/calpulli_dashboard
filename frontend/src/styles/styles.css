@@ -3375,6 +3375,22 @@ tr[data-state="selected"] {
   width: 100%;
   padding: 12px 12px 28px;
 }
+.list-page.paginated-list-page,
+.list-page.outreach-page,
+.list-page.clients-page,
+.list-page.live-templates,
+.list-page.demo-templates-page {
+  padding-inline: 22px;
+}
+@media (max-width: 759px) {
+  .list-page.paginated-list-page,
+  .list-page.outreach-page,
+  .list-page.clients-page,
+  .list-page.live-templates,
+  .list-page.demo-templates-page {
+    padding-inline: 16px;
+  }
+}
 .request-stats {
   display: grid;
   grid-template-columns: 105px repeat(4, minmax(0, 1fr));

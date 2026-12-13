@@ -40,7 +40,7 @@ export function Clients({
     retry,
   } = useClients(items, live);
   return (
-    <div className="list-page">
+    <div className="list-page clients-page">
       <div className="page-heading">
         <span className="pill">
           {loading || failed

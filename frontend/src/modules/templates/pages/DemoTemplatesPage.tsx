@@ -15,7 +15,7 @@ export function Templates({
     [subject, setSubject] = useState(""),
     [body, setBody] = useState("");
   return (
-    <div className="list-page">
+    <div className="list-page demo-templates-page">
       <div className="page-heading">
         <span className="pill">Reference copy · Not activated</span>
       </div>
