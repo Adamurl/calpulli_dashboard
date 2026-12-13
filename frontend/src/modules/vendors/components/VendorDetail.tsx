@@ -189,7 +189,8 @@ export function VendorRecord({
   const decision = record(vendor.responses.decision);
   const legacy = record(vendor.responses.legacy_vendor);
   const staff = record(vendor.responses.staff_details);
-  const assumedPaidInFull = staff.assumed_paid_in_full === true;
+  const assumedPaidInFull =
+    vendor.assumed_paid_in_full === true || staff.assumed_paid_in_full === true;
   const submitted = timestamp(vendor.submitted_at ?? legacy.submitted_at);
   const accepted = timestamp(legacy.acceptance_email_sent_at);
   const importedNotes = [
@@ -586,7 +587,14 @@ export function VendorRecord({
                 {optionalText(vendor.business_name) ?? "-"}
                 <span className={`badge ${stage.color}`}>
                   <Circle size={8} aria-hidden="true" />
-                  {vendor.stage === "unknown" ? "-" : stage.label}
+                  {vendor.stage === "unknown"
+                    ? "-"
+                    : vendor.event_year === 2026 &&
+                        vendor.assumed_paid_in_full &&
+                        vendor.stage === "accepted" &&
+                        !decision.created_at
+                      ? "Accepted (assumed)"
+                      : stage.label}
                 </span>
               </h2>
               <p className="presentation-source">
