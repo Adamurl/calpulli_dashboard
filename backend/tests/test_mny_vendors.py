@@ -442,7 +442,13 @@ def test_vendor_statistics_cover_year_and_table_search_is_paginated(
         [vendor] = page["items"]
         assert vendor["contact_name"] == "Drew"
         assert vendor["requested_spot_count"] == 4
-        assert vendor["assigned_spot_labels"] == ["14", "f14"]
+        assert vendor["assigned_spot_labels"] == ["14", "f14", "f2"]
+        assert vendor["stage"] == "accepted"
+        detail = client.get(
+            f"{API}/{vendor['id']}", params={"event_year": 2026}, headers=headers
+        ).json()
+        assert detail["assumed_paid_in_full"] is True
+        assert detail["responses"]["legacy_vendor"]["paid_before_deadline"] is False
         assert vendor["paid_before_deadline"] is False
         found = client.get(API, params={"event_year": 2026, "q": "CAMERON"}, headers=headers)
         assert found.json()["items"][0]["assigned_spot_labels"] == ["f3"]
@@ -453,8 +459,8 @@ def test_vendor_statistics_cover_year_and_table_search_is_paginated(
             "total_vendors": 2,
             "previous_vendors_as_of": 0,
             "total_paid": 125.5,
-            "requested_spots": None,
-            "assigned_spots": 3,
+            "requested_spots": 5,
+            "assigned_spots": 4,
         }
         stats = client.get(stats_url, params={"event_year": 2027}, headers=headers)
         assert stats.json() == {

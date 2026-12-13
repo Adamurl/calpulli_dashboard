@@ -54,7 +54,11 @@ class LegacyVendorFacts:
         deadline = vendor.get("paid_before_deadline")
         return cls(
             requested_spot_count=requested if type(requested) is int and requested >= 0 else None,
-            assigned_spot_labels=recorded or (linked if linked is not None else recorded),
+            assigned_spot_labels=(
+                list(dict.fromkeys((recorded or []) + (linked or [])))
+                if recorded is not None or linked is not None
+                else None
+            ),
             paid_before_deadline=deadline if isinstance(deadline, bool) else None,
             amount_paid=_amount(vendor.get("amount_paid")),
         )

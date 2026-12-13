@@ -22,7 +22,8 @@ from app.db.session import get_session
 from app.modules.mny.categories import VENDOR_CATEGORIES, validate_category
 from app.modules.mny.legacy import LegacyVendorFacts, requested_spot_count
 from app.modules.mny.models import VendorApplication
-from app.modules.mny.stage import VendorStage, vendor_stage
+from app.modules.mny.spot_inventory import Spot, VendorSpot
+from app.modules.mny.stage import VendorStage, historical_spot_assumption, vendor_stage
 from app.modules.mny.vendor_events import add_vendor_event
 
 router = APIRouter(
@@ -74,6 +75,7 @@ class VendorDetail(VendorSummary):
     responses: dict[str, Any]
     previous_id: UUID | None
     next_id: UUID | None
+    assumed_paid_in_full: bool
 
 
 ProfileText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
@@ -450,20 +452,40 @@ def vendor_detail(record: VendorApplication, session: Session) -> VendorDetail:
         .where(VendorApplication.event_year == record.event_year)
         .subquery()
     )
-    previous_id, next_id, stage = session.execute(
-        select(neighbors.c.previous_id, neighbors.c.next_id, vendor_stage())
+    previous_id, next_id, stage, assumed_paid = session.execute(
+        select(
+            neighbors.c.previous_id,
+            neighbors.c.next_id,
+            vendor_stage(),
+            historical_spot_assumption(),
+        )
         .select_from(neighbors)
         .join(VendorApplication, VendorApplication.id == neighbors.c.id)
         .where(neighbors.c.id == record.id)
     ).one()
+    summary = VendorSummary.from_record(record, VendorStage(stage)).model_dump()
+    labels = session.scalars(
+        select(Spot.label)
+        .join(
+            VendorSpot, (Spot.event_year == VendorSpot.event_year) & (Spot.id == VendorSpot.spot_id)
+        )
+        .where(VendorSpot.event_year == record.event_year, VendorSpot.vendor_id == record.id)
+    ).all()
+    if labels:
+        summary["assigned_spot_labels"] = list(
+            dict.fromkeys(
+                (summary["assigned_spot_labels"] or []) + [label for label in labels if label]
+            )
+        )
     return VendorDetail(
-        **VendorSummary.from_record(record, VendorStage(stage)).model_dump(),
+        **summary,
         email=record.email,
         phone=record.phone,
         follower_response=record.follower_response,
         responses=record.responses,
         previous_id=previous_id,
         next_id=next_id,
+        assumed_paid_in_full=bool(assumed_paid),
     )
 
 
