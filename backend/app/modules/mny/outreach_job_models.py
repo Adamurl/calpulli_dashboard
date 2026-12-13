@@ -79,7 +79,9 @@ class VendorEvent(Base):
         ),
         CheckConstraint(
             "kind IN ('application_received', 'application_imported', 'stage_changed', "
-            "'email_queued', 'email_sent', 'email_failed', 'email_uncertain', 'payment_changed')",
+            "'email_queued', 'email_sent', 'email_failed', 'email_uncertain', 'payment_changed', "
+            "'booking_entitlement_changed', 'booking_invitation_issued', "
+            "'booking_invitation_revoked')",
             name="kind_allowed",
         ),
         Index("ix_mny_vendor_events_timeline", "vendor_id", "event_year", "occurred_at", "id"),
