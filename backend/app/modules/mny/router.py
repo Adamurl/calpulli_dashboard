@@ -12,16 +12,19 @@ from pydantic import (
     StringConstraints,
     model_validator,
 )
-from sqlalchemy import Date, case, cast, func, or_, select
+from sqlalchemy import Date, case, cast, delete, func, or_, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.reporting import MAX_REPORTING_DAYS, REPORTING_ZONE
 from app.core.security import require_staff_access
 from app.db.session import get_session
+from app.modules.mny.booking_access_models import BookingInvitation
+from app.modules.mny.booking_models import BookingAllocation, BookingEntitlement
 from app.modules.mny.categories import VENDOR_CATEGORIES, validate_category
 from app.modules.mny.legacy import LegacyVendorFacts, requested_spot_count
 from app.modules.mny.models import VendorApplication
+from app.modules.mny.outreach_job_models import VendorEvent
 from app.modules.mny.spot_inventory import Spot, VendorSpot
 from app.modules.mny.stage import VendorStage, historical_spot_assumption, vendor_stage
 from app.modules.mny.vendor_events import add_vendor_event
@@ -112,6 +115,11 @@ class VendorDecision(BaseModel):
 
     status: Literal["accepted", "declined", "hold"]
     expected_stage: VendorStage | None = None
+
+
+class TestVendorReset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    stage: Literal["applied", "accepted", "hold", "declined"]
 
 
 class VendorBulkEditItem(BaseModel):
@@ -551,6 +559,61 @@ def update_vendor(
             return vendor_detail(record, session)
     except OperationalError:
         raise HTTPException(503, "Database unavailable") from None
+
+
+@router.post("/{vendor_id}/test-reset")
+def reset_test_vendor(
+    vendor_id: UUID, payload: TestVendorReset, request: Request, session: DbSession
+) -> VendorDetail:
+    with session.begin():
+        record = vendor_record(vendor_id, session, 9999, lock=True)
+        if record.responses.get("test_fixture") is not True:
+            raise HTTPException(404, "Test vendor not found")
+        allocation = session.scalar(
+            select(BookingAllocation.spot_id).where(
+                BookingAllocation.event_year == 9999,
+                BookingAllocation.vendor_id == vendor_id,
+            )
+        )
+        if allocation is not None:
+            raise HTTPException(409, "Clear existing spot assignments before resetting")
+        assigned = session.scalar(
+            select(VendorSpot.spot_id).where(
+                VendorSpot.event_year == 9999, VendorSpot.vendor_id == vendor_id
+            )
+        )
+        if assigned is not None:
+            raise HTTPException(409, "Clear existing spot assignments before resetting")
+        session.execute(delete(BookingInvitation).where(BookingInvitation.vendor_id == vendor_id))
+        session.execute(delete(BookingEntitlement).where(BookingEntitlement.vendor_id == vendor_id))
+        session.execute(delete(VendorEvent).where(VendorEvent.vendor_id == vendor_id))
+        responses = dict(record.responses)
+        responses.pop("individual_email_sends", None)
+        responses.pop("comments", None)
+        staff_details = dict(responses.get("staff_details") or {})
+        for field in (
+            "payment_paid_cents",
+            "payment_subtotal_cents",
+            "payment_discount_cents",
+            "assumed_paid_in_full",
+        ):
+            staff_details.pop(field, None)
+        responses["staff_details"] = staff_details
+        responses["decision"] = {
+            "status": payload.stage,
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        record.responses = responses
+        record.submitted_at = None
+        add_vendor_event(
+            session,
+            record,
+            "stage_changed",
+            actor_id=request.state.user_id,
+            details={"after": payload.stage, "reset": True},
+        )
+        session.flush()
+        return vendor_detail(record, session)
 
 
 @router.post("/{vendor_id}/decision")

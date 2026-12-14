@@ -108,16 +108,18 @@ export function VendorActivityPanel({
     ...events.map((event) => ({
       id: event.id,
       title:
-        event.kind === "email_sent" && event.details.purpose === "approval"
-          ? "Approval email sent"
-          : event.kind === "email_sent" &&
-              event.details.purpose === "spot_selection"
-            ? "Spot selection email sent"
-            : titles[event.kind] || event.kind.replaceAll("_", " "),
+        event.kind === "stage_changed" && event.details.reset === true
+          ? `Application ${String(event.details.after)}`
+          : event.kind === "email_sent" && event.details.purpose === "approval"
+            ? "Approval email sent"
+            : event.kind === "email_sent" &&
+                event.details.purpose === "spot_selection"
+              ? "Spot selection email sent"
+              : titles[event.kind] || event.kind.replaceAll("_", " "),
       at: new Date(event.occurred_at),
       kind: event.kind,
       body: [
-        event.kind === "stage_changed"
+        event.kind === "stage_changed" && event.details.reset !== true
           ? `${String(event.details.before ?? "unknown")} → ${String(event.details.after ?? "unknown")}`
           : null,
         event.actor_kind === "staff"

@@ -36,7 +36,11 @@ import {
   X,
 } from "lucide-react";
 import { ApiError, apiFetch } from "../../../shared/api/apiClient";
-import { toast } from "../../../shared/ui/toast";
+import {
+  finishEmailToast,
+  startEmailToast,
+  toast,
+} from "../../../shared/ui/toast";
 import { z } from "zod";
 import {
   spotCountForSpace,
@@ -493,6 +497,37 @@ export function VendorRecord({
     }
   }
 
+  async function resetTestVendor(
+    stage: "applied" | "accepted" | "hold" | "declined",
+  ) {
+    if (
+      !window.confirm(
+        `Reset this test vendor's history and set its stage to ${stage}?`,
+      )
+    )
+      return;
+    setSaving(true);
+    try {
+      const response = await apiFetch(
+        `/api/v1/mny/vendors/${vendor.id}/test-reset`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stage }),
+        },
+      );
+      setVendor(vendorDetailSchema.parse(await response.json()));
+      setApprovalSentNow(false);
+      window.dispatchEvent(new Event("vendor-events-changed"));
+      toast.add({ title: `Test vendor reset to ${stage}`, type: "success" });
+      onSaved();
+    } catch {
+      toast.add({ title: "Could not reset test vendor", type: "error" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function openDecisionDraft() {
     setLetterResult("");
     setLetterBlocked(false);
@@ -527,8 +562,11 @@ export function VendorRecord({
       letterBlocked
     )
       return;
+    const bodyHtml = letterEditor.current?.innerHTML || "";
     setLetterSending(true);
     setLetterResult("");
+    setLetterOpen(false);
+    const toastId = startEmailToast();
     try {
       const response = await apiFetch(
         `/api/v1/mny/vendors/${vendor.id}/email?event_year=${vendor.event_year}`,
@@ -540,7 +578,7 @@ export function VendorRecord({
             purpose: vendor.stage === "accepted" ? "approval" : "individual",
             recipient: contactEmail,
             subject: letterSubject,
-            body_html: letterEditor.current?.innerHTML || "",
+            body_html: bodyHtml,
           }),
         },
       );
@@ -551,20 +589,26 @@ export function VendorRecord({
       if (result.status === "sent") {
         if (vendor.stage === "accepted") setApprovalSentNow(true);
         setLetterBlocked(true);
-        setLetterOpen(false);
-        toast.add({ title: "Email sent", type: "success" });
+        finishEmailToast(toastId, true);
         onSaved();
       } else if (result.status === "failed") {
+        finishEmailToast(toastId, false);
         setLetterResult(
           "Gmail did not accept the message. Review the settings and try again.",
         );
       } else {
+        finishEmailToast(
+          toastId,
+          false,
+          "Delivery uncertain; check the sent mailbox",
+        );
         setLetterResult(
           "Delivery could not be confirmed. Check the Gmail sent folder before taking further action.",
         );
         setLetterBlocked(true);
       }
     } catch (error) {
+      finishEmailToast(toastId, false);
       if (error instanceof ApiError && error.status === 503) {
         setLetterResult(
           "Live Gmail sending is unavailable. Check Gmail settings and test mode.",
@@ -664,6 +708,19 @@ export function VendorRecord({
                     <MoreHorizontal size={17} aria-hidden="true" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent aria-label="Application actions">
+                    {vendor.event_year === 9999 &&
+                      vendor.responses.test_fixture === true &&
+                      (
+                        ["applied", "accepted", "hold", "declined"] as const
+                      ).map((value) => (
+                        <DropdownMenuItem
+                          key={value}
+                          className="dropdown-menu-item"
+                          onClick={() => void resetTestVendor(value)}
+                        >
+                          Reset test history to {value}
+                        </DropdownMenuItem>
+                      ))}
                     <DropdownMenuItem
                       className="dropdown-menu-item"
                       disabled={saving || vendor.stage === "accepted"}
@@ -725,6 +782,12 @@ export function VendorRecord({
                   email={vendor.email}
                   contactName={vendor.contact_name}
                   requestedCount={requestedCount}
+                  onReset={
+                    vendor.event_year === 9999 &&
+                    vendor.responses.test_fixture === true
+                      ? resetTestVendor
+                      : undefined
+                  }
                 />
               )}
               {vendor.stage !== "applied" &&
@@ -962,19 +1025,6 @@ export function VendorRecord({
               </DropdownMenu>
             </div>
           </section>
-          {text(decision.status) && (
-            <section>
-              <h2>Application decision</h2>
-              <p>
-                {text(decision.status) === "hold"
-                  ? "On hold for follow-up"
-                  : text(decision.status) === "accepted"
-                    ? "Accepted"
-                    : "Denied"}
-                . No email was sent by this action.
-              </p>
-            </section>
-          )}
           <section className="vendor-contact-section">
             <div className="vendor-sidebar-section-head">
               <h2>Contact</h2>

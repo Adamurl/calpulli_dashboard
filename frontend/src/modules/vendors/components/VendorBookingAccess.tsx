@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError, apiFetch } from "../../../shared/api/apiClient";
 import { Mail, MoreHorizontal } from "lucide-react";
 import { Modal } from "../../../shared/components/WorkspacePrimitives";
+import { finishEmailToast, startEmailToast } from "../../../shared/ui/toast";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,12 +25,16 @@ export function VendorBookingAccess({
   email,
   requestedCount,
   contactName,
+  onReset,
 }: {
   vendorId: string;
   eventYear: number;
   email: string | null;
   requestedCount: number | null;
   contactName: string | null;
+  onReset?: (
+    stage: "applied" | "accepted" | "hold" | "declined",
+  ) => Promise<void>;
 }) {
   const [access, setAccess] = useState<BookingAccess | null>(null);
   const [quantity, setQuantity] = useState("");
@@ -130,15 +135,11 @@ export function VendorBookingAccess({
   async function invite() {
     if (!email || !access?.paid || access.quantity < 1 || pending || uncertain)
       return;
-    if (
-      !window.confirm(
-        `Send the spot selection link to ${email}? Sending a new link replaces any previous link.`,
-      )
-    )
-      return;
     setPending(true);
     setError("");
     setNotice("");
+    setOpen(false);
+    const toastId = startEmailToast();
     try {
       const response = await apiFetch(
         `/api/v1/mny/booking/staff/${vendorId}/invite?event_year=${eventYear}`,
@@ -153,19 +154,26 @@ export function VendorBookingAccess({
         .parse(await response.json());
       window.dispatchEvent(new Event("vendor-events-changed"));
       if (result.status === "sent") {
+        finishEmailToast(toastId, true);
         setNotice("Selection email sent.");
-        setOpen(false);
-      } else if (result.status === "failed")
+      } else if (result.status === "failed") {
+        finishEmailToast(toastId, false);
         setError(
           "The email was not accepted. Check the email settings and try again.",
         );
-      else {
+      } else {
+        finishEmailToast(
+          toastId,
+          false,
+          "Delivery uncertain; check the sent mailbox",
+        );
         setUncertain(true);
         setError(
           "Delivery could not be confirmed. Check the sent mailbox before taking further action.",
         );
       }
     } catch {
+      finishEmailToast(toastId, false);
       setUncertain(true);
       setError(
         "Delivery could not be confirmed. Check the sent mailbox before taking further action.",
@@ -186,6 +194,18 @@ export function VendorBookingAccess({
           <MoreHorizontal size={17} aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent aria-label="Selection actions">
+          {onReset &&
+            (["applied", "accepted", "hold", "declined"] as const).map(
+              (stage) => (
+                <DropdownMenuItem
+                  key={stage}
+                  className="dropdown-menu-item"
+                  onClick={() => void onReset(stage)}
+                >
+                  Reset test history to {stage}
+                </DropdownMenuItem>
+              ),
+            )}
           <DropdownMenuItem
             className="dropdown-menu-item"
             onClick={() => setOpen(true)}

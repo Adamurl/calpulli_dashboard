@@ -5883,6 +5883,22 @@ input[type="checkbox"]:indeterminate::after {
 .workspace-toast {
   min-height: 44px;
 }
+.workspace-toast-success {
+  background: #176342;
+  border-color: #176342;
+}
+.workspace-toast-error {
+  background: #9b2c2c;
+  border-color: #9b2c2c;
+}
+.workspace-toast-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
 .workspace-toast[data-ending] {
   opacity: 0;
   transition: opacity 150ms ease;
