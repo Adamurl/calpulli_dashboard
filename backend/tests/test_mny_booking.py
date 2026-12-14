@@ -77,7 +77,7 @@ def booking_data(database_url):
                     source_key=str(vendor_id),
                     business_name="Fictional Vendor",
                     email="vendor@example.org",
-                    responses={},
+                    responses={"decision": {"status": "accepted"}},
                 )
             )
         for spot_id in spots:
@@ -568,7 +568,7 @@ def test_test_mode_sends_only_to_configured_test_vendor(
                     source_key=str(vendor_id),
                     business_name="Test vendor",
                     email=email,
-                    responses={"test_fixture": True},
+                    responses={"test_fixture": True, "decision": {"status": "accepted"}},
                 )
             )
         session.flush()
