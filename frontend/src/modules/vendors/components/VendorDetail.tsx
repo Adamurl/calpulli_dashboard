@@ -41,6 +41,7 @@ import {
   startEmailToast,
   toast,
 } from "../../../shared/ui/toast";
+import { Toaster } from "../../../shared/ui/toast";
 import { z } from "zod";
 import {
   spotCountForSpace,
@@ -181,6 +182,9 @@ export function VendorRecord({
   const [categoryDraft, setCategoryDraft] = useState<string | null | undefined>(
     undefined,
   );
+  const [stageDraft, setStageDraft] = useState<
+    "accepted" | "hold" | "declined" | null
+  >(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -478,6 +482,7 @@ export function VendorRecord({
         body: JSON.stringify({ status, expected_stage: vendor.stage }),
       });
       setVendor(vendorDetailSchema.parse(await response.json()));
+      setStageDraft(null);
       setNotice(
         status === "hold"
           ? "Application placed on hold. Follow up with this vendor later."
@@ -566,6 +571,9 @@ export function VendorRecord({
     setLetterSending(true);
     setLetterResult("");
     setLetterOpen(false);
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => resolve()),
+    );
     const toastId = startEmailToast();
     try {
       const response = await apiFetch(
@@ -642,6 +650,7 @@ export function VendorRecord({
 
   return (
     <div className="detail-page live-detail vendor-detail">
+      <Toaster />
       <div className="detail-grid">
         <div className="detail-main">
           <div className="detail-title">
@@ -684,17 +693,23 @@ export function VendorRecord({
                 <ClipboardCheck size={19} aria-hidden="true" />
               </span>
               <h3>
-                {vendor.stage === "accepted"
-                  ? !approvalSent
-                    ? "Notify approval"
-                    : paymentReady
-                      ? "Send selection email"
-                      : "Record payment"
-                  : vendor.stage === "declined"
-                    ? "Denied"
-                    : vendor.stage === "hold"
-                      ? "On hold"
-                      : "Awaiting decision"}
+                {stageDraft === "accepted"
+                  ? "Accepted"
+                  : stageDraft === "hold"
+                    ? "On hold"
+                    : stageDraft === "declined"
+                      ? "Denied"
+                      : vendor.stage === "accepted"
+                        ? !approvalSent
+                          ? "Notify approval"
+                          : paymentReady
+                            ? "Send selection email"
+                            : "Record payment"
+                        : vendor.stage === "declined"
+                          ? "Denied"
+                          : vendor.stage === "hold"
+                            ? "On hold"
+                            : "Awaiting decision"}
               </h3>
             </div>
             <div className="vendor-decision-actions">
@@ -723,22 +738,34 @@ export function VendorRecord({
                       ))}
                     <DropdownMenuItem
                       className="dropdown-menu-item"
-                      disabled={saving || vendor.stage === "accepted"}
-                      onClick={() => void decide("accepted")}
+                      disabled={
+                        saving ||
+                        vendor.stage === "accepted" ||
+                        stageDraft === "accepted"
+                      }
+                      onClick={() => setStageDraft("accepted")}
                     >
                       Accepted
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       className="dropdown-menu-item"
-                      disabled={saving || vendor.stage === "hold"}
-                      onClick={() => void decide("hold")}
+                      disabled={
+                        saving ||
+                        vendor.stage === "hold" ||
+                        stageDraft === "hold"
+                      }
+                      onClick={() => setStageDraft("hold")}
                     >
                       Hold
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       className="dropdown-menu-item"
-                      disabled={saving || vendor.stage === "declined"}
-                      onClick={() => void decide("declined")}
+                      disabled={
+                        saving ||
+                        vendor.stage === "declined" ||
+                        stageDraft === "declined"
+                      }
+                      onClick={() => setStageDraft("declined")}
                     >
                       Denied
                     </DropdownMenuItem>
@@ -751,7 +778,7 @@ export function VendorRecord({
                     type="button"
                     className="button vendor-decision-button"
                     disabled={saving}
-                    onClick={() => void decide("accepted")}
+                    onClick={() => setStageDraft("accepted")}
                   >
                     <Check size={14} aria-hidden="true" /> Accept
                   </button>
@@ -759,7 +786,7 @@ export function VendorRecord({
                     type="button"
                     className="button vendor-decision-button"
                     disabled={saving}
-                    onClick={() => void decide("declined")}
+                    onClick={() => setStageDraft("declined")}
                   >
                     <X size={14} aria-hidden="true" /> Deny
                   </button>
@@ -1381,6 +1408,21 @@ export function VendorRecord({
             setError("");
           }}
           onSave={() => void saveCategory()}
+        />
+      )}
+      {stageDraft && (
+        <EditConfirmationBar
+          message={
+            error ||
+            `Change application status to ${stageDraft === "declined" ? "denied" : stageDraft}?`
+          }
+          cancelLabel="Cancel"
+          saving={saving}
+          onCancel={() => {
+            setStageDraft(null);
+            setError("");
+          }}
+          onSave={() => void decide(stageDraft)}
         />
       )}
     </div>
