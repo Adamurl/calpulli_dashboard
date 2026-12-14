@@ -17,6 +17,8 @@ from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach_rendering import canonical_markup, plain_text
 from app.modules.mny.outreach_worker import live_provider_ready
+from app.modules.mny.stage import VendorStage, vendor_stage
+from app.modules.mny.vendor_events import add_vendor_event
 
 router = APIRouter(
     prefix="/mny/vendors", tags=["mny"], dependencies=[Depends(require_staff_access)]
@@ -26,6 +28,7 @@ router = APIRouter(
 class VendorEmailSend(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_id: UUID
+    purpose: Literal["approval", "individual"] = "individual"
     recipient: str = Field(min_length=3, max_length=320)
     subject: str = Field(min_length=1, max_length=500)
     body_html: str = Field(min_length=1, max_length=60000)
@@ -71,6 +74,7 @@ def send_vendor_email(
                 "recipient": payload.recipient,
                 "subject": payload.subject,
                 "body_html": payload.body_html,
+                "purpose": payload.purpose,
             },
             sort_keys=True,
         ).encode()
@@ -88,6 +92,12 @@ def send_vendor_email(
             )
             if vendor is None:
                 raise HTTPException(404)
+            if (
+                payload.purpose == "approval"
+                and session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor_id))
+                != VendorStage.ACCEPTED
+            ):
+                raise HTTPException(409, "Application must be accepted before approval email")
             if (vendor.email or "").strip().casefold() != payload.recipient:
                 raise HTTPException(409, "Vendor email changed; refresh before sending")
             entries = dict(vendor.responses.get("individual_email_sends") or {})
@@ -104,6 +114,7 @@ def send_vendor_email(
                 "status": "sending",
                 "fingerprint": fingerprint,
                 "actor_id": str(request.state.user_id),
+                "purpose": payload.purpose,
                 "message_id": message_id,
                 "created_at": datetime.now(UTC).isoformat(),
             }
@@ -148,6 +159,16 @@ def send_vendor_email(
                 "updated_at": datetime.now(UTC).isoformat(),
             }
             vendor.responses = {**vendor.responses, "individual_email_sends": entries}
+            add_vendor_event(
+                session,
+                vendor,
+                {"sent": "email_sent", "failed": "email_failed", "uncertain": "email_uncertain"}[
+                    status
+                ],
+                actor_id=request.state.user_id,
+                details={"purpose": payload.purpose},
+                dedupe_key=f"individual-email:{payload.request_id}",
+            )
     except SQLAlchemyError:
         return {"status": "uncertain"}
     return {"status": status}

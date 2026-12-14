@@ -2,10 +2,12 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.core.config import Settings
 from app.integrations.gmail import ProviderError
 from app.main import create_app
+from app.modules.mny.outreach_job_models import VendorEvent
 from tests.test_outreach_jobs import HEADERS, Provider  # noqa: F401
 from tests.test_outreach_jobs import job_setup as job_setup
 from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
@@ -56,6 +58,18 @@ def test_individual_send_records_result_and_does_not_repeat(
                 ).status_code
                 == 409
             )
+    with factory() as session:
+        events = session.scalars(
+            select(VendorEvent).where(VendorEvent.vendor_id == vendor.id)
+        ).all()
+        matching = [
+            event
+            for event in events
+            if event.dedupe_key == f"individual-email:{payload['request_id']}"
+        ]
+        assert len(matching) == 1
+        assert matching[0].kind == f"email_{expected}"
+        assert matching[0].details["purpose"] == "individual"
 
 
 @pytest.mark.integration

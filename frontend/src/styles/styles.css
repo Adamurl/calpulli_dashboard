@@ -5002,6 +5002,32 @@ input[type="checkbox"]:indeterminate::after {
   border-color: #171717;
   box-shadow: none;
 }
+.vendor-access-form {
+  padding: 20px 24px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.vendor-access-form h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+.vendor-access-form label {
+  display: block;
+  margin-top: 12px;
+}
+.vendor-access-form input[type="number"] {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.vendor-selection-preview {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e5e5e5;
+}
+.vendor-selection-preview p {
+  margin: 8px 0;
+}
 .vendor-payment-heading {
   display: flex;
   align-items: center;

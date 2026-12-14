@@ -5,6 +5,7 @@ import { errorMessage } from "../../presentations/api/presentationApi";
 import { CommentComposer } from "../../../shared/components/CommentComposer";
 import type { VendorComment } from "../api/vendorApi";
 import { useVendorComments } from "../hooks/useVendorComments";
+import { supabase } from "../../auth/api/authClient";
 export function VendorActivityPanel({
   vendorId,
   eventYear,
@@ -35,11 +36,27 @@ export function VendorActivityPanel({
   const [offset, setOffset] = useState(0);
   const [eventError, setEventError] = useState("");
   const [loadingEvents, setLoadingEvents] = useState(true);
+  const [refresh, setRefresh] = useState(0);
+  const [currentStaffId, setCurrentStaffId] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void supabase?.auth.getSession().then(({ data }) => {
+      if (active) setCurrentStaffId(data.session?.user.id ?? null);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    const onChanged = () => setRefresh((value) => value + 1);
+    window.addEventListener("vendor-events-changed", onChanged);
+    return () => window.removeEventListener("vendor-events-changed", onChanged);
+  }, []);
   useEffect(() => {
     setOffset(0);
     setEvents([]);
     setTotal(0);
-  }, [vendorId, eventYear, eventVersion]);
+  }, [vendorId, eventYear, eventVersion, refresh]);
   useEffect(() => {
     const controller = new AbortController();
     setLoadingEvents(true);
@@ -69,7 +86,7 @@ export function VendorActivityPanel({
       },
     );
     return () => controller.abort();
-  }, [vendorId, eventYear, offset, eventVersion]);
+  }, [vendorId, eventYear, offset, eventVersion, refresh]);
   const titles: Record<string, string> = {
     application_received: "Application received",
     application_imported: "Application imported",
@@ -90,7 +107,13 @@ export function VendorActivityPanel({
   const entries = [
     ...events.map((event) => ({
       id: event.id,
-      title: titles[event.kind] || event.kind.replaceAll("_", " "),
+      title:
+        event.kind === "email_sent" && event.details.purpose === "approval"
+          ? "Approval email sent"
+          : event.kind === "email_sent" &&
+              event.details.purpose === "spot_selection"
+            ? "Spot selection email sent"
+            : titles[event.kind] || event.kind.replaceAll("_", " "),
       at: new Date(event.occurred_at),
       kind: event.kind,
       body: [
@@ -98,7 +121,9 @@ export function VendorActivityPanel({
           ? `${String(event.details.before ?? "unknown")} → ${String(event.details.after ?? "unknown")}`
           : null,
         event.actor_kind === "staff"
-          ? `Staff ${event.actor_id}`
+          ? event.actor_id === currentStaffId
+            ? staffName
+            : "Staff"
           : event.actor_kind === "import"
             ? "Imported history"
             : "Delivery worker",

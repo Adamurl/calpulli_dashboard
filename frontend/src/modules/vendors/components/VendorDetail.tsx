@@ -194,6 +194,15 @@ export function VendorRecord({
     vendor.assumed_paid_in_full === true || staff.assumed_paid_in_full === true;
   const submitted = timestamp(vendor.submitted_at ?? legacy.submitted_at);
   const accepted = timestamp(legacy.acceptance_email_sent_at);
+  const [approvalSentNow, setApprovalSentNow] = useState(false);
+  useEffect(() => setApprovalSentNow(false), [vendor.id]);
+  const approvalRecorded = Object.values(
+    record(vendor.responses.individual_email_sends),
+  ).some(
+    (item) =>
+      record(item).purpose === "approval" && record(item).status === "sent",
+  );
+  const approvalSent = Boolean(accepted || approvalRecorded || approvalSentNow);
   const importedNotes = [
     ...new Set(
       [
@@ -342,6 +351,12 @@ export function VendorRecord({
     displayCents,
     openPayment: initializePayment,
   } = useVendorPayment(vendor, profile.requested_space, staff, legacy);
+  const paymentReady =
+    (paidCents !== null && total !== null && paidCents >= total) ||
+    assumedPaidInFull ||
+    (legacy.payment_status === "paid" && paidCents !== null);
+  const selectionStep =
+    vendor.stage === "accepted" && approvalSent && paymentReady;
   function openPayment(mode: "details" | "partial") {
     setError("");
     initializePayment(mode);
@@ -522,6 +537,7 @@ export function VendorRecord({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             request_id: crypto.randomUUID(),
+            purpose: vendor.stage === "accepted" ? "approval" : "individual",
             recipient: contactEmail,
             subject: letterSubject,
             body_html: letterEditor.current?.innerHTML || "",
@@ -531,7 +547,9 @@ export function VendorRecord({
       const result = z
         .object({ status: z.enum(["sent", "failed", "uncertain"]) })
         .parse(await response.json());
+      window.dispatchEvent(new Event("vendor-events-changed"));
       if (result.status === "sent") {
+        if (vendor.stage === "accepted") setApprovalSentNow(true);
         setLetterBlocked(true);
         setLetterOpen(false);
         toast.add({ title: "Email sent", type: "success" });
@@ -623,7 +641,11 @@ export function VendorRecord({
               </span>
               <h3>
                 {vendor.stage === "accepted"
-                  ? "Notify approval"
+                  ? !approvalSent
+                    ? "Notify approval"
+                    : paymentReady
+                      ? "Send selection email"
+                      : "Record payment"
                   : vendor.stage === "declined"
                     ? "Denied"
                     : vendor.stage === "hold"
@@ -632,38 +654,40 @@ export function VendorRecord({
               </h3>
             </div>
             <div className="vendor-decision-actions">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  className="icon-button"
-                  aria-label="More application actions"
-                  disabled={saving}
-                >
-                  <MoreHorizontal size={17} aria-hidden="true" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent aria-label="Application actions">
-                  <DropdownMenuItem
-                    className="dropdown-menu-item"
-                    disabled={saving || vendor.stage === "accepted"}
-                    onClick={() => void decide("accepted")}
+              {!selectionStep && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    className="icon-button"
+                    aria-label="More application actions"
+                    disabled={saving}
                   >
-                    Accepted
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="dropdown-menu-item"
-                    disabled={saving || vendor.stage === "hold"}
-                    onClick={() => void decide("hold")}
-                  >
-                    Hold
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className="dropdown-menu-item"
-                    disabled={saving || vendor.stage === "declined"}
-                    onClick={() => void decide("declined")}
-                  >
-                    Denied
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    <MoreHorizontal size={17} aria-hidden="true" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent aria-label="Application actions">
+                    <DropdownMenuItem
+                      className="dropdown-menu-item"
+                      disabled={saving || vendor.stage === "accepted"}
+                      onClick={() => void decide("accepted")}
+                    >
+                      Accepted
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="dropdown-menu-item"
+                      disabled={saving || vendor.stage === "hold"}
+                      onClick={() => void decide("hold")}
+                    >
+                      Hold
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="dropdown-menu-item"
+                      disabled={saving || vendor.stage === "declined"}
+                      onClick={() => void decide("declined")}
+                    >
+                      Denied
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
               {(vendor.stage === "applied" || vendor.stage === "unknown") && (
                 <>
                   <button
@@ -684,16 +708,37 @@ export function VendorRecord({
                   </button>
                 </>
               )}
-              {vendor.stage !== "applied" && vendor.stage !== "unknown" && (
+              {vendor.stage === "accepted" && approvalSent && !paymentReady && (
                 <button
                   type="button"
                   className="button primary vendor-letter-button"
-                  disabled={!contactEmail}
-                  onClick={openDecisionDraft}
+                  onClick={() => openPayment("partial")}
                 >
-                  <Mail size={14} aria-hidden="true" /> Send email
+                  Update payment
                 </button>
               )}
+              {selectionStep && (
+                <VendorBookingAccess
+                  key={vendor.id}
+                  vendorId={vendor.id}
+                  eventYear={vendor.event_year}
+                  email={vendor.email}
+                  contactName={vendor.contact_name}
+                  requestedCount={requestedCount}
+                />
+              )}
+              {vendor.stage !== "applied" &&
+                vendor.stage !== "unknown" &&
+                (vendor.stage !== "accepted" || !approvalSent) && (
+                  <button
+                    type="button"
+                    className="button primary vendor-letter-button"
+                    disabled={!contactEmail}
+                    onClick={openDecisionDraft}
+                  >
+                    <Mail size={14} aria-hidden="true" /> Send email
+                  </button>
+                )}
             </div>
           </section>
           {!editOpen && !sectionEdit && !categoryChanged && error && (
@@ -848,13 +893,6 @@ export function VendorRecord({
               </table>
             </div>
           </section>
-          <VendorBookingAccess
-            key={vendor.id}
-            vendorId={vendor.id}
-            eventYear={vendor.event_year}
-            email={vendor.email}
-            requestedCount={requestedCount}
-          />
           <VendorActivityPanel
             key={vendor.id}
             vendorId={vendor.id}
@@ -1153,6 +1191,7 @@ export function VendorRecord({
               <div className="vendor-email-editor">
                 <input
                   value={letterSubject}
+                  readOnly={vendor.stage === "accepted"}
                   onChange={(event) => setLetterSubject(event.target.value)}
                 />
               </div>
@@ -1160,77 +1199,86 @@ export function VendorRecord({
             <div className="vendor-email-field">
               <span id="vendor-email-body-label">Body</span>
               <div className="vendor-email-editor">
-                <div
-                  className="vendor-email-toolbar"
-                  role="toolbar"
-                  aria-label="Body formatting"
-                >
-                  {[
-                    { command: "bold", label: "Bold", Icon: Bold },
-                    { command: "italic", label: "Italic", Icon: Italic },
-                    {
-                      command: "underline",
-                      label: "Underline",
-                      Icon: Underline,
-                    },
-                    {
-                      command: "insertUnorderedList",
-                      label: "Bulleted list",
-                      Icon: List,
-                    },
-                    {
-                      command: "insertOrderedList",
-                      label: "Numbered list",
-                      Icon: ListOrdered,
-                    },
-                    {
-                      command: "outdent",
-                      label: "Decrease indent",
-                      Icon: IndentDecrease,
-                    },
-                    {
-                      command: "indent",
-                      label: "Increase indent",
-                      Icon: IndentIncrease,
-                    },
-                  ].map(({ command, label, Icon }, index) => (
-                    <Fragment key={command}>
-                      {index === 3 && (
-                        <span
-                          className="vendor-email-separator"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label={label}
-                        title={label}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => formatLetter(command)}
-                      >
-                        <Icon size={16} aria-hidden="true" />
-                      </button>
-                    </Fragment>
-                  ))}
-                  <span className="vendor-email-separator" aria-hidden="true" />
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label="Attachments unavailable"
-                    title="Attachments are not supported in this draft"
-                    disabled
+                {vendor.stage !== "accepted" && (
+                  <div
+                    className="vendor-email-toolbar"
+                    role="toolbar"
+                    aria-label="Body formatting"
                   >
-                    <Paperclip size={16} aria-hidden="true" />
-                  </button>
-                </div>
+                    {[
+                      { command: "bold", label: "Bold", Icon: Bold },
+                      { command: "italic", label: "Italic", Icon: Italic },
+                      {
+                        command: "underline",
+                        label: "Underline",
+                        Icon: Underline,
+                      },
+                      {
+                        command: "insertUnorderedList",
+                        label: "Bulleted list",
+                        Icon: List,
+                      },
+                      {
+                        command: "insertOrderedList",
+                        label: "Numbered list",
+                        Icon: ListOrdered,
+                      },
+                      {
+                        command: "outdent",
+                        label: "Decrease indent",
+                        Icon: IndentDecrease,
+                      },
+                      {
+                        command: "indent",
+                        label: "Increase indent",
+                        Icon: IndentIncrease,
+                      },
+                    ].map(({ command, label, Icon }, index) => (
+                      <Fragment key={command}>
+                        {index === 3 && (
+                          <span
+                            className="vendor-email-separator"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label={label}
+                          title={label}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => formatLetter(command)}
+                        >
+                          <Icon size={16} aria-hidden="true" />
+                        </button>
+                      </Fragment>
+                    ))}
+                    <span
+                      className="vendor-email-separator"
+                      aria-hidden="true"
+                    />
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Attachments unavailable"
+                      title="Attachments are not supported in this draft"
+                      disabled
+                    >
+                      <Paperclip size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
                 <div
                   ref={letterEditor}
                   className="vendor-email-body"
                   role="textbox"
                   aria-multiline="true"
                   aria-labelledby="vendor-email-body-label"
-                  contentEditable={!letterSending && !letterBlocked}
+                  contentEditable={
+                    vendor.stage !== "accepted" &&
+                    !letterSending &&
+                    !letterBlocked
+                  }
                   suppressContentEditableWarning
                   onInput={(event) =>
                     setLetterBody(event.currentTarget.innerText)

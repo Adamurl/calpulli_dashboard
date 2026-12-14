@@ -18,6 +18,7 @@ from app.integrations.resend import ResendVerificationProvider
 from app.modules.mny.booking_access_models import BookingInvitation
 from app.modules.mny.booking_email import render_booking_invitation
 from app.modules.mny.models import VendorApplication
+from app.modules.mny.stage import VendorStage, vendor_stage
 from app.modules.mny.vendor_events import add_vendor_event
 
 router = APIRouter(prefix="/mny/booking", tags=["vendor booking"])
@@ -345,6 +346,9 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
                 if prior.delivery_status == "sending"
                 else prior.delivery_status
             }
+        stage = session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor_id))
+        if stage != VendorStage.ACCEPTED:
+            raise HTTPException(409, "Application must be accepted before sending selection access")
         pending = session.scalar(
             select(BookingInvitation.id).where(
                 BookingInvitation.event_year == event_year,
@@ -400,6 +404,20 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
             if invitation is None:
                 return {"status": "uncertain"}
             invitation.delivery_status = status
+            vendor = session.get(VendorApplication, vendor_id)
+            if vendor is not None:
+                add_vendor_event(
+                    session,
+                    vendor,
+                    {
+                        "sent": "email_sent",
+                        "failed": "email_failed",
+                        "uncertain": "email_uncertain",
+                    }[status],
+                    actor_id=request.state.user_id,
+                    details={"purpose": "spot_selection", "request_id": str(payload.request_id)},
+                    dedupe_key=f"booking-email:{payload.request_id}",
+                )
     except Exception:
         return {"status": "uncertain"}
     return {"status": status}
