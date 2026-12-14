@@ -753,9 +753,11 @@ export function TemplateEditor({
                     if (next) setYear(next);
                   }}
                 >
-                  {vendorYears.map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
+                  {vendorYears
+                    .filter((value) => value !== 9999)
+                    .map((value) => (
+                      <option key={value}>{value}</option>
+                    ))}
                 </select>
               </label>
             </div>

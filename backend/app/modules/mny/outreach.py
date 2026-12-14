@@ -21,7 +21,7 @@ router = APIRouter(
     prefix="/mny/outreach", tags=["mny"], dependencies=[Depends(require_staff_access)]
 )
 Db = Annotated[Session, Depends(get_session)]
-EventYear = Annotated[int, Query(ge=2001, le=9999)]
+EventYear = Annotated[int, Query(ge=2001, le=9998)]
 DeliveryStatus = Literal["ready", "sending", "sent", "failed", "delivery_unknown"]
 
 
@@ -101,6 +101,9 @@ def delivery_status(record: VendorApplication, event_year: int) -> DeliveryStatu
 
 
 def candidates(records: list[VendorApplication], event_year: int) -> list[OutreachCandidate]:
+    if event_year == 9999:
+        return []
+    records = [record for record in records if record.responses.get("test_fixture") is not True]
     applied = {normalized_email(record) for record in records if record.event_year == event_year}
     historical = sorted(
         (record for record in records if record.event_year < event_year),

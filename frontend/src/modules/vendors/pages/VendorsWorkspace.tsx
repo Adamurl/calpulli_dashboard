@@ -15,7 +15,11 @@ import {
   Search,
 } from "lucide-react";
 import { z } from "zod";
-import { vendorPath, vendorYears } from "../../../app/navigation";
+import {
+  vendorPath,
+  vendorYearLabel,
+  vendorYears,
+} from "../../../app/navigation";
 import type { VendorRoute, VendorYear } from "../../../app/navigation";
 import type { LoadState } from "../../presentations/api/presentationApi";
 import {
@@ -157,10 +161,10 @@ export function VendorStatistics({
         <DropdownMenu>
           <DropdownMenuTrigger
             className="vendor-year-trigger"
-            aria-label={`Event year, ${year}`}
+            aria-label={`Event year, ${vendorYearLabel(year)}`}
           >
             <CalendarDays size={13} aria-hidden="true" />
-            <span>{year}</span>
+            <span>{vendorYearLabel(year)}</span>
             <ChevronDown size={12} aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent aria-label="Event year">
@@ -179,7 +183,7 @@ export function VendorStatistics({
                   value={option}
                   closeOnClick
                 >
-                  {option}
+                  {vendorYearLabel(option)}
                   <DropdownMenuRadioItemIndicator>
                     <Check size={14} aria-hidden="true" />
                   </DropdownMenuRadioItemIndicator>

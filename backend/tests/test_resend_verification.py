@@ -1,13 +1,16 @@
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.integrations.resend import ResendVerificationProvider
 from app.main import create_app
+from app.modules.mny.booking_access import authorize_booking_delivery, ready_provider
 from tests.conftest import UNAVAILABLE_URL
 
 
@@ -38,10 +41,67 @@ def test_resend_sends_only_to_the_requested_recipient(monkeypatch):
     request = seen[0]
     assert str(request.url) == "https://api.resend.com/emails"
     assert request.headers["authorization"] == "Bearer test-secret"
+    assert request.headers["Idempotency-Key"] == "<test@example.org>"
     payload = json.loads(request.content)
     assert payload["to"] == ["vendor@example.org"]
     assert payload["from"] == "Calpulli Vendor Team <no-reply@vendors.example.org>"
     assert payload["text"] == "Your code is 123456"
+
+
+def test_booking_invitations_use_resend_without_a_gmail_provider():
+    settings = Settings(
+        _env_file=None,
+        database_url=UNAVAILABLE_URL,
+        email_test_mode=False,
+        resend_api_key="example-key",
+        resend_verification_sender="no-reply@vendors.example.org",
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+
+    assert isinstance(ready_provider(request), ResendVerificationProvider)
+
+
+@pytest.mark.parametrize(
+    "test_recipient, year, destination, allowed",
+    [
+        ("test@example.org", 9999, "TEST@example.org", True),
+        ("test@example.org", 9999, "other@example.org", False),
+        ("test@example.org", 2027, "test@example.org", False),
+        (None, 9999, "test@example.org", False),
+        ("not-an-email", 9999, "not-an-email", False),
+    ],
+)
+def test_booking_test_delivery_is_limited_to_configured_recipient_and_test_year(
+    test_recipient, year, destination, allowed
+):
+    settings = Settings(
+        _env_file=None,
+        database_url=UNAVAILABLE_URL,
+        email_test_mode=True,
+        resend_booking_test_recipient=test_recipient,
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+    if allowed:
+        assert authorize_booking_delivery(request, year, destination) is True
+    else:
+        with pytest.raises(HTTPException) as exc:
+            authorize_booking_delivery(request, year, destination)
+        assert exc.value.status_code == 403
+
+
+def test_test_workspace_requires_explicit_recipient_even_when_live_delivery_is_enabled():
+    settings = Settings(
+        _env_file=None,
+        database_url=UNAVAILABLE_URL,
+        email_test_mode=False,
+        resend_booking_test_recipient="test@example.org",
+    )
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
+
+    assert authorize_booking_delivery(request, 9999, "test@example.org") is True
+    with pytest.raises(HTTPException) as exc:
+        authorize_booking_delivery(request, 9999, "other@example.org")
+    assert exc.value.status_code == 403
 
 
 @pytest.mark.parametrize("status,unknown", [(401, False), (429, False), (500, True)])

@@ -74,7 +74,9 @@ export function detailFromLocation(
   );
 }
 
-export const vendorYears = [2027, 2026] as const;
+export const vendorYears = [2027, 2026, 9999] as const;
+export const vendorYearLabel = (year: number) =>
+  year === 9999 ? "Test workspace" : String(year);
 export type VendorYear = (typeof vendorYears)[number];
 export type VendorRoute = {
   year: VendorYear;

@@ -287,6 +287,7 @@ def test_email_code_expiry_and_revoked_session(booking_data, database_url, monke
             _env_file=None,
             database_url=database_url,
             app_env="test",
+            email_test_mode=False,
             booking_code_secret="fictional-secret-that-is-at-least-32-characters",
         )
     )
@@ -379,6 +380,7 @@ def test_email_code_attempts_are_limited(booking_data, database_url, monkeypatch
             _env_file=None,
             database_url=database_url,
             app_env="test",
+            email_test_mode=False,
             booking_code_secret="fictional-secret-that-is-at-least-32-characters",
         )
     )
@@ -416,6 +418,7 @@ def test_staff_invites_vendor_who_verifies_and_books(
             _env_file=None,
             database_url=database_url,
             app_env="test",
+            email_test_mode=False,
             booking_code_secret="fictional-secret-that-is-at-least-32-characters",
             booking_public_origin="https://vendors.example.org",
             **staff_auth("staff-token"),
@@ -471,3 +474,155 @@ def test_staff_invites_vendor_who_verifies_and_books(
         )
         with Session(engine) as session:
             assert session.get(VendorSpot, (year, spots[0], ids[0])) is not None
+
+
+@pytest.mark.integration
+def test_test_mode_cannot_send_for_a_real_event(
+    booking_data, database_url, monkeypatch, staff_auth
+):
+    engine, year, ids, _ = booking_data
+    token = "fictional-token-" + uuid4().hex
+    invitation_id = uuid4()
+    with Session(engine) as session, session.begin():
+        session.add(
+            BookingInvitation(
+                id=invitation_id,
+                event_year=year,
+                vendor_id=ids[0],
+                email="vendor@example.org",
+                token_hash=digest(token),
+                expires_at=datetime.now(UTC) + timedelta(days=1),
+                delivery_status="sent",
+                code_sends=0,
+                code_attempts=0,
+            )
+        )
+
+    class FakeProvider:
+        def send_email(self, message):
+            pytest.fail("Test-mode request must not send for a real event")
+
+    monkeypatch.setattr(
+        "app.modules.mny.booking_access.ready_provider", lambda request: FakeProvider()
+    )
+    monkeypatch.setattr(
+        "app.modules.mny.booking_access.ready_code_provider", lambda request: FakeProvider()
+    )
+    app = create_app(
+        Settings(
+            _env_file=None,
+            database_url=database_url,
+            app_env="test",
+            email_test_mode=True,
+            resend_booking_test_recipient="vendor@example.org",
+            booking_code_secret="fictional-secret-that-is-at-least-32-characters",
+            booking_public_origin="https://vendors.example.org",
+            **staff_auth("staff-token"),
+        )
+    )
+    with TestClient(app) as client:
+        assert client.post(f"{API}/code", json={"token": token}).status_code == 403
+        assert (
+            client.post(
+                f"{API}/staff/{ids[0]}/invite",
+                params={"event_year": year},
+                headers={"Authorization": "Bearer staff-token"},
+                json={"request_id": str(uuid4())},
+            ).status_code
+            == 403
+        )
+    with Session(engine) as session:
+        invitation = session.get(BookingInvitation, invitation_id)
+        assert invitation.code_sends == 0
+        assert invitation.code_hash is None
+        assert invitation.revoked_at is None
+
+
+@pytest.mark.integration
+def test_test_mode_sends_only_to_configured_test_vendor(
+    booking_data, database_url, monkeypatch, staff_auth
+):
+    engine, _, _, _ = booking_data
+    ids = [uuid4(), uuid4()]
+    other_token = "fictional-token-" + uuid4().hex
+    other_invitation = uuid4()
+    captured = []
+
+    class FakeProvider:
+        def send_email(self, message):
+            captured.append(message)
+
+    monkeypatch.setattr(
+        "app.modules.mny.booking_access.ready_provider", lambda request: FakeProvider()
+    )
+    monkeypatch.setattr(
+        "app.modules.mny.booking_access.ready_code_provider", lambda request: FakeProvider()
+    )
+    with Session(engine) as session, session.begin():
+        for vendor_id, email in zip(ids, ["test@example.org", "other@example.org"], strict=True):
+            session.add(
+                VendorApplication(
+                    id=vendor_id,
+                    event_year=9999,
+                    source="form_csv",
+                    source_key=str(vendor_id),
+                    business_name="Test vendor",
+                    email=email,
+                    responses={"test_fixture": True},
+                )
+            )
+        session.flush()
+        for vendor_id in ids:
+            set_entitlement(session, 9999, vendor_id, 1, uuid4())
+        session.add(
+            BookingInvitation(
+                id=other_invitation,
+                event_year=9999,
+                vendor_id=ids[1],
+                email="other@example.org",
+                token_hash=digest(other_token),
+                expires_at=datetime.now(UTC) + timedelta(days=1),
+                delivery_status="sent",
+                code_sends=0,
+                code_attempts=0,
+            )
+        )
+
+    try:
+        app = create_app(
+            Settings(
+                _env_file=None,
+                database_url=database_url,
+                app_env="test",
+                email_test_mode=True,
+                resend_booking_test_recipient="test@example.org",
+                booking_code_secret="fictional-secret-that-is-at-least-32-characters",
+                booking_public_origin="https://vendors.example.org",
+                **staff_auth("staff-token"),
+            )
+        )
+        with TestClient(app) as client:
+            for vendor_id, expected in zip(ids, [200, 403], strict=True):
+                response = client.post(
+                    f"{API}/staff/{vendor_id}/invite",
+                    params={"event_year": 9999},
+                    headers={"Authorization": "Bearer staff-token"},
+                    json={"request_id": str(uuid4())},
+                )
+                assert response.status_code == expected
+            assert len(captured) == 1
+            assert captured[0].recipient_email == "test@example.org"
+            assert captured[0].subject.startswith("[TEST]")
+            assert client.post(f"{API}/code", json={"token": other_token}).status_code == 403
+            assert len(captured) == 1
+            token = re.search(r"/vendor-spots#([^\s]+)", captured[0].body_text).group(1)
+            assert client.post(f"{API}/code", json={"token": token}).status_code == 200
+            assert len(captured) == 2
+            assert captured[1].recipient_email == "test@example.org"
+            assert captured[1].subject.startswith("[TEST]")
+    finally:
+        with Session(engine) as session, session.begin():
+            session.execute(delete(BookingInvitation).where(BookingInvitation.vendor_id.in_(ids)))
+            session.execute(delete(BookingEntitlement).where(BookingEntitlement.vendor_id.in_(ids)))
+            session.execute(delete(VendorEvent).where(VendorEvent.vendor_id.in_(ids)))
+            session.execute(delete(VendorApplication).where(VendorApplication.id.in_(ids)))

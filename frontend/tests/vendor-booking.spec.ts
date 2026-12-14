@@ -98,3 +98,38 @@ test("preview can open each screen directly without sending requests", async ({
   }
   expect(calls).toEqual([]);
 });
+
+test("test workspace labels reservations as fictional", async ({ page }) => {
+  await page.route("**/api/v1/mny/booking/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/invitation"))
+      return route.fulfill({ json: { masked_email: "t***@example.org" } });
+    if (path.endsWith("/verify"))
+      return route.fulfill({ json: { session_token: "fictional" } });
+    if (path.endsWith("/spots"))
+      return route.fulfill({
+        json: {
+          vendor_name: "Test vendor",
+          event_year: 9999,
+          authorized_count: 1,
+          spots: [
+            {
+              id: "TEST:1",
+              label: "Test 1",
+              status: "available",
+              hold_expires_at: null,
+            },
+          ],
+        },
+      });
+    return route.fulfill({ json: { status: "sent" } });
+  });
+  await page.goto("/vendor-spots#fictional-token");
+  await page.getByRole("button", { name: /send verification code/i }).click();
+  await page.getByLabel("Verification code").fill("123456");
+  await page.getByRole("button", { name: /verify and continue/i }).click();
+  await expect(page.getByText(/spots are fictional/i)).toBeVisible();
+  await expect(page.getByText("Test workspace", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Details are correct" }).click();
+  await expect(page.getByRole("button", { name: "Spot Test 1" })).toBeVisible();
+});

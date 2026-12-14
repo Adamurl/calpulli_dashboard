@@ -20,7 +20,10 @@ class SpotInventory(Base):
 
 class Spot(Base):
     __tablename__ = "mny_spots"
-    __table_args__ = (CheckConstraint("event_year BETWEEN 2000 AND 9999", name="year_range"),)
+    __table_args__ = (
+        CheckConstraint("event_year BETWEEN 2000 AND 9999", name="year_range"),
+        CheckConstraint("(event_year = 9999) = (id LIKE 'TEST:%')", name="test_workspace_spot"),
+    )
 
     event_year: Mapped[int] = mapped_column(primary_key=True)
     id: Mapped[str] = mapped_column(primary_key=True)

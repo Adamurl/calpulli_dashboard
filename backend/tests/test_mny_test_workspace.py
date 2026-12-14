@@ -1,0 +1,68 @@
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from app.modules.mny.booking import BookingError, confirm_spots, hold_spots, set_entitlement
+from app.modules.mny.models import VendorApplication
+from app.modules.mny.outreach import candidates
+from app.modules.mny.outreach_jobs import JobApproval
+from app.modules.mny.router import get_statistics
+from app.modules.mny.spot_inventory import Spot
+from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
+
+
+def vendor(year, *, test=False):
+    return VendorApplication(
+        id=uuid4(),
+        event_year=year,
+        source="form_csv",
+        source_key=str(uuid4()),
+        business_name="Fictional test vendor" if test else "Fictional vendor",
+        email="fictional@example.org",
+        responses={"test_fixture": True} if test else {},
+    )
+
+
+@pytest.mark.integration
+def test_test_workspace_is_separate_and_cannot_use_real_spots(pg_session):
+    real = vendor(2027)
+    demo = vendor(9999, test=True)
+    real_spot = Spot(event_year=2027, id="real", label="Real", status="free", price=None)
+    demo_spot = Spot(event_year=9999, id="TEST:1", label="Test 1", status="free", price=None)
+    pg_session.add_all([real, demo, real_spot, demo_spot])
+    pg_session.flush()
+    set_entitlement(pg_session, 9999, demo.id, 1, uuid4())
+    before = get_statistics(pg_session, 2027).total_vendors
+    assert get_statistics(pg_session, 9999).total_vendors == 1
+    with pytest.raises(BookingError, match="spot_unavailable"):
+        hold_spots(pg_session, 9999, demo.id, ["real"])
+    hold_spots(pg_session, 9999, demo.id, ["TEST:1"])
+    confirm_spots(pg_session, 9999, demo.id, ["TEST:1"])
+    assert get_statistics(pg_session, 2027).total_vendors == before
+    assert pg_session.scalar(select(Spot.status).where(Spot.id == "real")) == "free"
+    assert candidates([real, demo], 9999) == []
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "item",
+    [vendor(9999), vendor(2027, test=True), Spot(event_year=9999, id="real", status="free")],
+)
+def test_database_rejects_misclassified_test_records(pg_session, item):
+    with pytest.raises(IntegrityError), pg_session.begin_nested():
+        pg_session.add(item)
+        pg_session.flush()
+
+
+def test_test_year_rejects_bulk_outreach():
+    with pytest.raises(ValueError):
+        JobApproval(
+            template_id=uuid4(),
+            revision=1,
+            event_year=9999,
+            vendor_ids=[uuid4()],
+            approved=True,
+            idempotency_key=uuid4(),
+        )

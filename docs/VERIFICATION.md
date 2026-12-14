@@ -1,5 +1,9 @@
 # Verification record
 
+## 2026-12-13 vendor booking delivery and test workspace
+
+This commit routes booking invitations and verification codes through Resend, adds reusable invitation copy, and reserves event year `9999` with synthetic spots for isolated test vendors. The single configured test recipient is enforced independently of live-email mode. Ruff passed, the frontend production build passed, and the full backend suite passed **494 tests** with **126 database and external-service integration tests skipped** when no PostgreSQL test URL was supplied. A focused run against a dedicated migrated PostgreSQL `_test` database passed **40 tests**. PostgreSQL migration 0021 and production deployment/configuration remain pending. The current production booking endpoint returned HTTP 503 during pre-deployment checks; no production test vendor or email was created/sent.
+
 ## 2026-12-13 spot map update
 
 With staff authorization, the configured Calpulli Supabase database was upgraded from Alembic revision `0016` to `0020`. The map backfill saved 192 positions for each of 2026 and 2027 and created 192 free 2027 spots without copying prices or assignments. Read-only verification found no coordinate differences between years, and the count of 2026 vendor–spot links remained 180. The 2026 inventory and the reviewed drawing each had 192 matching labels, with no duplicate labels. The backfill was exercised first against a fresh dedicated PostgreSQL test database. This record does not imply deployment of the local application changes.

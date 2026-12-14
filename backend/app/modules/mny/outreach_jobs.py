@@ -30,7 +30,7 @@ class JobApproval(BaseModel):
 
     template_id: UUID
     revision: int = Field(ge=1)
-    event_year: int = Field(ge=2001, le=9999)
+    event_year: int = Field(ge=2001, le=9998)
     vendor_ids: list[UUID] = Field(min_length=1, max_length=100)
     approved: Literal[True]
     idempotency_key: UUID

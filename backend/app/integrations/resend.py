@@ -1,4 +1,4 @@
-"""Resend delivery for short-lived booking verification codes."""
+"""Resend delivery for vendor booking messages."""
 
 from email.headerregistry import Address
 
@@ -21,7 +21,10 @@ class ResendVerificationProvider:
             with httpx.Client(timeout=12, follow_redirects=False, trust_env=False) as client:
                 response = client.post(
                     "https://api.resend.com/emails",
-                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    headers={
+                        "Authorization": f"Bearer {self._api_key}",
+                        "Idempotency-Key": message.message_id,
+                    },
                     json={
                         "from": sender,
                         "to": [message.recipient_email],

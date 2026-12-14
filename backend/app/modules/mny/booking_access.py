@@ -16,8 +16,8 @@ from app.core.security import require_staff_access
 from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.integrations.resend import ResendVerificationProvider
 from app.modules.mny.booking_access_models import BookingInvitation
+from app.modules.mny.booking_email import render_booking_invitation
 from app.modules.mny.models import VendorApplication
-from app.modules.mny.outreach_worker import live_provider_ready
 from app.modules.mny.vendor_events import add_vendor_event
 
 router = APIRouter(prefix="/mny/booking", tags=["vendor booking"])
@@ -76,18 +76,42 @@ def code_digest(request: Request, invitation_id: UUID, code: str) -> str:
 
 
 def ready_provider(request: Request):
-    provider = request.app.state.email_provider
-    if not live_provider_ready(request.app.state.settings, provider):
-        raise HTTPException(503, "Booking email unavailable")
-    return provider
+    return ready_code_provider(request)
 
 
 def ready_code_provider(request: Request):
     settings = request.app.state.settings
     key, sender = settings.resend_api_key, settings.resend_verification_sender
-    if settings.email_test_mode or key is None or not sender or not valid_recipient(sender):
+    if (
+        key is None
+        or not sender
+        or not valid_recipient(sender)
+        or (
+            settings.email_test_mode
+            and (
+                not settings.resend_booking_test_recipient
+                or not valid_recipient(settings.resend_booking_test_recipient)
+            )
+        )
+    ):
         raise HTTPException(503, "Booking email unavailable")
     return ResendVerificationProvider(key.get_secret_value(), sender)
+
+
+def authorize_booking_delivery(request: Request, event_year: int, email: str) -> bool:
+    settings = request.app.state.settings
+    if event_year != 9999:
+        if settings.email_test_mode:
+            raise HTTPException(403, "Booking test delivery unavailable")
+        return False
+    recipient = settings.resend_booking_test_recipient
+    if (
+        not recipient
+        or not valid_recipient(recipient)
+        or email.strip().casefold() != recipient.strip().casefold()
+    ):
+        raise HTTPException(403, "Booking test delivery unavailable")
+    return True
 
 
 def send(provider, email: str, name: str, subject: str, body: str, message_id: str) -> str:
@@ -165,6 +189,7 @@ def request_code(payload: CodeRequest, request: Request, response: Response):
     now = datetime.now(UTC)
     with request.app.state.session_factory.begin() as session:
         invitation, vendor = current(session, payload.token, lock=True)
+        is_test = authorize_booking_delivery(request, invitation.event_year, invitation.email)
         if invitation.code_sends >= 10 or invitation.code_attempts >= 10:
             raise HTTPException(429, "Access exhausted; request a new link")
         if invitation.last_code_at and invitation.last_code_at > now - timedelta(seconds=60):
@@ -179,8 +204,9 @@ def request_code(payload: CodeRequest, request: Request, response: Response):
         provider,
         email,
         name,
-        "Your vendor spot verification code",
-        f"Your verification code is {code}. It expires in 10 minutes. "
+        ("[TEST] " if is_test else "") + "Your vendor spot verification code",
+        ("This is a test verification code.\n\n" if is_test else "")
+        + f"Your verification code is {code}. It expires in 10 minutes. "
         "If you did not request it, ignore this message.",
         f"<{uuid4().hex}@calpulli.invalid>",
     )
@@ -332,6 +358,7 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
         email = (vendor.email or "").strip().casefold()
         if not entitlement or entitlement.quantity <= 0 or not valid_recipient(email):
             raise HTTPException(409, "Vendor is not eligible")
+        is_test = authorize_booking_delivery(request, event_year, email)
         session.execute(
             update(BookingInvitation)
             .where(
@@ -358,13 +385,13 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
         )
         name = vendor.contact_name or ""
     url = f"{base}/vendor-spots#{token}"
+    subject, body = render_booking_invitation(name, url, is_test=is_test)
     status = send(
         provider,
         email,
         name,
-        "Choose your vendor spots",
-        f"Your vendor spots are ready to select. Open this private link:\n\n{url}\n\n"
-        "You will receive a verification code by email. Do not share this link.",
+        subject,
+        body,
         f"<{payload.request_id.hex}@calpulli.invalid>",
     )
     try:

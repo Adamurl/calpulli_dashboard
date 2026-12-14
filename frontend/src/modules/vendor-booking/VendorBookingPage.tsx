@@ -185,6 +185,12 @@ export function VendorBookingPage() {
             </nav>
           </div>
         )}
+        {booking?.event_year === 9999 && !preview && (
+          <div className="booking-preview" role="note">
+            Test workspace. These spots are fictional and do not reserve real
+            event spaces.
+          </div>
+        )}
         <div className="booking-kicker">Mexica New Year / Vendor spots</div>
         {step === "link" && (
           <section className="booking-intro">
@@ -304,7 +310,11 @@ export function VendorBookingPage() {
               </div>
               <div>
                 <dt>Event year</dt>
-                <dd>{booking.event_year}</dd>
+                <dd>
+                  {booking.event_year === 9999
+                    ? "Test workspace"
+                    : booking.event_year}
+                </dd>
               </div>
               <div>
                 <dt>Approved spots</dt>
@@ -328,7 +338,9 @@ export function VendorBookingPage() {
             <div className="booking-selection-head">
               <div>
                 <div className="booking-eyebrow">
-                  {booking.event_year} vendor spots
+                  {booking.event_year === 9999
+                    ? "Test workspace"
+                    : `${booking.event_year} vendor spots`}
                 </div>
                 <h1>
                   {step === "complete"
@@ -352,7 +364,11 @@ export function VendorBookingPage() {
             </div>
             {step === "complete" ? (
               <div className="booking-confirmed">
-                <strong>Reservation confirmed</strong>
+                <strong>
+                  {booking.event_year === 9999
+                    ? "Test reservation confirmed"
+                    : "Reservation confirmed"}
+                </strong>
                 <p>
                   Spots{" "}
                   {(reserved.length
