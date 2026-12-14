@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -15,7 +14,7 @@ from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach import candidates
 from app.modules.mny.outreach_job_models import VendorEvent
 from app.modules.mny.outreach_jobs import JobApproval
-from app.modules.mny.router import TestVendorReset, get_statistics, reset_test_vendor
+from app.modules.mny.router import get_statistics
 from app.modules.mny.spot_inventory import Spot
 from tests.test_mny_vendors import request_session
 from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
@@ -80,6 +79,7 @@ def test_test_year_rejects_bulk_outreach():
 def test_only_test_vendor_history_can_be_reset(pg_session, database_url, staff_auth):
     demo = vendor(9999, test=True)
     real = vendor(2027)
+    demo_id, real_id = demo.id, real.id
     demo.responses = {
         "test_fixture": True,
         "decision": {"status": "accepted"},
@@ -100,12 +100,6 @@ def test_only_test_vendor_history_can_be_reset(pg_session, database_url, staff_a
         )
     )
     pg_session.commit()
-    reset_test_vendor(
-        demo.id,
-        TestVendorReset(stage="hold"),
-        SimpleNamespace(state=SimpleNamespace(user_id=uuid4())),
-        pg_session,
-    )
     app = create_app(
         Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
     )
@@ -114,18 +108,18 @@ def test_only_test_vendor_history_can_be_reset(pg_session, database_url, staff_a
     with TestClient(app) as client:
         assert (
             client.post(
-                f"/api/v1/mny/vendors/{real.id}/test-reset",
+                f"/api/v1/mny/vendors/{real_id}/test-reset",
                 headers=headers,
                 json={"stage": "accepted"},
             ).status_code
             == 404
         )
         response = client.post(
-            f"/api/v1/mny/vendors/{demo.id}/test-reset", headers=headers, json={"stage": "hold"}
+            f"/api/v1/mny/vendors/{demo_id}/test-reset", headers=headers, json={"stage": "hold"}
         )
     assert response.status_code == 200
     assert response.json()["stage"] == "hold"
     assert "individual_email_sends" not in response.json()["responses"]
-    events = pg_session.scalars(select(VendorEvent).where(VendorEvent.vendor_id == demo.id)).all()
+    events = pg_session.scalars(select(VendorEvent).where(VendorEvent.vendor_id == demo_id)).all()
     assert len(events) == 1
     assert events[0].details["reset"] is True
