@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -14,7 +15,7 @@ from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach import candidates
 from app.modules.mny.outreach_job_models import VendorEvent
 from app.modules.mny.outreach_jobs import JobApproval
-from app.modules.mny.router import get_statistics
+from app.modules.mny.router import TestVendorReset, get_statistics, reset_test_vendor
 from app.modules.mny.spot_inventory import Spot
 from tests.test_mny_vendors import request_session
 from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
@@ -99,6 +100,12 @@ def test_only_test_vendor_history_can_be_reset(pg_session, database_url, staff_a
         )
     )
     pg_session.commit()
+    reset_test_vendor(
+        demo.id,
+        TestVendorReset(stage="hold"),
+        SimpleNamespace(state=SimpleNamespace(user_id=uuid4())),
+        pg_session,
+    )
     app = create_app(
         Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
     )
