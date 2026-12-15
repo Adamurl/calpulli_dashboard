@@ -70,6 +70,10 @@ def test_individual_send_records_result_and_does_not_repeat(
         assert len(matching) == 1
         assert matching[0].kind == f"email_{expected}"
         assert matching[0].details["purpose"] == "individual"
+        if expected == "sent":
+            assert matching[0].details["subject"] == "Hello"
+            assert matching[0].details["body_text"] == "Hello vendor"
+            assert matching[0].details["recipient"] == vendor.email
 
 
 @pytest.mark.integration

@@ -186,6 +186,7 @@ export function VendorRecord({
     "accepted" | "hold" | "declined" | null
   >(null);
   const [saving, setSaving] = useState(false);
+  const [paymentDraft, setPaymentDraft] = useState<VendorPatch | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [letterOpen, setLetterOpen] = useState(false);
@@ -349,7 +350,6 @@ export function VendorRecord({
     paymentEdit,
     setPaymentEdit,
     paymentDiscount,
-    setPaymentDiscount,
     paymentPaid,
     setPaymentPaid,
     subtotal,
@@ -359,12 +359,16 @@ export function VendorRecord({
     displayCents,
     openPayment: initializePayment,
   } = useVendorPayment(vendor, profile.requested_space, staff, legacy);
-  const paymentReady =
+  const fullyPaid =
     (paidCents !== null && total !== null && paidCents >= total) ||
     assumedPaidInFull ||
     (legacy.payment_status === "paid" && paidCents !== null);
+  const outstandingPayment =
+    total !== null && paidCents !== null && paidCents > 0 && paidCents < total;
+  const hasAssignedSpots =
+    spots.size > 0 || (vendor.assigned_spot_labels?.length ?? 0) > 0;
   const selectionStep =
-    vendor.stage === "accepted" && approvalSent && paymentReady;
+    vendor.stage === "accepted" && approvalSent && fullyPaid;
   function openPayment(mode: "details" | "partial") {
     setError("");
     initializePayment(mode);
@@ -374,6 +378,30 @@ export function VendorRecord({
   useEffect(() => {
     setHeaderActions(
       <div className="detail-actions">
+        {vendor.event_year === 9999 &&
+          vendor.responses.test_fixture === true && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                className="button vendor-testing-button"
+                disabled={saving}
+              >
+                Testing <ChevronDown size={14} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" aria-label="Test vendor reset">
+                {(["applied", "accepted", "hold", "declined"] as const).map(
+                  (value) => (
+                    <DropdownMenuItem
+                      key={value}
+                      className="dropdown-menu-item"
+                      onClick={() => void resetTestVendor(value)}
+                    >
+                      Reset test history to {value}
+                    </DropdownMenuItem>
+                  ),
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         <button
           className="button"
           onClick={openEditor}
@@ -410,6 +438,9 @@ export function VendorRecord({
     categoryChanged,
     vendor.previous_id,
     vendor.next_id,
+    vendor.id,
+    vendor.event_year,
+    vendor.responses.test_fixture,
   ]);
 
   function openEditor() {
@@ -427,6 +458,7 @@ export function VendorRecord({
         body: JSON.stringify(changes),
       });
       setVendor(vendorDetailSchema.parse(await response.json()));
+      setPaymentDraft(null);
       setEditOpen(false);
       setSectionEdit(null);
       setPaymentEdit(null);
@@ -666,7 +698,9 @@ export function VendorRecord({
                         vendor.stage === "accepted" &&
                         !decision.created_at
                       ? "Accepted (assumed)"
-                      : stage.label}
+                      : vendor.stage === "accepted" && fullyPaid
+                        ? "Paid"
+                        : stage.label}
                 </span>
               </h2>
               <p className="presentation-source">
@@ -702,9 +736,11 @@ export function VendorRecord({
                       : vendor.stage === "accepted"
                         ? !approvalSent
                           ? "Notify approval"
-                          : paymentReady
-                            ? "Send selection email"
-                            : "Record payment"
+                          : hasAssignedSpots
+                            ? "Spot assigned"
+                            : fullyPaid
+                              ? "Send selection email"
+                              : "Record payment"
                         : vendor.stage === "declined"
                           ? "Denied"
                           : vendor.stage === "hold"
@@ -723,52 +759,45 @@ export function VendorRecord({
                     <MoreHorizontal size={17} aria-hidden="true" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent aria-label="Application actions">
-                    {vendor.event_year === 9999 &&
-                      vendor.responses.test_fixture === true &&
-                      (
-                        ["applied", "accepted", "hold", "declined"] as const
-                      ).map((value) => (
-                        <DropdownMenuItem
-                          key={value}
-                          className="dropdown-menu-item"
-                          onClick={() => void resetTestVendor(value)}
-                        >
-                          Reset test history to {value}
-                        </DropdownMenuItem>
-                      ))}
-                    <DropdownMenuItem
-                      className="dropdown-menu-item"
-                      disabled={
-                        saving ||
-                        vendor.stage === "accepted" ||
-                        stageDraft === "accepted"
-                      }
-                      onClick={() => setStageDraft("accepted")}
-                    >
-                      Accepted
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="dropdown-menu-item"
-                      disabled={
-                        saving ||
-                        vendor.stage === "hold" ||
-                        stageDraft === "hold"
-                      }
-                      onClick={() => setStageDraft("hold")}
-                    >
-                      Hold
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="dropdown-menu-item"
-                      disabled={
-                        saving ||
-                        vendor.stage === "declined" ||
-                        stageDraft === "declined"
-                      }
-                      onClick={() => setStageDraft("declined")}
-                    >
-                      Denied
-                    </DropdownMenuItem>
+                    {!approvalSent && (
+                      <DropdownMenuItem
+                        className="dropdown-menu-item"
+                        disabled={
+                          saving ||
+                          vendor.stage === "accepted" ||
+                          stageDraft === "accepted"
+                        }
+                        onClick={() => setStageDraft("accepted")}
+                      >
+                        Accepted
+                      </DropdownMenuItem>
+                    )}
+                    {!approvalSent && (
+                      <DropdownMenuItem
+                        className="dropdown-menu-item"
+                        disabled={
+                          saving ||
+                          vendor.stage === "hold" ||
+                          stageDraft === "hold"
+                        }
+                        onClick={() => setStageDraft("hold")}
+                      >
+                        Hold
+                      </DropdownMenuItem>
+                    )}
+                    {!approvalSent && (
+                      <DropdownMenuItem
+                        className="dropdown-menu-item"
+                        disabled={
+                          saving ||
+                          vendor.stage === "declined" ||
+                          stageDraft === "declined"
+                        }
+                        onClick={() => setStageDraft("declined")}
+                      >
+                        Denied
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
@@ -792,7 +821,7 @@ export function VendorRecord({
                   </button>
                 </>
               )}
-              {vendor.stage === "accepted" && approvalSent && !paymentReady && (
+              {vendor.stage === "accepted" && approvalSent && !fullyPaid && (
                 <button
                   type="button"
                   className="button primary vendor-letter-button"
@@ -809,12 +838,6 @@ export function VendorRecord({
                   email={vendor.email}
                   contactName={vendor.contact_name}
                   requestedCount={requestedCount}
-                  onReset={
-                    vendor.event_year === 9999 &&
-                    vendor.responses.test_fixture === true
-                      ? resetTestVendor
-                      : undefined
-                  }
                 />
               )}
               {vendor.stage !== "applied" &&
@@ -857,6 +880,9 @@ export function VendorRecord({
             <section className="card detail-facts" aria-label="Payment">
               <div className="vendor-payment-heading">
                 <h3>Payment</h3>
+                {outstandingPayment && (
+                  <span className="vendor-partial-badge">Partial payment</span>
+                )}
               </div>
               <div className="vendor-payment-summary">
                 <div>
@@ -892,63 +918,94 @@ export function VendorRecord({
                   >
                     {assumedPaidInFull
                       ? "Paid in full (assumed)"
-                      : displayCents(paidCents)}
+                      : displayCents(paidCents ?? 0)}
                   </span>
-                  <div className="vendor-payment-control">
-                    {paidCents !== null &&
-                    (paidCents > 0 ||
-                      typeof staff.payment_subtotal_cents === "number") ? (
-                      <button
-                        className="button vendor-payment-action"
-                        disabled={saving}
-                        onClick={() => openPayment("partial")}
-                      >
-                        Update
-                      </button>
-                    ) : (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          className="button vendor-payment-action"
-                          disabled={saving}
-                        >
-                          Mark as paid <ChevronDown size={14} />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align="end"
-                          aria-label="Payment options"
-                        >
-                          <DropdownMenuItem
-                            className="dropdown-menu-item"
-                            disabled={total === null}
-                            onClick={() =>
-                              total !== null &&
-                              void save({
-                                payment_paid_cents: total,
-                                payment_subtotal_cents: subtotal,
-                              })
-                            }
-                          >
-                            Paid in full
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="dropdown-menu-item"
-                            onClick={() => openPayment("partial")}
-                          >
-                            Partial payment
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="dropdown-menu-item"
-                            onClick={() => openPayment("details")}
-                          >
-                            Add or edit discount
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </div>
                 </div>
               </div>
             </section>
+            <div className="vendor-payment-control">
+              {fullyPaid ? (
+                <>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      className="icon-button"
+                      aria-label="Payment actions"
+                      disabled={saving}
+                    >
+                      <MoreHorizontal size={17} />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      aria-label="Payment actions"
+                    >
+                      <DropdownMenuItem
+                        className="dropdown-menu-item"
+                        onClick={() => openPayment("partial")}
+                      >
+                        Edit payment
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <button
+                    type="button"
+                    className="button vendor-payment-action"
+                    disabled
+                  >
+                    Paid
+                  </button>
+                </>
+              ) : (
+                <div className="vendor-payment-split">
+                  <button
+                    type="button"
+                    className="button vendor-payment-main"
+                    disabled={saving || total === null}
+                    onClick={() =>
+                      total !== null &&
+                      setPaymentDraft({
+                        payment_paid_cents: total,
+                        payment_subtotal_cents: subtotal,
+                      })
+                    }
+                  >
+                    Mark as paid
+                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      className="button vendor-payment-arrow"
+                      aria-label="Payment options"
+                      disabled={saving}
+                    >
+                      <ChevronDown size={14} />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      aria-label="Payment options"
+                    >
+                      <DropdownMenuItem
+                        className="dropdown-menu-item"
+                        disabled={total === null}
+                        onClick={() =>
+                          total !== null &&
+                          setPaymentDraft({
+                            payment_paid_cents: total,
+                            payment_subtotal_cents: subtotal,
+                          })
+                        }
+                      >
+                        Paid in full
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className="dropdown-menu-item"
+                        onClick={() => openPayment("partial")}
+                      >
+                        Partial payment
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              )}
+            </div>
           </div>
           <section
             className="card detail-facts vendor-spots"
@@ -1170,13 +1227,15 @@ export function VendorRecord({
                   subtotal === null
                     ? null
                     : Math.max(0, subtotal - (nextDiscount ?? 0));
-                void save({
+                setPaymentDraft({
                   payment_paid_cents: paid,
                   payment_discount_cents: nextDiscount,
-                  ...(paid !== null && nextTotal !== null && paid >= nextTotal
-                    ? { payment_subtotal_cents: subtotal }
-                    : { payment_subtotal_cents: null }),
+                  payment_subtotal_cents:
+                    paid !== null && nextTotal !== null && paid >= nextTotal
+                      ? subtotal
+                      : null,
                 });
+                setPaymentEdit(null);
               } else
                 void save({
                   payment_discount_cents: cents(paymentDiscount),
@@ -1184,23 +1243,6 @@ export function VendorRecord({
             }}
           >
             <div className="composer-body vendor-payment-form">
-              {paymentEdit === "details" || paidCents !== null ? (
-                <>
-                  <label>
-                    Discount (optional)
-                    <input
-                      type="number"
-                      min="0"
-                      max={subtotal === null ? undefined : subtotal / 100}
-                      step="0.01"
-                      value={paymentDiscount}
-                      onChange={(event) =>
-                        setPaymentDiscount(event.target.value)
-                      }
-                    />
-                  </label>
-                </>
-              ) : null}
               {paymentEdit === "partial" && (
                 <label>
                   Total amount paid
@@ -1423,6 +1465,20 @@ export function VendorRecord({
             setError("");
           }}
           onSave={() => void decide(stageDraft)}
+        />
+      )}
+      {paymentDraft && (
+        <EditConfirmationBar
+          message={
+            error ||
+            `Confirm payment of ${displayCents(paymentDraft.payment_paid_cents ?? null)}?`
+          }
+          saving={saving}
+          onCancel={() => {
+            setPaymentDraft(null);
+            setError("");
+          }}
+          onSave={() => void save(paymentDraft)}
         />
       )}
     </div>

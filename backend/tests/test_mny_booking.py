@@ -447,6 +447,15 @@ def test_staff_invites_vendor_who_verifies_and_books(
         assert response.json()["status"] == "sent"
         assert len(messages) == 1
         token = re.search(r"/vendor-spots#([^\s]+)", messages[-1].body_text).group(1)
+        with Session(engine) as session:
+            event = session.scalar(
+                select(VendorEvent).where(
+                    VendorEvent.vendor_id == ids[0], VendorEvent.kind == "email_sent"
+                )
+            )
+            assert event is not None
+            assert "[Private selection link omitted]" in event.details["body_text"]
+            assert token not in event.details["body_text"]
         assert (
             client.post(
                 staff_url + "/invite",

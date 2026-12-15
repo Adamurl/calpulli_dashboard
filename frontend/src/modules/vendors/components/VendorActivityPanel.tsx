@@ -6,6 +6,7 @@ import { CommentComposer } from "../../../shared/components/CommentComposer";
 import type { VendorComment } from "../api/vendorApi";
 import { useVendorComments } from "../hooks/useVendorComments";
 import { supabase } from "../../auth/api/authClient";
+import { Modal } from "../../../shared/components/WorkspacePrimitives";
 export function VendorActivityPanel({
   vendorId,
   eventYear,
@@ -32,6 +33,7 @@ export function VendorActivityPanel({
   const { posted, draft, setDraft, posting, error, post } =
     useVendorComments(commentPath);
   const [events, setEvents] = useState<VendorEvent[]>([]);
+  const [selectedEmail, setSelectedEmail] = useState<VendorEvent | null>(null);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [eventError, setEventError] = useState("");
@@ -121,14 +123,18 @@ export function VendorActivityPanel({
       body: [
         event.kind === "stage_changed" && event.details.reset !== true
           ? `${String(event.details.before ?? "unknown")} → ${String(event.details.after ?? "unknown")}`
-          : null,
-        event.actor_kind === "staff"
-          ? event.actor_id === currentStaffId
-            ? staffName
-            : "Staff"
-          : event.actor_kind === "import"
-            ? "Imported history"
-            : "Delivery worker",
+          : event.kind.startsWith("payment_")
+            ? `${event.details.before_cents == null ? "Unpaid" : `$${(Number(event.details.before_cents) / 100).toFixed(2)}`} → ${event.details.after_cents == null ? "Unpaid" : `$${(Number(event.details.after_cents) / 100).toFixed(2)}`}`
+            : null,
+        event.kind.startsWith("payment_")
+          ? null
+          : event.actor_kind === "staff"
+            ? event.actor_id === currentStaffId
+              ? staffName
+              : "Staff"
+            : event.actor_kind === "import"
+              ? "Imported history"
+              : "Delivery worker",
       ]
         .filter(Boolean)
         .join(" · "),
@@ -232,6 +238,28 @@ export function VendorActivityPanel({
                       </time>
                     </header>
                     {body && <p>{body}</p>}
+                    {kind === "email_sent" && (
+                      <button
+                        type="button"
+                        className="button vendor-activity-email"
+                        onClick={() =>
+                          setSelectedEmail(
+                            events.find((event) => event.id === id) ?? {
+                              id,
+                              vendor_id: vendorId,
+                              event_year: eventYear,
+                              occurred_at: at.toISOString(),
+                              actor_id: null,
+                              actor_kind: "import",
+                              kind: "email_sent",
+                              details: {},
+                            },
+                          )
+                        }
+                      >
+                        View email
+                      </button>
+                    )}
                   </div>
                 </article>
               </div>
@@ -260,6 +288,32 @@ export function VendorActivityPanel({
           <p className="empty-activity">No activity is recorded.</p>
         )}
       </section>
+      {selectedEmail && (
+        <Modal title="Sent email" close={() => setSelectedEmail(null)}>
+          <div className="composer-body">
+            {typeof selectedEmail.details.body_text === "string" ? (
+              <>
+                <p>
+                  <strong>To:</strong>{" "}
+                  {String(selectedEmail.details.recipient ?? "")}
+                </p>
+                <p>
+                  <strong>Subject:</strong>{" "}
+                  {String(selectedEmail.details.subject ?? "")}
+                </p>
+                <p style={{ whiteSpace: "pre-wrap" }}>
+                  {String(selectedEmail.details.body_text)}
+                </p>
+              </>
+            ) : (
+              <p>
+                This email was sent before its contents were saved. Check the
+                sender’s Sent folder to view it.
+              </p>
+            )}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

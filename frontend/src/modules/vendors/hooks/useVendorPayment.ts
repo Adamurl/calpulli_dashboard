@@ -30,7 +30,9 @@ export function useVendorPayment(
   const boothPrice = vendorBoothPrice(
     vendor.category,
     requestedSpace,
-    vendor.event_year,
+    vendor.event_year === 9999 && vendor.responses.test_fixture === true
+      ? 2027
+      : vendor.event_year,
     today,
   );
   const subtotal =

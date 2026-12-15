@@ -415,7 +415,19 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
                         "uncertain": "email_uncertain",
                     }[status],
                     actor_id=request.state.user_id,
-                    details={"purpose": "spot_selection", "request_id": str(payload.request_id)},
+                    details={
+                        "purpose": "spot_selection",
+                        "request_id": str(payload.request_id),
+                        **(
+                            {
+                                "subject": subject,
+                                "body_text": body.replace(url, "[Private selection link omitted]"),
+                                "recipient": email,
+                            }
+                            if status == "sent"
+                            else {}
+                        ),
+                    },
                     dedupe_key=f"booking-email:{payload.request_id}",
                 )
     except Exception:

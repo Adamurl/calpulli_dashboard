@@ -78,6 +78,7 @@ def finish_delivery(
     *,
     error_code: str | None = None,
     provider_message_id: str | None = None,
+    message: OutgoingEmail | None = None,
 ) -> None:
     item.status = status
     item.updated_at = now
@@ -97,7 +98,18 @@ def finish_delivery(
                 status
             ],
             actor_kind="worker",
-            details=event_details(item, job),
+            details={
+                **event_details(item, job),
+                **(
+                    {
+                        "recipient": message.recipient_email,
+                        "subject": message.subject,
+                        "body_text": message.body_text,
+                    }
+                    if status == "sent" and message
+                    else {}
+                ),
+            },
             dedupe_key=f"delivery:{item.id}:{status}",
         )
 
@@ -241,6 +253,7 @@ def run_once(
                 datetime.now(UTC) if now is None else timestamp,
                 error_code=error_code,
                 provider_message_id=provider_message_id,
+                message=claim.message,
             )
             if status == "queued":
                 item.next_attempt_at = timestamp + timedelta(seconds=30 * 2 ** (claim.attempt - 1))

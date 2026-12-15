@@ -213,6 +213,9 @@ def test_approval_is_idempotent_and_snapshot_survives_template_edit(job_setup):
         assert {event.kind for event in events} == {"email_queued", "email_sent"}
         assert next(event for event in events if event.kind == "email_queued").actor_id == STAFF_ID
         assert next(event for event in events if event.kind == "email_sent").actor_kind == "worker"
+        sent = next(event for event in events if event.kind == "email_sent")
+        assert sent.details["subject"] == provider.messages[0].subject
+        assert sent.details["body_text"] == provider.messages[0].body_text
         assert session.get(VendorApplication, vendor.id).responses.get("decision") is None
 
 

@@ -166,7 +166,18 @@ def send_vendor_email(
                     status
                 ],
                 actor_id=request.state.user_id,
-                details={"purpose": payload.purpose},
+                details={
+                    "purpose": payload.purpose,
+                    **(
+                        {
+                            "subject": payload.subject,
+                            "body_text": plain_text(payload.body_html),
+                            "recipient": payload.recipient,
+                        }
+                        if status == "sent"
+                        else {}
+                    ),
+                },
                 dedupe_key=f"individual-email:{payload.request_id}",
             )
     except SQLAlchemyError:

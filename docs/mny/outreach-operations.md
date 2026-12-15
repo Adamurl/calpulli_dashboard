@@ -46,6 +46,8 @@ Treat uncertain outcomes as requiring mailbox reconciliation. Inspect the intend
 
 Sending an invitation does not accept the vendor. Major stage, operational payment, import, and email events appear alongside existing comments and historical timeline entries. Routine profile corrections and test emails do not create milestone events. Historical imports identify the import actor and do not invent a staff actor or original action time.
 
+New successful individual, outreach, and spot selection email events store the recipient, subject, and plain-text message in the staff-only event history. Staff can open the saved message from its Activity entry. Spot selection snapshots omit the private access link. Older events that did not save content cannot display a message; consult the sending mailbox for those. Provider acceptance does not prove delivery to the recipient.
+
 ## API reference
 
 All routes below require verified allowlisted staff access. Pagination uses bounded `limit` and `offset` parameters. Template and event tables have RLS enabled and browser-role access revoked.

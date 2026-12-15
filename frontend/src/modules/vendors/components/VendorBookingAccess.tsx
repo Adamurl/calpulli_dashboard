@@ -25,16 +25,12 @@ export function VendorBookingAccess({
   email,
   requestedCount,
   contactName,
-  onReset,
 }: {
   vendorId: string;
   eventYear: number;
   email: string | null;
   requestedCount: number | null;
   contactName: string | null;
-  onReset?: (
-    stage: "applied" | "accepted" | "hold" | "declined",
-  ) => Promise<void>;
 }) {
   const [access, setAccess] = useState<BookingAccess | null>(null);
   const [quantity, setQuantity] = useState("");
@@ -194,18 +190,6 @@ export function VendorBookingAccess({
           <MoreHorizontal size={17} aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent aria-label="Selection actions">
-          {onReset &&
-            (["applied", "accepted", "hold", "declined"] as const).map(
-              (stage) => (
-                <DropdownMenuItem
-                  key={stage}
-                  className="dropdown-menu-item"
-                  onClick={() => void onReset(stage)}
-                >
-                  Reset test history to {stage}
-                </DropdownMenuItem>
-              ),
-            )}
           <DropdownMenuItem
             className="dropdown-menu-item"
             onClick={() => setOpen(true)}

@@ -67,7 +67,7 @@ test("vendor type draft can be cancelled before saving", async ({ page }) => {
   expect(writes).toHaveLength(0);
 });
 
-test("payment records a discount and full payment", async ({ page }) => {
+test("payment changes require confirmation", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-15T12:00:00Z"));
   await page.goto(`/tests/live-fixture.html?path=${encodeURIComponent(index)}`);
   await page.getByRole("link", { name: "Fixture Artisan" }).click();
@@ -78,46 +78,36 @@ test("payment records a discount and full payment", async ({ page }) => {
     .getByRole("button", { name: "Save" })
     .click();
   const payment = page.getByRole("region", { name: "Payment" });
-  await expect(payment.getByText("$1,100.00")).toHaveCount(2);
-  await payment.getByRole("button", { name: "Mark as paid" }).click();
-  await page.getByRole("menuitem", { name: "Add or edit discount" }).click();
-  const discount = page.getByRole("dialog", { name: "Edit payment" });
-  await discount.getByLabel("Discount (optional)").fill("100");
-  await discount.getByRole("button", { name: "Save" }).click();
-  await expect(payment.getByText("$1,000.00")).toBeVisible();
-  await payment.getByRole("button", { name: "Mark as paid" }).click();
-  await page.getByRole("menuitem", { name: "Paid in full" }).click();
-  await expect(payment.getByRole("button", { name: "Update" })).toBeVisible();
-  await expect(payment.getByText("$1,000.00")).toHaveCount(2);
-  const writes = await page.evaluate(() =>
-    window.fixture.calls.filter((call) => call.method === "PATCH"),
-  );
-  expect(JSON.parse(writes.at(-1).body)).toMatchObject({
-    payment_subtotal_cents: 110000,
-    payment_paid_cents: 100000,
-  });
-});
-
-test("partial payment can be updated", async ({ page }) => {
-  await page.goto(`/tests/live-fixture.html?path=${encodeURIComponent(index)}`);
-  await page.getByRole("link", { name: "Fixture Artisan" }).click();
-  const payment = page.getByRole("region", { name: "Payment" });
-  await payment.getByRole("button", { name: "Mark as paid" }).click();
+  const changes = page.getByRole("region", { name: "Unsaved changes" });
+  const writes = () =>
+    page.evaluate(
+      () =>
+        window.fixture.calls.filter((call) => call.method === "PATCH").length,
+    );
+  await page.getByRole("button", { name: "Mark as paid", exact: true }).click();
+  await expect(changes).toContainText("Confirm payment");
+  await changes.getByRole("button", { name: "Cancel" }).click();
+  expect(await writes()).toBe(1);
+  await page.getByRole("button", { name: "Payment options" }).click();
   await page.getByRole("menuitem", { name: "Partial payment" }).click();
   const editor = page.getByRole("dialog", { name: "Partial payment" });
   await editor.getByLabel("Total amount paid").fill("125.50");
   await editor.getByRole("button", { name: "Save" }).click();
+  await expect(changes).toContainText("$125.50");
+  expect(await writes()).toBe(1);
+  await changes.getByRole("button", { name: "Save" }).click();
   await expect(payment.getByText("$125.50")).toBeVisible();
-  await payment.getByRole("button", { name: "Update" }).click();
-  await editor.getByLabel("Total amount paid").fill("200");
-  await editor.getByRole("button", { name: "Save" }).click();
-  await expect(payment.getByText("$200.00")).toBeVisible();
-  const writes = await page.evaluate(() =>
-    window.fixture.calls.filter((call) => call.method === "PATCH"),
-  );
-  expect(JSON.parse(writes.at(-1).body)).toMatchObject({
-    payment_paid_cents: 20000,
-  });
+  await expect(payment.getByText("Partial payment")).toBeVisible();
+  await page.getByRole("button", { name: "Mark as paid", exact: true }).click();
+  await changes.getByRole("button", { name: "Save" }).click();
+  await expect(payment.getByText("Partial payment")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Paid", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Payment actions" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Edit payment" }),
+  ).toBeVisible();
 });
 
 test("vendor detail saves decisions and normalized types without sending letters", async ({
