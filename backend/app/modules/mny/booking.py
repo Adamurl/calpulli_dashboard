@@ -3,7 +3,7 @@
 Callers own the transaction and must commit or roll it back after every operation.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
@@ -122,10 +122,19 @@ def _locked_spots(session: Session, event_year: int, spot_ids: list[str]) -> lis
     return spots
 
 
-def hold_spots(session: Session, event_year: int, vendor_id: UUID, spot_ids: list[str]):
+def hold_spots(
+    session: Session,
+    event_year: int,
+    vendor_id: UUID,
+    spot_ids: list[str],
+    *,
+    deadline: datetime | None = None,
+):
     entitlement = _entitlement(session, event_year, vendor_id)
     spots = _locked_spots(session, event_year, spot_ids)
     now = _now(session)
+    if deadline is not None and now >= deadline:
+        raise BookingError("selection_expired")
     assigned = (
         session.scalar(
             select(func.count())
@@ -187,6 +196,8 @@ def hold_spots(session: Session, event_year: int, vendor_id: UUID, spot_ids: lis
         if a.vendor_id == vendor_id and a.state == "held" and a.expires_at > now
     ]
     expires_at = min(existing_expirations, default=now + timedelta(minutes=5))
+    if deadline is not None:
+        expires_at = min(expires_at, deadline)
     for spot in spots:
         allocation = allocations.get(spot.id)
         if allocation is None:
@@ -207,10 +218,19 @@ def hold_spots(session: Session, event_year: int, vendor_id: UUID, spot_ids: lis
     return expires_at
 
 
-def confirm_spots(session: Session, event_year: int, vendor_id: UUID, spot_ids: list[str]) -> None:
+def confirm_spots(
+    session: Session,
+    event_year: int,
+    vendor_id: UUID,
+    spot_ids: list[str],
+    *,
+    deadline: datetime | None = None,
+) -> None:
     entitlement = _entitlement(session, event_year, vendor_id)
     spots = _locked_spots(session, event_year, spot_ids)
     now = _now(session)
+    if deadline is not None and now >= deadline:
+        raise BookingError("selection_expired")
     allocations = list(
         session.scalars(
             select(BookingAllocation)

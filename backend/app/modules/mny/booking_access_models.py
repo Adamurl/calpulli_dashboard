@@ -30,3 +30,4 @@ class BookingInvitation(Base):
     code_attempts: Mapped[int] = mapped_column(default=0)
     session_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     session_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    selection_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

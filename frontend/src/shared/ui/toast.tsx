@@ -16,11 +16,14 @@ export function finishEmailToast(id: string, sent: boolean, message?: string) {
   });
 }
 
-function ToastList() {
+function ToastList({ top }: { top?: number }) {
   const { toasts } = Toast.useToastManager<Record<string, never>>();
   return (
     <Toast.Portal>
-      <Toast.Viewport className="workspace-toast-viewport">
+      <Toast.Viewport
+        className="workspace-toast-viewport"
+        style={top === undefined ? undefined : { top }}
+      >
         {toasts.map((item) => (
           <Toast.Root
             key={item.id}
@@ -54,10 +57,10 @@ function ToastList() {
   );
 }
 
-export function Toaster() {
+export function Toaster({ top }: { top?: number } = {}) {
   return (
     <Toast.Provider toastManager={toast}>
-      <ToastList />
+      <ToastList top={top} />
     </Toast.Provider>
   );
 }

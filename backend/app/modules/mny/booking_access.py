@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, update
+from sqlalchemy import delete, func, select, update
 
 from app.core.email_address import valid_recipient
 from app.core.security import require_staff_access
@@ -134,43 +134,60 @@ def send(provider, email: str, name: str, subject: str, body: str, message_id: s
         return "uncertain"
 
 
-def current(session, token: str, *, lock: bool = False):
-    query = select(BookingInvitation).where(BookingInvitation.token_hash == digest(token))
+def _access(session, column, value: str, *, lock: bool = False, verified: bool = False):
+    invitation = session.scalar(select(BookingInvitation).where(column == digest(value)))
+    if invitation is None:
+        raise HTTPException(401, "Invalid or expired access")
+    vendor_query = select(VendorApplication).where(VendorApplication.id == invitation.vendor_id)
     if lock:
-        query = query.with_for_update()
-    invitation = session.scalar(query)
-    now = datetime.now(UTC)
-    if invitation is None or invitation.revoked_at is not None or invitation.expires_at <= now:
+        vendor_query = vendor_query.with_for_update()
+    vendor = session.scalar(vendor_query)
+    if lock:
+        invitation = session.scalar(
+            select(BookingInvitation)
+            .where(BookingInvitation.id == invitation.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    now = session.scalar(select(func.clock_timestamp()))
+    if (
+        invitation is None
+        or getattr(invitation, column.key) != digest(value)
+        or invitation.revoked_at is not None
+        or (
+            verified
+            and invitation.selection_expires_at is not None
+            and invitation.selection_expires_at <= now
+        )
+        or invitation.expires_at <= now
+        or vendor is None
+        or (vendor.email or "").strip().casefold() != invitation.email
+        or (
+            verified
+            and (invitation.session_expires_at is None or invitation.session_expires_at <= now)
+        )
+    ):
         raise HTTPException(401, "Invalid or expired access")
-    vendor = session.get(VendorApplication, invitation.vendor_id)
-    if vendor is None or (vendor.email or "").strip().casefold() != invitation.email:
-        raise HTTPException(401, "Invalid or expired access")
+    from app.modules.mny.booking_models import BookingEntitlement
+
+    entitlement = session.get(BookingEntitlement, (invitation.event_year, vendor.id))
+    stage = session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor.id))
+    if not entitlement or entitlement.quantity <= 0 or stage != VendorStage.ACCEPTED:
+        raise HTTPException(403, "Access unavailable")
     return invitation, vendor
+
+
+def current(session, token: str, *, lock: bool = False):
+    return _access(session, BookingInvitation.token_hash, token, lock=lock)
 
 
 def session_vendor(session, request: Request, *, lock: bool = False):
     authorization = request.headers.get("authorization", "")
     if not authorization.startswith("Bearer ") or len(authorization) > 220:
         raise HTTPException(401, "Invalid or expired access")
-    query = select(BookingInvitation).where(
-        BookingInvitation.session_hash == digest(authorization[7:])
+    return _access(
+        session, BookingInvitation.session_hash, authorization[7:], lock=lock, verified=True
     )
-    if lock:
-        query = query.with_for_update()
-    invitation = session.scalar(query)
-    now = datetime.now(UTC)
-    if (
-        invitation is None
-        or invitation.revoked_at is not None
-        or invitation.expires_at <= now
-        or invitation.session_expires_at is None
-        or invitation.session_expires_at <= now
-    ):
-        raise HTTPException(401, "Invalid or expired access")
-    vendor = session.get(VendorApplication, invitation.vendor_id)
-    if vendor is None or (vendor.email or "").strip().casefold() != invitation.email:
-        raise HTTPException(401, "Invalid or expired access")
-    return invitation, vendor
 
 
 @router.post("/invitation")
@@ -187,9 +204,9 @@ def request_code(payload: CodeRequest, request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     provider = ready_code_provider(request)
     secret(request)
-    now = datetime.now(UTC)
     with request.app.state.session_factory.begin() as session:
         invitation, vendor = current(session, payload.token, lock=True)
+        now = session.scalar(select(func.clock_timestamp()))
         is_test = authorize_booking_delivery(request, invitation.event_year, invitation.email)
         if invitation.code_sends >= 10 or invitation.code_attempts >= 10:
             raise HTTPException(429, "Access exhausted; request a new link")
@@ -219,11 +236,11 @@ def request_code(payload: CodeRequest, request: Request, response: Response):
 @router.post("/verify")
 def verify_code(payload: CodeVerify, request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
-    now = datetime.now(UTC)
     accepted = False
     token = secrets.token_urlsafe(32)
     with request.app.state.session_factory.begin() as session:
         invitation, _ = current(session, payload.token, lock=True)
+        now = session.scalar(select(func.clock_timestamp()))
         if invitation.code_attempts >= 10:
             raise HTTPException(429, "Access exhausted; request a new link")
         invitation.code_attempts += 1
@@ -238,7 +255,17 @@ def verify_code(payload: CodeVerify, request: Request, response: Response):
             invitation.code_hash = None
             invitation.code_expires_at = None
             invitation.session_hash = digest(token)
-            invitation.session_expires_at = min(now + timedelta(hours=2), invitation.expires_at)
+            invitation.session_expires_at = min(now + timedelta(minutes=20), invitation.expires_at)
+            invitation.selection_expires_at = None
+            from app.modules.mny.booking_models import BookingAllocation
+
+            session.execute(
+                delete(BookingAllocation).where(
+                    BookingAllocation.event_year == invitation.event_year,
+                    BookingAllocation.vendor_id == invitation.vendor_id,
+                    BookingAllocation.state == "held",
+                )
+            )
             accepted = True
     if not accepted:
         raise HTTPException(401, "Invalid or expired code")
@@ -255,7 +282,6 @@ class SpotsInput(Input):
 
 
 def staff_state(session, event_year: int, vendor_id: UUID):
-    from sqlalchemy import func
 
     from app.modules.mny.booking_models import BookingEntitlement
     from app.modules.mny.spot_inventory import VendorSpot
@@ -461,25 +487,50 @@ def revoke(vendor_id: UUID, event_year: int, request: Request):
     return {"status": "revoked"}
 
 
+@router.post("/start")
+def start_selection(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with request.app.state.session_factory.begin() as session:
+        invitation, _ = session_vendor(session, request, lock=True)
+        now = session.scalar(select(func.clock_timestamp()))
+        if invitation.selection_expires_at is None:
+            invitation.selection_expires_at = min(
+                now + timedelta(minutes=10), invitation.expires_at
+            )
+            invitation.session_expires_at = invitation.selection_expires_at
+        return {
+            "selection_expires_at": invitation.selection_expires_at.astimezone(UTC),
+            "server_now": now,
+        }
+
+
+def selection_deadline(invitation):
+    if invitation.selection_expires_at is None:
+        raise HTTPException(409, "Selection unavailable")
+    return invitation.selection_expires_at
+
+
 @router.get("/spots")
 def list_spots(request: Request, response: Response):
     from app.modules.mny.booking import BookingError, availability
     from app.modules.mny.booking_models import BookingEntitlement
-    from app.modules.mny.spot_inventory import VendorSpot
+    from app.modules.mny.spot_inventory import SpotMap, SpotPosition
 
     response.headers["Cache-Control"] = "no-store"
     try:
         with request.app.state.session_factory.begin() as session:
-            invitation, vendor = session_vendor(session, request)
+            invitation, vendor = session_vendor(session, request, lock=True)
             rows = availability(session, invitation.event_year, vendor.id)
-            assigned = set(
-                session.scalars(
-                    select(VendorSpot.spot_id).where(
-                        VendorSpot.event_year == invitation.event_year,
-                        VendorSpot.vendor_id == vendor.id,
-                    )
+            layout = session.get(SpotMap, invitation.event_year)
+            positions = {
+                position.spot_id: {
+                    key: getattr(position, key)
+                    for key in ("left", "top", "width", "height", "rotation")
+                }
+                for position in session.scalars(
+                    select(SpotPosition).where(SpotPosition.event_year == invitation.event_year)
                 )
-            )
+            }
             entitlement = session.get(BookingEntitlement, (invitation.event_year, vendor.id))
             status = {
                 "your_hold": "mine_held",
@@ -489,6 +540,14 @@ def list_spots(request: Request, response: Response):
                 "unavailable": "unavailable",
             }
             return {
+                "selection_expires_at": invitation.selection_expires_at.astimezone(UTC)
+                if invitation.selection_expires_at
+                else None,
+                "server_now": session.scalar(select(func.clock_timestamp())),
+                "bounds": {key: getattr(layout, key) for key in ("left", "top", "width", "height")}
+                if layout
+                else None,
+                "session_expires_at": invitation.session_expires_at,
                 "vendor_name": vendor.business_name or "Vendor",
                 "event_year": invitation.event_year,
                 "authorized_count": entitlement.quantity,
@@ -496,9 +555,8 @@ def list_spots(request: Request, response: Response):
                     {
                         "id": row["id"],
                         "label": row["label"],
-                        "status": "mine_reserved"
-                        if row["id"] in assigned
-                        else status[row["state"]],
+                        "position": positions.get(row["id"]),
+                        "status": status[row["state"]],
                         "hold_expires_at": row["expires_at"],
                     }
                     for row in rows
@@ -516,7 +574,13 @@ def hold(payload: SpotsInput, request: Request, response: Response):
     try:
         with request.app.state.session_factory.begin() as session:
             invitation, vendor = session_vendor(session, request, lock=True)
-            expires = hold_spots(session, invitation.event_year, vendor.id, payload.spot_ids)
+            expires = hold_spots(
+                session,
+                invitation.event_year,
+                vendor.id,
+                payload.spot_ids,
+                deadline=selection_deadline(invitation),
+            )
             return {"hold_expires_at": expires}
     except BookingError:
         raise HTTPException(409, "Unable to hold selected spots") from None
@@ -530,7 +594,13 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
     try:
         with request.app.state.session_factory.begin() as session:
             invitation, vendor = session_vendor(session, request, lock=True)
-            confirm_spots(session, invitation.event_year, vendor.id, payload.spot_ids)
+            confirm_spots(
+                session,
+                invitation.event_year,
+                vendor.id,
+                payload.spot_ids,
+                deadline=selection_deadline(invitation),
+            )
         return {"status": "confirmed"}
     except BookingError:
         raise HTTPException(409, "Unable to confirm selected spots") from None

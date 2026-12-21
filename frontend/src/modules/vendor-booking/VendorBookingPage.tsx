@@ -1,17 +1,45 @@
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { z } from "zod";
+import { Minus, Plus, RotateCcw } from "lucide-react";
+import { toast, Toaster } from "../../shared/ui/toast";
+import background from "../../assets/Calpulli_Login_Background.jpg";
+import icon from "../../assets/CT_logo.png";
+import "../vendors/map/spotAssignments.css";
+import parkMap from "../vendors/map/park-map.jpg";
+import {
+  MAP_BACKGROUND_BOUNDS,
+  MAP_SPOT_LAYOUTS,
+} from "../vendors/map/spotLayout";
 import "./vendor-booking.css";
 
 const initialToken =
   location.pathname === "/vendor-spots" ? location.hash.slice(1) : "";
 
+if (initialToken) history.replaceState(null, "", location.pathname);
+const boundsSchema = z.object({
+  left: z.number(),
+  top: z.number(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+});
 const spotSchema = z.object({
   id: z.string(),
   label: z.string().nullable(),
   status: z.string(),
+  position: boundsSchema.extend({ rotation: z.number() }).nullish(),
   hold_expires_at: z.string().nullable().optional(),
 });
 const bookingSchema = z.object({
+  server_now: z.string(),
+  selection_expires_at: z.string().nullable(),
+  session_expires_at: z.string().optional(),
+  bounds: boundsSchema.nullish(),
   vendor_name: z.string(),
   event_year: z.number(),
   authorized_count: z.number().int().nonnegative(),
@@ -20,15 +48,19 @@ const bookingSchema = z.object({
 type Booking = z.infer<typeof bookingSchema>;
 type Step = "link" | "code" | "details" | "spots" | "complete";
 const sample: Booking = {
+  server_now: new Date().toISOString(),
+  selection_expires_at: null,
   vendor_name: "Sample Vendor",
   event_year: 2027,
   authorized_count: 2,
-  spots: Array.from({ length: 24 }, (_, index) => ({
-    id: String(index + 1),
-    label: String(index + 1),
-    status:
-      index === 3 || index === 8 || index === 16 ? "reserved" : "available",
-  })),
+  spots: MAP_SPOT_LAYOUTS.filter((spot) => /^\d+$/.test(spot.label)).map(
+    (spot, index) => ({
+      id: spot.label,
+      label: spot.label,
+      status:
+        index === 3 || index === 8 || index === 16 ? "reserved" : "available",
+    }),
+  ),
 };
 
 async function request(path: string, body?: unknown, session?: string) {
@@ -39,11 +71,14 @@ async function request(path: string, body?: unknown, session?: string) {
       ...(session ? { Authorization: `Bearer ${session}` } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(20000),
     credentials: "omit",
     cache: "no-store",
     redirect: "error",
     referrerPolicy: "no-referrer",
   });
+  if (session && [401, 403].includes(response.status))
+    throw new Error("access_expired");
   if (!response.ok)
     throw new Error(
       response.status === 409
@@ -57,7 +92,41 @@ async function request(path: string, body?: unknown, session?: string) {
 
 export function VendorBookingPage() {
   const preview = location.pathname === "/vendor-spots/preview";
+  const headerRef = useRef<HTMLElement>(null);
+  const [toastTop, setToastTop] = useState(72);
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const update = () =>
+      setToastTop(header.getBoundingClientRect().bottom + 12);
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    window.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", update);
+    };
+  }, []);
+  const [language, setLanguage] = useState<"en" | "es">("en");
+  const t = (english: string, spanish: string) =>
+    language === "es" ? spanish : english;
   const [step, setStep] = useState<Step>("link");
+  const [mapZoom, setMapZoom] = useState(1);
+  const mapViewport = useRef<HTMLDivElement>(null);
+  const previousZoom = useRef(1);
+  useLayoutEffect(() => {
+    const viewport = mapViewport.current;
+    if (!viewport) return;
+    const scale = mapZoom / previousZoom.current;
+    previousZoom.current = mapZoom;
+    viewport.scrollLeft =
+      (viewport.scrollLeft + viewport.clientWidth / 2) * scale -
+      viewport.clientWidth / 2;
+    viewport.scrollTop =
+      (viewport.scrollTop + viewport.clientHeight / 2) * scale -
+      viewport.clientHeight / 2;
+  }, [mapZoom]);
   const [email, setEmail] = useState(preview ? "v***@example.com" : "");
   const [loadingInvitation, setLoadingInvitation] = useState(
     !preview && !!initialToken,
@@ -67,10 +136,56 @@ export function VendorBookingPage() {
   const [booking, setBooking] = useState<Booking | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [expires, setExpires] = useState<string | null>(null);
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [offset, setOffset] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    !preview && !initialToken
+      ? "This link is unavailable. Contact the event team for a new invitation."
+      : "",
+  );
   const [notice, setNotice] = useState("");
+  const translatedMessage = (message: string) => {
+    if (language === "en") return message;
+    const messages: Record<string, string> = {
+      "Spots held. Confirm before the timer expires.":
+        "Espacios apartados. Confirma antes de que venza el tiempo.",
+      "Reservation saved.": "Reserva guardada.",
+      "Session expired. Request a new code to continue.":
+        "La sesión venció. Solicita otro código para continuar.",
+      "A spot is no longer available, or your hold has expired. Please refresh and try again.":
+        "Un espacio ya no está disponible o el apartado venció. Actualiza la disponibilidad e inténtalo de nuevo.",
+      "Please wait before trying again. If access remains unavailable, contact the event team for a new link.":
+        "Espera antes de intentarlo de nuevo. Si aún no puedes entrar, pide un enlace nuevo al equipo del evento.",
+      "We couldn't complete that request. Please try again or contact the event team.":
+        "No pudimos completar la solicitud. Inténtalo de nuevo o comunícate con el equipo del evento.",
+      "This link is unavailable. Contact the event team for a new invitation.":
+        "Este enlace no está disponible. Pide una nueva invitación al equipo del evento.",
+      "Something went wrong. Please try again.":
+        "Ocurrió un problema. Inténtalo de nuevo.",
+      "If this invitation is valid, a code has been sent.":
+        "Si esta invitación es válida, se ha enviado un código.",
+    };
+    return (
+      messages[message] ??
+      t(
+        "Something went wrong. Please try again.",
+        "Ocurrió un problema. Inténtalo de nuevo.",
+      )
+    );
+  };
+  const intro = step === "link" || step === "code" || step === "details";
+  const message = translatedMessage(error || notice);
+  useEffect(() => {
+    if (!error && !notice) return;
+    const id = toast.add({
+      type: error ? "error" : "success",
+      title: <span role={error ? "alert" : "status"}>{message}</span>,
+      timeout: error ? 8000 : 4500,
+    });
+    return () => toast.close(id);
+  }, [error, notice, message]);
   useEffect(() => {
     if (preview || !initialToken) return;
     let active = true;
@@ -95,11 +210,44 @@ export function VendorBookingPage() {
     };
   }, [preview]);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+    const tick = () => setNow(Date.now());
+    const timer = window.setInterval(tick, 1000);
+    const reopen = () => {
+      if (!preview) location.reload();
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) reopen();
+    };
+    window.addEventListener("hashchange", reopen);
+    window.addEventListener("pageshow", restore);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("hashchange", reopen);
+      window.removeEventListener("pageshow", restore);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [preview]);
+  function expireSession() {
+    setSession("");
+    setCode("");
+    setSelected([]);
+    setBooking(null);
+    setExpires(null);
+    setDeadline(null);
+    setNotice("");
+    setStep("link");
+    setError("Session expired. Request a new code to continue.");
+  }
+  const timeLeft =
+    deadline === null
+      ? null
+      : Math.max(0, Math.ceil((deadline - now - offset) / 1000));
+  useEffect(() => {
+    if (timeLeft === 0 && !busy) expireSession();
+  }, [timeLeft, busy]);
   const seconds = expires
-    ? Math.max(0, Math.ceil((Date.parse(expires) - now) / 1000))
+    ? Math.max(0, Math.ceil((Date.parse(expires) - now - offset) / 1000))
     : 0;
   async function perform(action: () => Promise<void>) {
     setBusy(true);
@@ -108,6 +256,24 @@ export function VendorBookingPage() {
     try {
       await action();
     } catch (err) {
+      if (err instanceof Error && err.message === "access_expired")
+        return expireSession();
+      if (
+        session &&
+        !expires &&
+        err instanceof Error &&
+        err.message.startsWith("A spot")
+      ) {
+        try {
+          await load(session);
+        } catch (refreshError) {
+          if (
+            refreshError instanceof Error &&
+            refreshError.message === "access_expired"
+          )
+            return expireSession();
+        }
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -119,7 +285,22 @@ export function VendorBookingPage() {
   }
   async function load(access: string) {
     const data = bookingSchema.parse(await request("spots", undefined, access));
+    const labels = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const spot of data.spots) {
+      const label = spot.label?.trim() || spot.id;
+      if (labels.has(label)) duplicates.add(label);
+      labels.add(label);
+    }
+    for (const spot of data.spots) {
+      const label = spot.label?.trim() || spot.id;
+      spot.label = duplicates.has(label) ? spot.id : label;
+    }
     setBooking(data);
+    setNow(Date.now());
+    setOffset(Date.parse(data.server_now) - Date.now());
+    const end = data.selection_expires_at ?? data.session_expires_at;
+    setDeadline(end ? Date.parse(end) : null);
     const held = data.spots.filter((spot) => spot.status === "mine_held");
     setSelected(held.map((spot) => spot.id));
     setExpires(
@@ -136,8 +317,40 @@ export function VendorBookingPage() {
     0,
     (booking?.authorized_count ?? 0) - reserved.length,
   );
+  const locked = busy || Boolean(expires) || timeLeft === 0;
+  const bounds = booking?.bounds ?? MAP_BACKGROUND_BOUNDS;
+  const markers =
+    booking?.spots.flatMap((item) => {
+      const position = item.position;
+      if (position && booking.bounds)
+        return [
+          {
+            ...position,
+            rotateDeg: position.rotation,
+            fontSize: "12",
+            label: item.label ?? item.id,
+            item,
+          },
+        ];
+      if (!preview && booking.event_year !== 9999) return [];
+      const label = item.label?.replace(/^Test /, "");
+      const layout = MAP_SPOT_LAYOUTS.find(
+        (spot) => spot.label === label && /^\d+$/.test(spot.label),
+      );
+      if (
+        !layout ||
+        booking.spots.some(
+          (other) =>
+            other.id !== item.id &&
+            other.label?.replace(/^Test /, "") === label,
+        )
+      )
+        return [];
+      return [{ ...layout, item }];
+    }) ?? [];
   function toggle(id: string) {
-    if (expires && seconds > 0) return;
+    if (locked) return;
+
     setSelected((current) =>
       current.includes(id)
         ? current.filter((item) => item !== id)
@@ -147,395 +360,902 @@ export function VendorBookingPage() {
     );
   }
   return (
-    <main className="booking-page">
-      <header className="booking-header">
-        <div className="booking-brand">Calpulli Tonalehqueh</div>
-        <span>Vendor spots</span>
-      </header>
-      <div className="booking-content">
-        {preview && (
-          <div className="booking-preview" role="note">
-            Preview only. No email is sent and no spots are reserved.
-            <nav className="booking-preview-nav" aria-label="Preview screens">
-              {(
-                [
-                  ["link", "Email"],
-                  ["code", "Code"],
-                  ["details", "Details"],
-                  ["spots", "Spots"],
-                  ["complete", "Confirmation"],
-                ] as const
-              ).map(([target, label]) => (
-                <button
-                  key={target}
-                  type="button"
-                  aria-current={step === target ? "step" : undefined}
-                  onClick={() => {
-                    setBooking(sample);
-                    setSelected(target === "complete" ? ["1", "2"] : []);
-                    setExpires(null);
-                    setError("");
-                    setNotice("");
-                    setStep(target);
-                  }}
+    <main
+      className="booking-page"
+      lang={language}
+      style={
+        { "--booking-header-height": `${toastTop - 12}px` } as CSSProperties
+      }
+    >
+      <Toaster top={toastTop} />
+      <header ref={headerRef} className="booking-header">
+        <div className="booking-brand">
+          <img src={icon} alt="" />
+          <span>Calpulli Tonalehqueh</span>
+        </div>
+        <div className="booking-header-actions">
+          {preview && (
+            <details
+              className="booking-preview-menu"
+              onClick={(event) => {
+                if ((event.target as HTMLElement).closest("button")) {
+                  event.currentTarget.open = false;
+                  setNow(Date.now());
+                  setDeadline(Date.now() + 600000);
+                  setNotice("");
+                }
+              }}
+            >
+              <summary>Preview controls</summary>
+              <div className="booking-preview" role="note">
+                Preview only. No email is sent and no spots are reserved.
+                <p>
+                  The map uses the existing 2027 reference layout with fictional
+                  availability.
+                </p>
+                <nav
+                  className="booking-preview-nav"
+                  aria-label="Preview screens"
                 >
-                  {label}
-                </button>
-              ))}
-            </nav>
-          </div>
-        )}
-        {booking?.event_year === 9999 && !preview && (
-          <div className="booking-preview" role="note">
-            Test workspace. These spots are fictional and do not reserve real
-            event spaces.
-          </div>
-        )}
-        <div className="booking-kicker">Mexica New Year / Vendor spots</div>
-        {step === "link" && (
-          <section className="booking-intro">
-            <h1>Choose your vendor spots</h1>
-            <p>
-              We’ll send a verification code to the email on your application.
-            </p>
-            <div className="booking-info">
-              <strong>Email address</strong>
-              <p>{loadingInvitation ? "Loading…" : email || "Unavailable"}</p>
+                  {(
+                    [
+                      ["link", "Email"],
+                      ["code", "Code"],
+                      ["details", "Details"],
+                      ["spots", "Spots"],
+                      ["complete", "Confirmation"],
+                    ] as const
+                  ).map(([target, label]) => (
+                    <button
+                      key={target}
+                      type="button"
+                      aria-current={step === target ? "step" : undefined}
+                      onClick={() => {
+                        setBooking(sample);
+                        setSelected(target === "complete" ? ["1", "2"] : []);
+                        setExpires(null);
+                        setError("");
+                        setNotice("");
+                        if (target !== "spots") setDeadline(null);
+                        setStep(target);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </nav>
+                <nav
+                  className="booking-preview-nav"
+                  aria-label="Preview scenarios"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBooking(sample);
+                      setSelected(["1", "2"]);
+                      setExpires(new Date(Date.now() + 300000).toISOString());
+                      setError("");
+                      setStep("spots");
+                    }}
+                  >
+                    Active hold
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBooking(sample);
+                      setSelected(["1", "2"]);
+                      setExpires(new Date(Date.now() - 1000).toISOString());
+                      setError("");
+                      setStep("spots");
+                    }}
+                  >
+                    Expired hold
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBooking({
+                        ...sample,
+                        spots: sample.spots.map((spot) =>
+                          spot.id === "1"
+                            ? { ...spot, status: "mine_reserved" }
+                            : spot,
+                        ),
+                      });
+                      setSelected([]);
+                      setExpires(null);
+                      setError("");
+                      setStep("spots");
+                    }}
+                  >
+                    Already reserved
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBooking(sample);
+                      setSelected([]);
+                      setExpires(null);
+                      setStep("spots");
+                      setError(
+                        "A spot is no longer available, or your hold has expired. Please refresh and try again.",
+                      );
+                    }}
+                  >
+                    Unavailable spot
+                  </button>
+                </nav>
+                <nav
+                  className="booking-preview-nav"
+                  aria-label="Preview notifications"
+                >
+                  {(
+                    [
+                      [
+                        "Code sent",
+                        "success",
+                        "If this invitation is valid, a code has been sent.",
+                      ],
+                      [
+                        "Spots held",
+                        "success",
+                        "Spots held. Confirm before the timer expires.",
+                      ],
+                      ["Reservation saved", "success", "Reservation saved."],
+                      [
+                        "Session expired",
+                        "error",
+                        "Session expired. Request a new code to continue.",
+                      ],
+                      [
+                        "Spot unavailable",
+                        "error",
+                        "A spot is no longer available, or your hold has expired. Please refresh and try again.",
+                      ],
+                      [
+                        "Too many attempts",
+                        "error",
+                        "Please wait before trying again. If access remains unavailable, contact the event team for a new link.",
+                      ],
+                      [
+                        "Request failed",
+                        "error",
+                        "We couldn't complete that request. Please try again or contact the event team.",
+                      ],
+                      [
+                        "Invalid invitation",
+                        "error",
+                        "This link is unavailable. Contact the event team for a new invitation.",
+                      ],
+                      [
+                        "Unexpected error",
+                        "error",
+                        "Something went wrong. Please try again.",
+                      ],
+                    ] as const
+                  ).map(([label, type, text]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => {
+                        toast.add({
+                          type,
+                          title: (
+                            <span role={type === "error" ? "alert" : "status"}>
+                              {translatedMessage(text)}
+                            </span>
+                          ),
+                          timeout: type === "error" ? 8000 : 4500,
+                        });
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </nav>
+              </div>
+            </details>
+          )}
+          <button
+            type="button"
+            className="booking-language"
+            onClick={() => setLanguage(language === "en" ? "es" : "en")}
+            lang={language === "en" ? "es" : "en"}
+          >
+            {language === "en" ? "Español" : "English"}
+          </button>
+        </div>
+      </header>
+      <div className={intro ? "booking-split" : "booking-body"}>
+        <div className="booking-content">
+          {booking?.event_year === 9999 && !preview && (
+            <div className="booking-preview" role="note">
+              {t(
+                "Test workspace. These spots are fictional and do not reserve real event spaces.",
+                "Espacio de prueba. Estos lugares son ficticios y no reservan espacios reales.",
+              )}
             </div>
-            <p className="booking-hint">
-              Is this email correct? If not, contact the event team to update
-              it.
-            </p>
-            {!preview && !initialToken ? (
-              <p role="alert">
-                This link is missing or invalid. Please contact the event team
-                for a new invitation.
+          )}
+          <div className="booking-kicker">
+            Mexica New Year / {t("Vendor spots", "Espacios para vendedores")}
+          </div>
+          {step === "link" && (
+            <section className="booking-intro">
+              <h1>
+                {t("Choose your vendor spots", "Elige tus espacios de venta")}
+              </h1>
+              <p>
+                {t(
+                  "We’ll send a verification code to the email on your application.",
+                  "Enviaremos un código de verificación al correo de tu solicitud.",
+                )}
               </p>
-            ) : (
+              <div className="booking-info">
+                <strong>{t("Email address", "Correo electrónico")}</strong>
+                <p>
+                  {loadingInvitation
+                    ? t("Loading…", "Cargando…")
+                    : email || t("Unavailable", "No disponible")}
+                </p>
+              </div>
+              <p className="booking-hint">
+                {!preview && !initialToken
+                  ? t(
+                      "Open your private invitation email to continue.",
+                      "Abre el correo con tu invitación privada para continuar.",
+                    )
+                  : t(
+                      "Is this email correct? If not, contact the event team to update it.",
+                      "¿Es correcto este correo? Si no, comunícate con el equipo del evento para cambiarlo.",
+                    )}
+              </p>
+              {(preview || initialToken) && (
+                <button
+                  className="booking-primary"
+                  disabled={busy || loadingInvitation || !email}
+                  onClick={() =>
+                    void perform(async () => {
+                      if (!preview)
+                        await request("code", { token: initialToken });
+                      setStep("code");
+                      if (!preview)
+                        setNotice(
+                          "If this invitation is valid, a code has been sent.",
+                        );
+                    })
+                  }
+                >
+                  {busy
+                    ? t("Sending…", "Enviando…")
+                    : t(
+                        "Send verification code",
+                        "Enviar código de verificación",
+                      )}{" "}
+                  <span>→</span>
+                </button>
+              )}
+            </section>
+          )}
+          {step === "code" && (
+            <section className="booking-intro">
+              <h1>{t("Check your email", "Revisa tu correo")}</h1>
+              <p>
+                {t(
+                  "Enter the six-digit code sent to",
+                  "Ingresa el código de seis dígitos enviado a",
+                )}{" "}
+                {email}.
+              </p>
+              {preview && (
+                <p className="booking-hint">
+                  {t(
+                    "For this preview, enter any six digits.",
+                    "En esta vista previa, ingresa cualquier número de seis dígitos.",
+                  )}
+                </p>
+              )}
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void perform(async () => {
+                    if (preview) {
+                      setBooking(sample);
+                    } else {
+                      const result = z
+                        .object({ session_token: z.string() })
+                        .parse(
+                          await request("verify", {
+                            token: initialToken,
+                            code,
+                          }),
+                        );
+                      setSession(result.session_token);
+                      try {
+                        await load(result.session_token);
+                      } catch (err) {
+                        setSession("");
+                        setCode("");
+                        setStep("link");
+                        throw err;
+                      }
+                    }
+                    setCode("");
+                    setStep("details");
+                  });
+                }}
+              >
+                <label htmlFor="booking-code">
+                  {t("Verification code", "Código de verificación")}
+                </label>
+                <input
+                  id="booking-code"
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  value={code}
+                  onChange={(event) =>
+                    setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  placeholder="000000"
+                  required
+                  minLength={6}
+                  maxLength={6}
+                />
+                <button
+                  className="booking-primary"
+                  disabled={busy || code.length !== 6}
+                >
+                  {busy
+                    ? t("Verifying…", "Verificando…")
+                    : t("Verify and continue", "Verificar y continuar")}{" "}
+                  <span>→</span>
+                </button>
+              </form>
               <button
-                className="booking-primary"
-                disabled={busy || loadingInvitation || !email}
+                className="booking-text-button"
+                disabled={busy}
                 onClick={() =>
                   void perform(async () => {
                     if (!preview)
                       await request("code", { token: initialToken });
-                    setStep("code");
+                    setNotice(
+                      "If this invitation is valid, a code has been sent.",
+                    );
                   })
                 }
               >
-                {busy ? "Sending…" : "Send verification code"} <span>→</span>
+                {t("Send another code", "Enviar otro código")}
               </button>
-            )}
-          </section>
-        )}
-        {step === "code" && (
-          <section className="booking-intro">
-            <h1>Check your email</h1>
-            <p>Enter the six-digit code sent to {email}.</p>
-            {preview && (
-              <p className="booking-hint">
-                For this preview, enter any six digits.
+            </section>
+          )}
+          {step === "details" && booking && (
+            <section className="booking-intro">
+              <h1>{t("Check your details", "Revisa tus datos")}</h1>
+              <p>
+                {t(
+                  "Make sure these details are correct before choosing your spots.",
+                  "Confirma que estos datos sean correctos antes de elegir tus espacios.",
+                )}
               </p>
-            )}
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void perform(async () => {
-                  if (preview) {
-                    setBooking(sample);
-                  } else {
-                    const result = z
-                      .object({ session_token: z.string() })
-                      .parse(
-                        await request("verify", { token: initialToken, code }),
-                      );
-                    setSession(result.session_token);
-                    await load(result.session_token);
-                  }
-                  setStep("details");
-                });
-              }}
-            >
-              <label htmlFor="booking-code">Verification code</label>
-              <input
-                id="booking-code"
-                autoComplete="one-time-code"
-                inputMode="numeric"
-                value={code}
-                onChange={(event) =>
-                  setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-                }
-                placeholder="000000"
-                required
-                minLength={6}
-                maxLength={6}
-              />
+              <dl className="booking-details">
+                <div>
+                  <dt>{t("Vendor name", "Nombre del vendedor")}</dt>
+                  <dd>{booking.vendor_name}</dd>
+                </div>
+                <div>
+                  <dt>{t("Email", "Correo electrónico")}</dt>
+                  <dd>{email}</dd>
+                </div>
+                <div>
+                  <dt>{t("Event year", "Año del evento")}</dt>
+                  <dd>
+                    {booking.event_year === 9999
+                      ? t("Test workspace", "Espacio de prueba")
+                      : booking.event_year}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("Approved spots", "Espacios aprobados")}</dt>
+                  <dd>{booking.authorized_count}</dd>
+                </div>
+              </dl>
+              <p className="booking-hint">
+                {t(
+                  "If anything looks wrong, contact the event team. Once you start, you have up to 10 minutes to choose and confirm.",
+                  "Si algún dato es incorrecto, comunícate con el equipo del evento. Al iniciar tendrás hasta 10 minutos para elegir y confirmar.",
+                )}
+              </p>
               <button
                 className="booking-primary"
-                disabled={busy || code.length !== 6}
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void perform(async () => {
+                    if (remaining === 0) {
+                      setStep("complete");
+                      return;
+                    }
+                    if (preview) {
+                      setNow(Date.now());
+                      setDeadline(Date.now() + 600000);
+                    } else {
+                      await request("start", {}, session);
+                      const current = await load(session);
+                      if (!current.selection_expires_at)
+                        throw new Error("access_expired");
+                    }
+                    setStep("spots");
+                  })
+                }
               >
-                {busy ? "Verifying…" : "Verify and continue"} <span>→</span>
+                {remaining === 0
+                  ? t("View reservation", "Ver reserva")
+                  : t(
+                      "Confirm details and start 10-minute timer",
+                      "Confirmar datos e iniciar 10 minutos",
+                    )}
               </button>
-            </form>
-            <button
-              className="booking-text-button"
-              disabled={busy}
-              onClick={() =>
-                void perform(async () => {
-                  if (!preview) await request("code", { token: initialToken });
-                  setNotice(
-                    "If this invitation is valid, a code has been sent.",
-                  );
-                })
-              }
-            >
-              Send another code
-            </button>
-          </section>
-        )}
-        {step === "details" && booking && (
-          <section className="booking-intro">
-            <h1>Check your details</h1>
-            <p>
-              Make sure these details are correct before choosing your spots.
-            </p>
-            <dl className="booking-details">
-              <div>
-                <dt>Vendor name</dt>
-                <dd>{booking.vendor_name}</dd>
-              </div>
-              <div>
-                <dt>Email</dt>
-                <dd>{email}</dd>
-              </div>
-              <div>
-                <dt>Event year</dt>
-                <dd>
-                  {booking.event_year === 9999
-                    ? "Test workspace"
-                    : booking.event_year}
-                </dd>
-              </div>
-              <div>
-                <dt>Approved spots</dt>
-                <dd>{booking.authorized_count}</dd>
-              </div>
-            </dl>
-            <p className="booking-hint">
-              If anything looks wrong, contact the event team.
-            </p>
-            <button
-              className="booking-primary"
-              type="button"
-              onClick={() => setStep("spots")}
-            >
-              Details are correct
-            </button>
-          </section>
-        )}
-        {(step === "spots" || step === "complete") && booking && (
-          <section className="booking-selection">
-            <div className="booking-selection-head">
-              <div>
-                <div className="booking-eyebrow">
-                  {booking.event_year === 9999
-                    ? "Test workspace"
-                    : `${booking.event_year} vendor spots`}
+            </section>
+          )}
+          {(step === "spots" || step === "complete") && booking && (
+            <section className="booking-selection">
+              <div className="booking-selection-head">
+                <div>
+                  <div className="booking-eyebrow">
+                    {booking.event_year === 9999
+                      ? t("Test workspace", "Espacio de prueba")
+                      : t(
+                          `${booking.event_year} vendor spots`,
+                          `Espacios para vendedores ${booking.event_year}`,
+                        )}
+                  </div>
+                  <h1>
+                    {step === "complete"
+                      ? t("Spots confirmed", "Espacios confirmados")
+                      : t("Choose your spots", "Elige tus espacios")}
+                  </h1>
+                  <p>
+                    {step === "complete"
+                      ? t(
+                          "Your selected spots are confirmed.",
+                          "Tus espacios seleccionados están confirmados.",
+                        )
+                      : t(
+                          `Welcome, ${booking.vendor_name}. Choose up to ${booking.authorized_count} ${booking.authorized_count === 1 ? "spot" : "spots"}.`,
+                          `Bienvenido/a, ${booking.vendor_name}. Elige hasta ${booking.authorized_count} ${booking.authorized_count === 1 ? "espacio" : "espacios"}.`,
+                        )}
+                  </p>
                 </div>
-                <h1>
-                  {step === "complete"
-                    ? "Spots confirmed"
-                    : "Choose your spots"}
-                </h1>
-                <p>
-                  {step === "complete"
-                    ? "Your selected spots are confirmed."
-                    : `Welcome, ${booking.vendor_name}. Choose up to ${booking.authorized_count} ${booking.authorized_count === 1 ? "spot" : "spots"}.`}
-                </p>
+                <div className="booking-summary">
+                  <span>{t("Approved spots", "Espacios aprobados")}</span>
+                  <strong>
+                    {booking.authorized_count}{" "}
+                    {booking.authorized_count === 1
+                      ? t("spot", "espacio")
+                      : t("spots", "espacios")}
+                  </strong>
+                  <small>
+                    {t(
+                      "Approved by the event team",
+                      "Aprobados por el equipo del evento",
+                    )}
+                  </small>
+                </div>
               </div>
-              <div className="booking-summary">
-                <span>Approved spots</span>
-                <strong>
-                  {booking.authorized_count}{" "}
-                  {booking.authorized_count === 1 ? "spot" : "spots"}
-                </strong>
-                <small>Approved by the event team</small>
-              </div>
-            </div>
-            {step === "complete" ? (
-              <div className="booking-confirmed">
-                <strong>
-                  {booking.event_year === 9999
-                    ? "Test reservation confirmed"
-                    : "Reservation confirmed"}
-                </strong>
-                <p>
-                  Spots{" "}
-                  {(reserved.length
-                    ? reserved.map((spot) => spot.id)
-                    : selected
-                  )
-                    .map(
-                      (id) =>
-                        booking.spots.find((spot) => spot.id === id)?.label ??
-                        id,
+              {step === "complete" ? (
+                <div className="booking-confirmed">
+                  <strong>
+                    {booking.event_year === 9999
+                      ? t(
+                          "Test reservation confirmed",
+                          "Reserva de prueba confirmada",
+                        )
+                      : t("Reservation confirmed", "Reserva confirmada")}
+                  </strong>
+                  <p>
+                    {t("Spots", "Espacios")}{" "}
+                    {Array.from(
+                      new Set([
+                        ...reserved.map((spot) => spot.id),
+                        ...selected,
+                      ]),
                     )
-                    .join(", ")}
-                </p>
-                <p>
-                  Keep this page for your records. Contact the event team if you
-                  need help.
-                </p>
-              </div>
-            ) : (
-              <>
-                {reserved.length > 0 && (
-                  <div className="booking-confirmed">
-                    <strong>Already reserved</strong>
-                    <p>
-                      Spots{" "}
-                      {reserved.map((spot) => spot.label ?? spot.id).join(", ")}
-                    </p>
-                  </div>
-                )}
-                <div className="booking-grid-card">
-                  <div className="booking-grid-title">
-                    <div>
-                      <h2>Available spots</h2>
-                      <p>Choose from the open spots below.</p>
-                    </div>
-                    <div className="booking-legend">
-                      <span>
-                        <i className="available" /> Available
-                      </span>
-                      <span>
-                        <i className="chosen" /> Selected
-                      </span>
-                      <span>
-                        <i className="unavailable" /> Unavailable
-                      </span>
-                    </div>
-                  </div>
-                  <div className="booking-grid">
-                    {booking.spots.map((spot) => {
-                      const isSelected = selected.includes(spot.id);
-                      const available =
-                        spot.status === "available" || isSelected;
-                      return (
-                        <button
-                          key={spot.id}
-                          type="button"
-                          className={`booking-spot ${isSelected ? "is-selected" : ""}`}
-                          disabled={
-                            !available ||
-                            busy ||
-                            Boolean(expires && seconds > 0)
-                          }
-                          aria-pressed={isSelected}
-                          aria-label={`Spot ${spot.label ?? spot.id}${available ? "" : ", unavailable"}`}
-                          onClick={() => toggle(spot.id)}
-                        >
-                          {spot.label ?? spot.id}
-                        </button>
-                      );
-                    })}
-                  </div>
+                      .map(
+                        (id) =>
+                          booking.spots.find((spot) => spot.id === id)?.label ??
+                          id,
+                      )
+                      .join(", ")}
+                  </p>
+                  <p>
+                    {t(
+                      "Keep this page for your records. Contact the event team if you need help.",
+                      "Guarda esta página para tus registros. Comunícate con el equipo del evento si necesitas ayuda.",
+                    )}
+                  </p>
                 </div>
-                <div className="booking-actions">
-                  <div>
-                    <strong>
-                      {selected.length} of {remaining} remaining selected
-                    </strong>
-                    <p>
-                      {expires && seconds > 0
-                        ? `Your hold expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.`
-                        : expires
-                          ? "Your hold has expired. Refresh availability and select again."
-                          : "Your spots will be held for five minutes once you continue."}
-                    </p>
-                  </div>
-                  {expires && seconds > 0 ? (
-                    <button
-                      className="booking-primary"
-                      disabled={busy}
-                      onClick={() =>
-                        void perform(async () => {
-                          if (!preview)
-                            await request(
-                              "confirm",
-                              { spot_ids: selected },
-                              session,
-                            );
-                          if (!preview) await load(session);
-                          setStep("complete");
-                        })
-                      }
-                    >
-                      {busy ? "Confirming…" : "Confirm reservation"}{" "}
-                      <span>→</span>
-                    </button>
-                  ) : expires ? (
-                    <button
-                      className="booking-primary"
-                      disabled={busy}
-                      onClick={() =>
-                        void perform(async () => {
-                          if (!preview) await load(session);
-                          else {
-                            setSelected([]);
-                            setExpires(null);
+              ) : (
+                <>
+                  {timeLeft !== null && (
+                    <div className="booking-timer" role="timer">
+                      {t("Time left", "Tiempo restante")}{" "}
+                      {Math.floor(timeLeft / 60)}:
+                      {String(timeLeft % 60).padStart(2, "0")}
+                    </div>
+                  )}
+                  {reserved.length > 0 && (
+                    <div className="booking-confirmed">
+                      <strong>{t("Already reserved", "Ya reservados")}</strong>
+                      <p>
+                        {t("Spots", "Espacios")}{" "}
+                        {reserved
+                          .map((spot) => spot.label ?? spot.id)
+                          .join(", ")}
+                      </p>
+                    </div>
+                  )}
+                  <div className="booking-grid-card">
+                    <div className="booking-grid-title">
+                      <div>
+                        <h2>{t("Available spots", "Espacios disponibles")}</h2>
+                        <p>
+                          {t(
+                            "Choose from the open spots below.",
+                            "Elige entre los espacios disponibles.",
+                          )}
+                        </p>
+                      </div>
+                      {!preview && !expires && (
+                        <button
+                          type="button"
+                          className="booking-text-button"
+                          disabled={busy}
+                          onClick={() =>
+                            void perform(async () => {
+                              await load(session);
+                            })
                           }
-                        })
+                        >
+                          {t(
+                            "Refresh availability and clear picks",
+                            "Actualizar disponibilidad y borrar selección",
+                          )}
+                        </button>
+                      )}
+                    </div>
+                    <div
+                      className={
+                        markers.length ? "booking-picker" : "booking-list-only"
                       }
                     >
-                      Refresh availability
-                    </button>
-                  ) : (
-                    <button
-                      className="booking-primary"
-                      disabled={busy || selected.length === 0}
-                      onClick={() =>
-                        void perform(async () => {
-                          if (preview)
-                            setExpires(
-                              new Date(Date.now() + 300000).toISOString(),
-                            );
-                          else {
-                            const result = z
-                              .object({ hold_expires_at: z.string() })
-                              .parse(
+                      <div className="booking-grid">
+                        {booking.spots.map((spot) => {
+                          const isSelected = selected.includes(spot.id);
+                          const available =
+                            spot.status === "available" || isSelected;
+                          return (
+                            <button
+                              key={spot.id}
+                              type="button"
+                              className={`booking-spot ${isSelected ? "is-selected" : ""}`}
+                              disabled={
+                                !available ||
+                                locked ||
+                                (!isSelected && selected.length >= remaining)
+                              }
+                              aria-pressed={isSelected}
+                              aria-label={`${t("Spot", "Espacio")} ${spot.label ?? spot.id}${available ? "" : t(", unavailable", ", no disponible")}`}
+                              onClick={() => toggle(spot.id)}
+                            >
+                              {spot.label ?? spot.id}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {markers.length > 0 && (
+                        <div className="booking-map-panel">
+                          <div className="spot-map-toolbar">
+                            <h3>{t("Spot map", "Mapa de espacios")}</h3>
+                            <div className="spot-map-controls">
+                              <button
+                                type="button"
+                                className="button spot-reset"
+                                aria-label={t("Reset map", "Restablecer mapa")}
+                                onClick={() => {
+                                  setMapZoom(1);
+                                  mapViewport.current?.scrollTo({
+                                    top: 0,
+                                    left: 0,
+                                  });
+                                }}
+                              >
+                                <RotateCcw size={13} />
+                                {t("Reset", "Restablecer")}
+                              </button>
+                              <div className="spot-zoom-group">
+                                <button
+                                  type="button"
+                                  className="icon-button"
+                                  aria-label={t("Zoom out", "Alejar mapa")}
+                                  disabled={mapZoom <= 1}
+                                  onClick={() =>
+                                    setMapZoom((value) =>
+                                      Math.max(1, value - 0.25),
+                                    )
+                                  }
+                                >
+                                  <Minus size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="icon-button"
+                                  aria-label={t("Zoom in", "Acercar mapa")}
+                                  disabled={mapZoom >= 3}
+                                  onClick={() =>
+                                    setMapZoom((value) =>
+                                      Math.min(3, value + 0.25),
+                                    )
+                                  }
+                                >
+                                  <Plus size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                          <div
+                            ref={mapViewport}
+                            className="booking-preview-map"
+                            aria-label={t("Spot map", "Mapa de espacios")}
+                          >
+                            <svg
+                              viewBox={`${bounds.left} ${bounds.top} ${bounds.width} ${bounds.height}`}
+                              role="img"
+                              aria-label={
+                                preview
+                                  ? "2027 park map with fictional spot availability"
+                                  : t(
+                                      "Vendor spot map",
+                                      "Mapa de espacios para vendedores",
+                                    )
+                              }
+                              style={{ width: `${mapZoom * 100}%` }}
+                            >
+                              <image
+                                href={parkMap}
+                                x={bounds.left}
+                                y={bounds.top}
+                                width={bounds.width}
+                                height={bounds.height}
+                              />
+                              {markers.map((spot) => {
+                                const state = spot.item;
+                                const chosen = selected.includes(state.id);
+                                const available =
+                                  state?.status === "available" || chosen;
+                                return (
+                                  <g
+                                    key={state.id}
+                                    transform={`translate(${spot.left} ${spot.top}) rotate(${spot.rotateDeg ?? 0})`}
+                                    className={`spot-marker ${chosen ? "assigned selected" : available ? "free" : "unavailable"}`}
+                                    role="button"
+                                    tabIndex={available && !locked ? 0 : -1}
+                                    aria-label={`${t("Map spot", "Espacio en el mapa")} ${spot.label}${available ? "" : t(", unavailable", ", no disponible")}`}
+                                    aria-disabled={
+                                      !available ||
+                                      locked ||
+                                      (!chosen && selected.length >= remaining)
+                                    }
+                                    aria-pressed={chosen}
+                                    onClick={() => {
+                                      if (available && !locked)
+                                        toggle(state.id);
+                                    }}
+                                    onKeyDown={(event) => {
+                                      if (
+                                        (event.key === "Enter" ||
+                                          event.key === " ") &&
+                                        available &&
+                                        !locked
+                                      ) {
+                                        event.preventDefault();
+                                        toggle(state.id);
+                                      }
+                                    }}
+                                  >
+                                    <rect
+                                      width={spot.width}
+                                      height={spot.height}
+                                      rx="3"
+                                    />
+                                    <text
+                                      x={spot.width / 2}
+                                      y={spot.height / 2}
+                                      textAnchor="middle"
+                                      dominantBaseline="central"
+                                      fontSize={spot.fontSize}
+                                    >
+                                      {spot.label}
+                                    </text>
+                                  </g>
+                                );
+                              })}
+                            </svg>
+                          </div>
+                          <div className="spot-map-legend">
+                            <span>
+                              <i className="free" />{" "}
+                              {t("Available", "Disponible")}
+                            </span>
+                            <span>
+                              <i className="assigned" />{" "}
+                              {t("Selected", "Seleccionado")}
+                            </span>
+                            <span>
+                              <i className="unavailable" />{" "}
+                              {t("Unavailable", "No disponible")}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="booking-actions">
+                    <div>
+                      <strong>
+                        {t(
+                          `${selected.length} of ${remaining} remaining selected`,
+                          `${selected.length} de ${remaining} espacios restantes seleccionados`,
+                        )}
+                      </strong>
+                      {selected.length > 0 && (
+                        <div>
+                          {t("Selected spots", "Espacios seleccionados")}:{" "}
+                          {selected
+                            .map(
+                              (id) =>
+                                booking.spots.find((spot) => spot.id === id)
+                                  ?.label ?? id,
+                            )
+                            .join(", ")}
+                        </div>
+                      )}
+                      <p>
+                        {expires && seconds > 0
+                          ? t(
+                              `Your hold expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.`,
+                              `Tu apartado vence en ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.`,
+                            )
+                          : expires
+                            ? t(
+                                "Your hold has expired. Refresh availability and select again.",
+                                "Tu apartado venció. Actualiza la disponibilidad y selecciona de nuevo.",
+                              )
+                            : t(
+                                "Holds last up to five minutes and end when the timer runs out.",
+                                "El apartado dura hasta cinco minutos y termina al vencer la sesión.",
+                              )}
+                      </p>
+                    </div>
+                    {expires && seconds > 0 ? (
+                      <button
+                        className="booking-primary"
+                        disabled={busy}
+                        onClick={() =>
+                          void perform(async () => {
+                            if (!preview) {
+                              try {
                                 await request(
-                                  "hold",
+                                  "confirm",
                                   { spot_ids: selected },
                                   session,
-                                ),
+                                );
+                              } catch (err) {
+                                if (
+                                  err instanceof Error &&
+                                  err.message === "access_expired"
+                                )
+                                  throw err;
+                                const latest = await load(session);
+                                if (
+                                  !selected.every((id) =>
+                                    latest.spots.some(
+                                      (spot) =>
+                                        spot.id === id &&
+                                        spot.status === "mine_reserved",
+                                    ),
+                                  )
+                                )
+                                  throw err;
+                              }
+                            }
+                            setStep("complete");
+                            setNotice("Reservation saved.");
+                          })
+                        }
+                      >
+                        {busy
+                          ? t("Confirming…", "Confirmando…")
+                          : t("Confirm reservation", "Confirmar reserva")}{" "}
+                        <span>→</span>
+                      </button>
+                    ) : expires ? (
+                      <button
+                        className="booking-primary"
+                        disabled={busy}
+                        onClick={() =>
+                          void perform(async () => {
+                            if (!preview) await load(session);
+                            else {
+                              setSelected([]);
+                              setExpires(null);
+                            }
+                          })
+                        }
+                      >
+                        {t("Refresh availability", "Actualizar disponibilidad")}
+                      </button>
+                    ) : (
+                      <button
+                        className="booking-primary"
+                        disabled={busy || selected.length === 0}
+                        onClick={() =>
+                          void perform(async () => {
+                            if (preview)
+                              setExpires(
+                                new Date(
+                                  Math.min(
+                                    Date.now() + 300000,
+                                    deadline ?? Infinity,
+                                  ),
+                                ).toISOString(),
                               );
-                            setExpires(result.hold_expires_at);
-                          }
-                        })
-                      }
-                    >
-                      {busy ? "Holding…" : "Hold selected spots"} <span>→</span>
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </section>
-        )}
-        {error && (
-          <p className="booking-error" role="alert">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p className="booking-notice" role="status">
-            {notice}
-          </p>
+                            else {
+                              const result = z
+                                .object({ hold_expires_at: z.string() })
+                                .parse(
+                                  await request(
+                                    "hold",
+                                    { spot_ids: selected },
+                                    session,
+                                  ),
+                                );
+                              setExpires(result.hold_expires_at);
+                            }
+                            setNotice(
+                              "Spots held. Confirm before the timer expires.",
+                            );
+                          })
+                        }
+                      >
+                        {busy
+                          ? t("Holding…", "Apartando…")
+                          : t(
+                              "Hold selected spots",
+                              "Apartar espacios seleccionados",
+                            )}{" "}
+                        <span>→</span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+        </div>
+        {intro && (
+          <div className="login-background" aria-hidden="true">
+            <img src={background} alt="" />
+          </div>
         )}
       </div>
       <footer className="booking-footer">
-        CALPULLI TONALEHQUEH <span>Questions? Contact the event team.</span>
+        CALPULLI TONALEHQUEH{" "}
+        <span>
+          {t(
+            "Questions? Contact the event team.",
+            "¿Preguntas? Comunícate con el equipo del evento.",
+          )}
+        </span>
       </footer>
     </main>
   );

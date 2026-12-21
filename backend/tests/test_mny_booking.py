@@ -42,7 +42,8 @@ def test_booking_staff_actions_reject_anonymous(staff_auth, method, suffix):
 
 
 @pytest.mark.parametrize(
-    "method,suffix", [("get", "/spots"), ("post", "/hold"), ("post", "/confirm")]
+    "method,suffix",
+    [("get", "/spots"), ("post", "/start"), ("post", "/hold"), ("post", "/confirm")],
 )
 def test_booking_vendor_actions_reject_anonymous(client, method, suffix):
     response = getattr(client, method)(
@@ -252,7 +253,7 @@ def test_spot_marked_unavailable_cannot_be_confirmed(booking_data):
 
 @pytest.mark.integration
 def test_email_code_expiry_and_revoked_session(booking_data, database_url, monkeypatch):
-    engine, year, ids, _ = booking_data
+    engine, year, ids, spots = booking_data
     invitation_id = uuid4()
     token = "fictional-token-" + uuid4().hex
     with Session(engine) as session, session.begin():
@@ -314,6 +315,22 @@ def test_email_code_expiry_and_revoked_session(booking_data, database_url, monke
         assert response.status_code == 200
         headers = {"Authorization": f"Bearer {response.json()['session_token']}"}
         assert client.get(f"{API}/spots", headers=headers).status_code == 200
+        assert client.post(f"{API}/start", headers=headers).status_code == 200
+        payload = {"spot_ids": [spots[0]]}
+        assert client.post(f"{API}/hold", headers=headers, json=payload).status_code == 200
+        with Session(engine) as session, session.begin():
+            session.get(BookingInvitation, invitation_id).last_code_at = datetime.now(
+                UTC
+            ) - timedelta(minutes=2)
+        assert client.post(f"{API}/code", json={"token": token}).status_code == 200
+        code = re.search(r"\b\d{6}\b", messages[-1].body_text).group()
+        verified = client.post(f"{API}/verify", json={"token": token, "code": code})
+        assert verified.status_code == 200
+        assert client.post(f"{API}/confirm", headers=headers, json=payload).status_code == 401
+        headers = {"Authorization": f"Bearer {verified.json()['session_token']}"}
+        assert client.get(f"{API}/spots", headers=headers).json()["selection_expires_at"] is None
+        with Session(engine) as session:
+            assert session.get(BookingAllocation, (year, spots[0])) is None
         with Session(engine) as session, session.begin():
             session.get(BookingInvitation, invitation_id).revoked_at = datetime.now(UTC)
         assert client.get(f"{API}/spots", headers=headers).status_code == 401
@@ -471,6 +488,29 @@ def test_staff_invites_vendor_who_verifies_and_books(
         verified = client.post(f"{API}/verify", json={"token": token, "code": code})
         assert verified.status_code == 200
         headers = {"Authorization": f"Bearer {verified.json()['session_token']}"}
+        before = client.get(f"{API}/spots", headers=headers)
+        assert before.status_code == 200
+        assert before.json()["selection_expires_at"] is None
+        assert before.json()["server_now"]
+        for action in ("hold", "confirm"):
+            assert (
+                client.post(
+                    f"{API}/{action}", headers=headers, json={"spot_ids": [spots[0]]}
+                ).status_code
+                != 200
+            )
+        started = client.post(f"{API}/start", headers=headers, json={})
+        assert started.status_code == 200
+        start_data = started.json()
+        expires = datetime.fromisoformat(start_data["selection_expires_at"].replace("Z", "+00:00"))
+        now = datetime.fromisoformat(start_data["server_now"].replace("Z", "+00:00"))
+        assert timedelta(minutes=9, seconds=59) <= expires - now <= timedelta(minutes=10)
+        repeated = client.post(f"{API}/start", headers=headers, json={})
+        assert repeated.status_code == 200
+        assert repeated.json()["selection_expires_at"] == start_data["selection_expires_at"]
+        current = client.get(f"{API}/spots", headers=headers)
+        assert current.json()["selection_expires_at"] == start_data["selection_expires_at"]
+        assert current.json()["server_now"]
         assert (
             client.post(f"{API}/hold", headers=headers, json={"spot_ids": [spots[0]]}).status_code
             == 200
@@ -555,6 +595,7 @@ def test_test_mode_sends_only_to_configured_test_vendor(
     ids = [uuid4(), uuid4()]
     other_token = "fictional-token-" + uuid4().hex
     other_invitation = uuid4()
+    spot_id = f"TEST:{uuid4()}"
     captured = []
 
     class FakeProvider:
@@ -568,6 +609,7 @@ def test_test_mode_sends_only_to_configured_test_vendor(
         "app.modules.mny.booking_access.ready_code_provider", lambda request: FakeProvider()
     )
     with Session(engine) as session, session.begin():
+        session.add(Spot(event_year=9999, id=spot_id, label="1", status="free"))
         for vendor_id, email in zip(ids, ["test@example.org", "other@example.org"], strict=True):
             session.add(
                 VendorApplication(
@@ -629,9 +671,72 @@ def test_test_mode_sends_only_to_configured_test_vendor(
             assert len(captured) == 2
             assert captured[1].recipient_email == "test@example.org"
             assert captured[1].subject.startswith("[TEST]")
+            code = re.search(r"\b\d{6}\b", captured[1].body_text).group()
+            verified = client.post(f"{API}/verify", json={"token": token, "code": code})
+            headers = {"Authorization": f"Bearer {verified.json()['session_token']}"}
+            assert client.post(f"{API}/start", headers=headers).status_code == 200
+            for action in ("hold", "confirm", "confirm"):
+                assert (
+                    client.post(
+                        f"{API}/{action}", headers=headers, json={"spot_ids": [spot_id]}
+                    ).status_code
+                    == 200
+                )
+            rows = client.get(f"{API}/spots", headers=headers).json()["spots"]
+            assert next(row for row in rows if row["id"] == spot_id)["status"] == "mine_reserved"
+            with Session(engine) as session:
+                assert session.get(VendorSpot, (9999, spot_id, ids[0])) is not None
+                assert session.get(VendorSpot, (9999, spot_id, ids[1])) is None
     finally:
         with Session(engine) as session, session.begin():
+            session.execute(delete(VendorSpot).where(VendorSpot.vendor_id.in_(ids)))
+            session.execute(delete(BookingAllocation).where(BookingAllocation.vendor_id.in_(ids)))
+            session.execute(delete(Spot).where(Spot.event_year == 9999, Spot.id == spot_id))
             session.execute(delete(BookingInvitation).where(BookingInvitation.vendor_id.in_(ids)))
             session.execute(delete(BookingEntitlement).where(BookingEntitlement.vendor_id.in_(ids)))
             session.execute(delete(VendorEvent).where(VendorEvent.vendor_id.in_(ids)))
             session.execute(delete(VendorApplication).where(VendorApplication.id.in_(ids)))
+
+
+@pytest.mark.integration
+def test_private_selection_deadline_and_ownership(booking_data, database_url):
+    engine, year, ids, spots = booking_data
+    tokens = [uuid4().hex, uuid4().hex]
+    end = datetime.now(UTC) + timedelta(minutes=1)
+    with Session(engine) as session, session.begin():
+        for vendor_id, token in zip(ids, tokens, strict=True):
+            session.add(
+                BookingInvitation(
+                    id=uuid4(),
+                    event_year=year,
+                    vendor_id=vendor_id,
+                    email="vendor@example.org",
+                    token_hash=digest(uuid4().hex),
+                    expires_at=end + timedelta(days=1),
+                    session_hash=digest(token),
+                    session_expires_at=end + timedelta(minutes=5),
+                    selection_expires_at=end,
+                    delivery_status="sent",
+                )
+            )
+    app = create_app(Settings(_env_file=None, database_url=database_url, app_env="test"))
+    owner, other = [{"Authorization": f"Bearer {token}"} for token in tokens]
+    body = {"spot_ids": [spots[0]]}
+    with TestClient(app) as client:
+        hold = client.post(f"{API}/hold", headers=owner, json=body)
+        assert datetime.fromisoformat(hold.json()["hold_expires_at"]) == end
+        rows = client.get(f"{API}/spots", headers=other).json()["spots"]
+        held = next(row for row in rows if row["id"] == spots[0])
+        assert held["status"] == "held" and held["hold_expires_at"] is None
+        assert str(ids[0]) not in str(rows)
+        assert client.post(f"{API}/confirm", headers=other, json=body).status_code == 409
+        with Session(engine) as session, session.begin():
+            invitation = session.scalar(
+                select(BookingInvitation).where(BookingInvitation.vendor_id == ids[0])
+            )
+            invitation.selection_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        for action in ("start", "hold", "confirm"):
+            assert client.post(f"{API}/{action}", headers=owner, json=body).status_code == 401
+        assert client.get(f"{API}/spots", headers=owner).status_code == 401
+        with Session(engine) as session:
+            assert session.scalar(select(VendorSpot).where(VendorSpot.spot_id == spots[0])) is None
