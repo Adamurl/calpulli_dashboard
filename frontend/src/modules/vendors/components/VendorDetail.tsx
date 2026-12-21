@@ -25,7 +25,12 @@ import {
   Paperclip,
   Check,
   Circle,
-  ClipboardCheck,
+  ClipboardList,
+  Receipt,
+  MapPin,
+  MapPinCheck,
+  CirclePause,
+  CircleX,
   Facebook,
   Globe,
   Instagram,
@@ -374,6 +379,30 @@ export function VendorRecord({
     initializePayment(mode);
   }
   const stage = vendorStages[vendor.stage];
+  const displayedStage = stageDraft ?? vendor.stage;
+  const statusDisplay =
+    displayedStage === "hold"
+      ? { label: "On hold", icon: CirclePause, color: "amber" }
+      : displayedStage === "declined"
+        ? { label: "Denied", icon: CircleX, color: "red" }
+        : displayedStage !== "accepted"
+          ? {
+              label: "Awaiting decision",
+              icon: ClipboardList,
+              color: "neutral",
+            }
+          : stageDraft === "accepted" || !approvalSent
+            ? { label: "Approval email pending", icon: Mail, color: "green" }
+            : hasAssignedSpots
+              ? { label: "Spot assigned", icon: MapPinCheck, color: "green" }
+              : fullyPaid
+                ? {
+                    label: "Ready for spot selection",
+                    icon: MapPin,
+                    color: "neutral",
+                  }
+                : { label: "Payment due", icon: Receipt, color: "amber" };
+  const StatusIcon = statusDisplay.icon;
 
   useEffect(() => {
     setHeaderActions(
@@ -723,30 +752,10 @@ export function VendorRecord({
             aria-label="Application review"
           >
             <div className="vendor-decision-heading">
-              <span className={`vendor-decision-icon ${vendor.stage}`}>
-                <ClipboardCheck size={19} aria-hidden="true" />
+              <span className={`vendor-decision-icon ${statusDisplay.color}`}>
+                <StatusIcon size={19} aria-hidden="true" />
               </span>
-              <h3>
-                {stageDraft === "accepted"
-                  ? "Accepted"
-                  : stageDraft === "hold"
-                    ? "On hold"
-                    : stageDraft === "declined"
-                      ? "Denied"
-                      : vendor.stage === "accepted"
-                        ? !approvalSent
-                          ? "Notify approval"
-                          : hasAssignedSpots
-                            ? "Spot assigned"
-                            : fullyPaid
-                              ? "Send selection email"
-                              : "Record payment"
-                        : vendor.stage === "declined"
-                          ? "Denied"
-                          : vendor.stage === "hold"
-                            ? "On hold"
-                            : "Awaiting decision"}
-              </h3>
+              <h3>{statusDisplay.label}</h3>
             </div>
             <div className="vendor-decision-actions">
               {!selectionStep && (

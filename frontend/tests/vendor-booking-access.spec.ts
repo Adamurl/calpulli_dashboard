@@ -16,7 +16,9 @@ test("staff authorizes verified spots before sending a selection email", async (
     .check();
   await access.getByRole("spinbutton", { name: "Authorized spots" }).fill("2");
   await access.getByRole("button", { name: "Save access" }).click();
-  await expect(access.getByRole("status")).toHaveText("Spot access saved.");
+  await expect(access.getByRole("status")).toHaveText(
+    "Spot selection access saved.",
+  );
   await expect(email).toBeEnabled();
   await email.click();
   await expect(page.getByRole("status").last()).toHaveText(
@@ -37,7 +39,7 @@ test("staff authorizes verified spots before sending a selection email", async (
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("menuitem", { name: "Revoke selection access" }).click();
   await expect(page.getByRole("status").last()).toHaveText(
-    "Selection access revoked.",
+    "Selection access revoked. Existing assignments remain in place.",
   );
   const revoked = await page.evaluate(() =>
     (

@@ -4983,14 +4983,18 @@ input[type="checkbox"]:indeterminate::after {
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  color: #594500;
-  background: #ffe447;
+  color: #555b62;
+  background: #eeeeef;
 }
-.vendor-decision-icon.accepted {
+.vendor-decision-icon.green {
   color: #176342;
   background: #d6f1e3;
 }
-.vendor-decision-icon.declined {
+.vendor-decision-icon.amber {
+  color: #805b00;
+  background: #fff0c9;
+}
+.vendor-decision-icon.red {
   color: #8b3030;
   background: #f9dddd;
 }
