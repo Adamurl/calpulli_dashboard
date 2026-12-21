@@ -2814,7 +2814,6 @@ input[type="checkbox"] {
   width: 32px;
   height: 32px;
   object-fit: contain;
-  filter: invert(1);
   flex-shrink: 0;
 }
 .sidebar .nav-item {

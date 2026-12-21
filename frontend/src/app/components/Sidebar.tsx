@@ -20,7 +20,7 @@ import {
 import { useState } from "react";
 import { mexicaNewYearPages, presentationChildren } from "../navigation";
 import type { Page } from "../types";
-import logo from "../../assets/Calpulli_Logo.png";
+import logo from "../../assets/CT_logo.png";
 import { Avatar } from "../../shared/components/WorkspacePrimitives";
 import {
   DropdownMenu,
