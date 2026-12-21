@@ -123,3 +123,23 @@ def test_only_test_vendor_history_can_be_reset(pg_session, database_url, staff_a
     events = pg_session.scalars(select(VendorEvent).where(VendorEvent.vendor_id == demo_id)).all()
     assert len(events) == 1
     assert events[0].details["reset"] is True
+
+
+@pytest.mark.integration
+def test_booking_demo_is_repeatable_and_does_not_redirect_mail(pg_session):
+    from app.imports.booking_demo import prepare
+
+    prepare(pg_session, "test@example.org")
+    pg_session.flush()
+    prepare(pg_session, "test@example.org")
+    pg_session.flush()
+    with pytest.raises(SystemExit, match="does not match"):
+        prepare(pg_session, "other@example.org")
+    demo = pg_session.scalars(
+        select(VendorApplication).where(VendorApplication.event_year == 9999)
+    ).one()
+    assert demo.email == "test@example.org"
+    assert demo.responses["test_fixture"] is True
+    spots = pg_session.scalars(select(Spot).where(Spot.event_year == 9999)).all()
+    assert len(spots) == 24
+    assert all(spot.id == f"TEST:{spot.label}" for spot in spots)

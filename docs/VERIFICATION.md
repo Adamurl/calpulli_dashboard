@@ -1,5 +1,9 @@
 # Verification record
 
+## 2026-12-21 vendor checkout
+
+A fresh local PostgreSQL database migrated through 0022 and passed Alembic check. Locked sync, Ruff and the backend suite passed (623 tests). After adding the rehearsal fixture and extending captured-mail checkout, 28 focused booking and workspace tests passed. The setup command ran twice on isolated fictional data. The frontend production build, focused Prettier check and ten Chrome tests passed. Browser tests used preview data and mocked API responses. PostgreSQL tests used captured email. No live send, shared migration, deployment or CI run was performed. Docker was unavailable for Compose validation.
+
 ## 2026-12-13 vendor booking delivery and test workspace
 
 This commit routes booking invitations and verification codes through Resend, adds reusable invitation copy, and reserves event year `9999` with synthetic spots for isolated test vendors. The single configured test recipient is enforced independently of live-email mode. Ruff passed, the frontend production build passed, and the full backend suite passed **494 tests** with **126 database and external-service integration tests skipped** when no PostgreSQL test URL was supplied. A focused run against a dedicated migrated PostgreSQL `_test` database passed **40 tests**. PostgreSQL migration 0021 and production deployment/configuration remain pending. The current production booking endpoint returned HTTP 503 during pre-deployment checks; no production test vendor or email was created/sent.
