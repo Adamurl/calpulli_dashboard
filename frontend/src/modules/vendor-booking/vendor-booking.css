@@ -568,9 +568,6 @@
   box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
 }
 .booking-timer {
-  position: sticky;
-  top: var(--booking-header-height, 60px);
-  z-index: 4;
   background: #171717;
   color: white;
   text-align: center;
@@ -725,6 +722,26 @@
 
   .booking-split .booking-content {
     width: calc(100% - 40px);
+  }
+}
+
+.booking-header-timer {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .booking-header.has-timer {
+    padding-bottom: 36px;
+  }
+  .booking-header-timer {
+    top: auto;
+    bottom: 8px;
   }
 }
 

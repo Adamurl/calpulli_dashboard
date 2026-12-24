@@ -486,3 +486,28 @@ test("header and notifications remain visible while scrolling", async ({
     );
   }
 });
+
+test("countdown moves into the header after scrolling past it", async ({
+  page,
+}) => {
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 600 });
+    await page.goto("/vendor-spots/preview");
+    await page.getByText("Preview controls").click();
+    await page.getByRole("button", { name: "Spots", exact: true }).click();
+    await expect(page.locator(".booking-timer")).toBeVisible();
+    await expect(page.locator(".booking-header-timer")).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const timer = page.locator(".booking-header-timer");
+    await expect(timer).toBeVisible();
+    await expect(page.getByRole("timer")).toHaveCount(1);
+    const header = await page.locator(".booking-header").boundingBox();
+    const box = await timer.boundingBox();
+    expect(
+      Math.abs(box!.x + box!.width / 2 - (header!.x + header!.width / 2)),
+    ).toBeLessThan(2);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(timer).toHaveCount(0);
+    await expect(page.getByRole("timer")).toHaveCount(1);
+  }
+});

@@ -93,6 +93,8 @@ async function request(path: string, body?: unknown, session?: string) {
 export function VendorBookingPage() {
   const preview = location.pathname === "/vendor-spots/preview";
   const headerRef = useRef<HTMLElement>(null);
+  const timerRef = useRef<HTMLDivElement>(null);
+  const [timerInHeader, setTimerInHeader] = useState(false);
   const [toastTop, setToastTop] = useState(72);
   useLayoutEffect(() => {
     const header = headerRef.current;
@@ -243,6 +245,30 @@ export function VendorBookingPage() {
     setStep("link");
     setError("Session expired. Request a new code to continue.");
   }
+  useLayoutEffect(() => {
+    const update = () => {
+      const timer = timerRef.current;
+      const header = headerRef.current;
+      setTimerInHeader(
+        Boolean(
+          timer &&
+          header &&
+          timer.getBoundingClientRect().bottom <=
+            header.getBoundingClientRect().bottom -
+              (timerInHeader && window.matchMedia("(max-width: 700px)").matches
+                ? 28
+                : 0),
+        ),
+      );
+    };
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [step, deadline, toastTop, timerInHeader]);
   const timeLeft =
     deadline === null
       ? null
@@ -372,11 +398,20 @@ export function VendorBookingPage() {
       }
     >
       <Toaster top={toastTop} />
-      <header ref={headerRef} className="booking-header">
+      <header
+        ref={headerRef}
+        className={`booking-header${timerInHeader && step === "spots" ? " has-timer" : ""}`}
+      >
         <div className="booking-brand">
           <img src={icon} alt="" />
           <span>Calpulli Tonalehqueh</span>
         </div>
+        {timerInHeader && step === "spots" && timeLeft !== null && (
+          <div className="booking-header-timer" role="timer">
+            {t("Time left", "Tiempo restante")} {Math.floor(timeLeft / 60)}:
+            {String(timeLeft % 60).padStart(2, "0")}
+          </div>
+        )}
         <div className="booking-header-actions">
           {preview && (
             <details
@@ -868,7 +903,12 @@ export function VendorBookingPage() {
                 ) : (
                   <>
                     {timeLeft !== null && (
-                      <div className="booking-timer" role="timer">
+                      <div
+                        ref={timerRef}
+                        className="booking-timer"
+                        role={timerInHeader ? undefined : "timer"}
+                        aria-hidden={timerInHeader}
+                      >
                         {t("Time left", "Tiempo restante")}{" "}
                         {Math.floor(timeLeft / 60)}:
                         {String(timeLeft % 60).padStart(2, "0")}
