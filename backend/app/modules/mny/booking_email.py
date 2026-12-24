@@ -8,12 +8,9 @@ def render_booking_invitation(
     greeting = f"Hello {name.strip()}," if name and name.strip() else "Hello,"
     body = (
         f"{greeting}\n\n"
-        "You can now choose your vendor spots for Mexica New Year. "
-        "Use your private link below to get started:\n\n"
+        "Choose your Mexica New Year vendor spots using your private link.\n\n"
         f"{url}\n\n"
-        "We will email you a verification code before you select your spots. "
-        "Please keep this link private and do not share it.\n\n"
-        "If you need help or your email address is incorrect, please contact the event team.\n\n"
+        "Open the link and request a verification code. Please keep this link private.\n\n"
         "Thank you,\nCalpulli Tonalehqueh"
     )
     if is_test:

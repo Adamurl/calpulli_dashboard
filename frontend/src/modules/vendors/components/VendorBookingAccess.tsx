@@ -267,17 +267,13 @@ export function VendorBookingAccess({
                   </p>
                   <p>Hello {contactName?.trim() || "vendor"},</p>
                   <p>
-                    You can now choose your vendor spots for Mexica New Year.
-                    Use your private link below to get started:
+                    Choose your Mexica New Year vendor spots using your private
+                    link.
                   </p>
                   <p>[Private link generated when sent]</p>
                   <p>
-                    We will email you a verification code before you select your
-                    spots. Please keep this link private and do not share it.
-                  </p>
-                  <p>
-                    If you need help or your email address is incorrect, please
-                    contact the event team.
+                    Open the link and request a verification code. Please keep
+                    this link private.
                   </p>
                   <p>
                     Thank you,
