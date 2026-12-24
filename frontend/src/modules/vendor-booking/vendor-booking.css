@@ -327,12 +327,7 @@
 .booking-page {
   background: #fafafa;
   color: #171717;
-  font-family:
-    Inter,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 .booking-header {
   min-height: 60px;
@@ -730,5 +725,59 @@
 
   .booking-split .booking-content {
     width: calc(100% - 40px);
+  }
+}
+
+.booking-page {
+  background: #080808;
+  padding: 0 12px 12px;
+}
+.booking-header {
+  background: #080808;
+  border-color: #080808;
+}
+.booking-surface {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  border-radius: 16px;
+  background: #fff;
+}
+.booking-body {
+  background: #fff;
+}
+@media (max-width: 759px) {
+  .booking-page {
+    padding: 0 8px 8px;
+  }
+  .booking-surface {
+    border-radius: 12px;
+  }
+}
+
+.booking-header::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 16px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 16px 16px, transparent 16px, #080808 16.5px) left
+      top / 16px 16px no-repeat,
+    radial-gradient(circle at 0 16px, transparent 16px, #080808 16.5px) right
+      top / 16px 16px no-repeat;
+}
+@media (max-width: 759px) {
+  .booking-header::after {
+    height: 12px;
+    background:
+      radial-gradient(circle at 12px 12px, transparent 12px, #080808 12.5px)
+        left top / 12px 12px no-repeat,
+      radial-gradient(circle at 0 12px, transparent 12px, #080808 12.5px) right
+        top / 12px 12px no-repeat;
   }
 }

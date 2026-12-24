@@ -179,7 +179,8 @@ test("2027 preview map and booking scenarios use fictional local data", async ({
   await expect(page.getByText("Spots 1")).toBeVisible();
   await page.getByText("Preview controls").click();
   await page
-    .getByRole("button", { name: "Unavailable spot", exact: true })
+    .getByRole("navigation", { name: "Preview notifications" })
+    .getByRole("button", { name: "Spot unavailable", exact: true })
     .click();
   await expect(page.getByRole("alert")).toContainText("no longer available");
   expect(calls).toEqual([]);
@@ -385,13 +386,22 @@ test("booking uses the dashboard split layout, map sidebar and notification pill
   await expect(photo).toBeVisible();
   const left = await page.locator(".booking-content").boundingBox();
   const image = await photo.boundingBox();
-  expect(left!.x + left!.width / 2).toBeCloseTo(image!.x / 2, 0);
+  const surface = (await page.locator(".booking-surface").boundingBox())!;
+  expect(left!.x + left!.width / 2).toBeCloseTo((surface.x + image!.x) / 2, 0);
   expect(left!.y + left!.height / 2).toBeCloseTo(
     image!.y + image!.height / 2,
     0,
   );
   await page.getByText("Preview controls").click();
-  await page.getByRole("button", { name: "Unavailable spot" }).click();
+  await page
+    .getByRole("navigation", { name: "Preview screens" })
+    .getByRole("button", { name: "Spots", exact: true })
+    .click();
+  await page.getByText("Preview controls").click();
+  await page
+    .getByRole("navigation", { name: "Preview notifications" })
+    .getByRole("button", { name: "Spot unavailable" })
+    .click();
   await expect(page.locator(".workspace-toast-error")).toContainText(
     "no longer available",
   );
