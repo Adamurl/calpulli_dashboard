@@ -589,6 +589,8 @@ def hold(payload: SpotsInput, request: Request, response: Response):
 @router.post("/confirm")
 def confirm(payload: SpotsInput, request: Request, response: Response):
     from app.modules.mny.booking import BookingError, confirm_spots
+    from app.modules.mny.outreach_job_models import VendorEvent
+    from app.modules.mny.spot_inventory import Spot, VendorSpot
 
     response.headers["Cache-Control"] = "no-store"
     try:
@@ -601,6 +603,63 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
                 payload.spot_ids,
                 deadline=selection_deadline(invitation),
             )
-        return {"status": "confirmed"}
+            year, vendor_id, email = invitation.event_year, vendor.id, invitation.email
+            rows = session.execute(
+                select(Spot.id, Spot.label)
+                .join(
+                    VendorSpot,
+                    (VendorSpot.event_year == Spot.event_year) & (VendorSpot.spot_id == Spot.id),
+                )
+                .where(VendorSpot.event_year == year, VendorSpot.vendor_id == vendor_id)
+                .order_by(Spot.id)
+            ).all()
+            fingerprint = digest(repr([row.id for row in rows]))
+            key = f"booking-receipt:{year}:{vendor_id}:{fingerprint}"
+            existing = session.scalar(select(VendorEvent).where(VendorEvent.dedupe_key == key))
+            if existing:
+                return {"status": "confirmed", "email_status": existing.kind.removeprefix("email_")}
+            event = add_vendor_event(
+                session,
+                vendor,
+                "email_uncertain",
+                actor_kind="worker",
+                details={"purpose": "spot_confirmation"},
+                dedupe_key=key,
+            )
+            event_id = event.id
+            spots = ", ".join(row.label or row.id for row in rows)
+        settings = request.app.state.settings
+        status = "failed"
+        try:
+            is_test = authorize_booking_delivery(request, year, email)
+        except HTTPException:
+            pass
+        else:
+            provider = request.app.state.gmail_provider
+            if (
+                (settings.gmail_sender_email or "").casefold() == "vendors@aztecadancers.com"
+                and getattr(provider, "provider_name", None) == "gmail"
+                and (
+                    not settings.email_test_mode
+                    or settings.email_allow_custom_test_recipients
+                    or (settings.email_test_recipient or "").strip().casefold() == email.casefold()
+                )
+            ):
+                subject = ("[TEST] " if is_test else "") + "Your confirmed vendor spots"
+                event_name = "the test workspace" if is_test else f"Mexica New Year {year}"
+                status = send(
+                    provider,
+                    email,
+                    "",
+                    subject,
+                    f"Your confirmed spots for {event_name}: {spots}.\n\n"
+                    "Thank you,\nCalpulli Tonalehqueh",
+                    f"<{event_id.hex}@calpulli.invalid>",
+                )
+        with request.app.state.session_factory.begin() as session:
+            event = session.get(VendorEvent, event_id)
+            if event is not None:
+                event.kind = f"email_{status}"
+        return {"status": "confirmed", "email_status": status}
     except BookingError:
         raise HTTPException(409, "Unable to confirm selected spots") from None

@@ -599,6 +599,8 @@ def test_test_mode_sends_only_to_configured_test_vendor(
     captured = []
 
     class FakeProvider:
+        provider_name = "gmail"
+
         def send_email(self, message):
             captured.append(message)
 
@@ -646,6 +648,8 @@ def test_test_mode_sends_only_to_configured_test_vendor(
                 database_url=database_url,
                 app_env="test",
                 email_test_mode=True,
+                gmail_sender_email="vendors@aztecadancers.com",
+                email_test_recipient="test@example.org",
                 resend_booking_test_recipient="test@example.org",
                 booking_code_secret="fictional-secret-that-is-at-least-32-characters",
                 booking_public_origin="https://vendors.example.org",
@@ -653,6 +657,7 @@ def test_test_mode_sends_only_to_configured_test_vendor(
             )
         )
         with TestClient(app) as client:
+            app.state.gmail_provider = FakeProvider()
             for vendor_id, expected in zip(ids, [200, 403], strict=True):
                 response = client.post(
                     f"{API}/staff/{vendor_id}/invite",
@@ -682,6 +687,10 @@ def test_test_mode_sends_only_to_configured_test_vendor(
                     ).status_code
                     == 200
                 )
+            assert len(captured) == 3
+            assert captured[2].recipient_email == "test@example.org"
+            assert captured[2].subject == "[TEST] Your confirmed vendor spots"
+            assert "test workspace: 1." in captured[2].body_text
             rows = client.get(f"{API}/spots", headers=headers).json()["spots"]
             assert next(row for row in rows if row["id"] == spot_id)["status"] == "mine_reserved"
             with Session(engine) as session:

@@ -43,3 +43,9 @@ Staff can reset a marked test vendor's stage and history from the vendor detail 
 An invitation marked `uncertain` or left `sending` blocks a new invitation for that vendor to avoid duplicate mail. Check the sender mailbox and reconcile with the recipient before any recovery. There is no operator reconciliation control yet; do not directly edit records without a reviewed recovery procedure. Lost or exhausted links can otherwise be replaced using the staff send action. Revoking a link does not cancel reservations.
 
 Migration revisions 0017 and 0018 were applied to the configured Supabase database with staff authorization, along with the map revisions through 0020. This does not authorize live email delivery or deployment. Remaining decisions and release work are tracked in [B07](../BACKLOG.md#b07-vendor-decisions-and-spot-assignments).
+
+## Confirmation receipts
+
+Send selection email generates a new private link tied to that vendor and email address. For a rehearsal with a vendor, set both `RESEND_BOOKING_TEST_RECIPIENT` and `EMAIL_TEST_RECIPIENT` to their authorized test address and use a year 9999 fixture with the same address. Keep email test mode enabled. Use a reachable HTTPS booking origin for someone testing on another device.
+
+Confirm commits the vendor’s year and spot assignments to the PostgreSQL database selected by `DATABASE_URL`. Gmail then sends a plain text receipt listing that vendor’s saved spots, using the connected `vendors@aztecadancers.com` mailbox and matching `GMAIL_SENDER_EMAIL`. Invitations and codes use Resend. Test receipts are labeled. A mail failure leaves the reservation intact. The staff activity timeline records the outcome. Repeating confirmation for the same saved set does not send another receipt. For failed or uncertain delivery, check Gmail Sent before following up manually.
