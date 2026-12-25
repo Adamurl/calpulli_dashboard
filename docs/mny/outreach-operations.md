@@ -1,21 +1,41 @@
 # Operate vendor outreach
 
-Shared templates and approved delivery jobs use the application's PostgreSQL database. Apply revisions 0015 and 0016 only after reviewing the target. Local verification does not authorize a shared database migration or email delivery.
+Shared templates and approved delivery jobs use the application's PostgreSQL database. Review the target and apply migrations through 0025 before running the updated API and worker. Downgrading 0025 discards attachment data and outreach signatures. Local verification does not authorize a shared database migration or email delivery.
 
 Revision 0015 adds templates. Revision 0016 adds jobs, deliveries, and milestones. Both migrations are additive and leave existing vendor records and historical outreach claims intact. Downgrading to 0014 drops these four new tables and their contents. Revision 0014 itself is forward-only. Verify the new round trip between 0014 and head on a disposable `_test` database rather than downgrading the existing history to base.
 
 ## Save and review a template
 
 1. Open Vendor Outreach and create or select a template.
-2. Edit the name, audience, subject, formatted body, and supported field selection.
+2. Edit the subject and formatted body. Use Fields to insert variables. Choose the signature and add any files. Custom templates also support renaming.
 3. Choose Save to persist the draft. Cancel restores the saved baseline.
 4. If Save reports a conflict, retain a copy of your draft before reloading the latest revision.
 
-Templates use canonical restricted HTML. Formatting supports bold, italic, underline, lists, indentation, paragraphs, and line breaks. Attributes, links, images, scripts, malformed markup, unknown variables, and variables split across formatting nodes are rejected. Keep each variable within one formatting node.
+To add a link, select the words in the body, choose the chain icon, enter a web address and choose **Apply**. The editor adds HTTPS to a bare domain. To edit an existing link, place the cursor in its text and choose the chain icon again. Clear the address and choose **Apply** to keep the text and remove the link. Plain-text email includes the destination.
 
-The supported variables are `{contact_name}`, `{vendor_name}`, `{recipient_email}`, `{money_owed}`, and `{spot_assignment}`. Preview, saved-template tests, and batch delivery use the same server renderer. Missing referenced data blocks rendering. Current-year staff payment values and relational assignments may supply operational fields. Previous-year applications do not establish current-year balances or assignments.
+Templates support bold, italic, underline, lists, indentation, paragraphs, line breaks and HTTP or HTTPS links. Only the `href` attribute on a link is allowed. Keep each variable within one formatting node. URLs cannot contain credentials or template variables. Keep `{selection_link}` and `{verification_code}` outside links. The server rejects nested links, inline images, scripts, malformed markup and unsupported variables.
 
-File selections remain local to the editor. Template saves do not upload files, and tests and jobs do not deliver them.
+For [workflow templates](vendor-spot-booking.md#editing-vendor-templates), the editor shows the fields for each message. For custom outreach the supported variables are `{contact_name}`, `{vendor_name}`, `{recipient_email}`, `{money_owed}`, and `{spot_assignment}`. The render API, saved-template tests and batch delivery use the same server renderer. Missing referenced data blocks rendering. Current-year staff payment values and relational assignments may supply operational fields. Previous-year applications do not establish current-year balances or assignments.
+
+Use **Add attachments** for PDFs, Office documents, text, CSV, PNG, JPEG, GIF, WebP or HEIC. Each email supports up to eight files totaling 2,500,000 bytes before encoding. Check the contents before saving. The server checks filenames, extensions, encoding and size. It does not scan for malware.
+
+Save stores files with the staff-only template in PostgreSQL. Each attachment contains `name`, `content_type` and `content_base64`. Lists omit file content. Use the detail endpoint to retrieve it. Remove a file and save to exclude it from future sends. Already approved jobs retain their own copy of the signature and files. One-time composer files go to the provider with the message and do not update the template.
+
+The editor has no campaign approval panel. Custom templates offer **Send test email** with an event year and sample vendor. Both draft and saved tests include files and the selected signature. A draft test transmits the files without saving the template.
+
+## Reuse a document
+
+Choose **Add attachments** in Vendor Outreach or a vendor email. Search saved files by name and sort by name, size or date added. Check the files you want or use the header checkbox to select all matching files within the attachment limits. You can also drop files into the upload area or choose **Upload files**. Review the selected files at the bottom of the picker.
+
+**Done** saves every new upload to the private Supabase library for authorized staff and attaches a copy to the current message. Reusing a saved file skips the upload. **Cancel** discards pending selections. If a save fails, the picker stays open for retry. Any earlier successful uploads remain in the library. Saving a template or sending a message is a separate action.
+
+PDF cards show a softly blurred first page and a white paper icon. The editor renders thumbnails in the browser and keeps the original file intact. A PDF that cannot be previewed still shows its file icon. Hover over a preview card or tab to its circular remove button to detach a file from the draft. Touchscreens show the button directly. Removing a file or canceling the draft leaves its library copy available. Individual messages also show files inherited from their template. Edit the saved template to change those files.
+
+Use the library for shared handouts and event instructions. Each upload has its own identifier, even when filenames match. Check the name, date and size before attaching. A confirmed deletion removes the shared file from Storage. Drafts, saved templates and approved jobs keep their own copies. Remove those attachments separately where applicable.
+
+The backend reads `SUPABASE_STORAGE_KEY` from `backend/.env` locally or its private environment when hosted. Use a Supabase secret API key for the same project as `SUPABASE_URL`. Never add it to frontend variables, source control or logs. Restart the backend after setting it. Without this key the library returns 503 and new uploads cannot be confirmed.
+
+The shared private bucket is `document_library`. It uses the project’s file limits. Each workflow can use its own top-level folder. The vendor API lists, uploads, reads and removes files only under `vendors/`. It accepts the supported email attachment types up to 2,500,000 bytes per file. Keep browser roles out of the bucket. The API checks staff access and bucket privacy for every operation. Upload through the app so it can assign the object key and preserve the display name. The server checks file names, sizes and basic format indicators, including the PDF header and end marker. These checks do not scan content for malware.
 
 ## Configure the existing email provider
 
@@ -54,6 +74,8 @@ All routes below require verified allowlisted staff access. Pagination uses boun
 
 | Method | Route | Purpose |
 | --- | --- | --- |
+| GET, POST | `/api/v1/mny/vendor-documents` | List up to 50 file summaries per page using `offset` and `next_offset`, or upload one JSON attachment to the staff library. |
+| GET, DELETE | `/api/v1/mny/vendor-documents/{key}` | Retrieve an attachment for a draft or delete the shared file after confirmation. |
 | GET | `/api/v1/mny/outreach/capabilities` | Read test-recipient policy and provider readiness without loading vendor data. Does not send or validate credentials with Google. |
 | GET, POST | `/api/v1/mny/outreach/templates` | List saved templates or explicitly create one. |
 | GET, PUT | `/api/v1/mny/outreach/templates/{id}` | Read or update a template. PUT supplies its edited revision. Stale saves return 409; no-op saves keep the timestamp and revision. |
@@ -71,7 +93,7 @@ No real address or template revision is authorized by this local implementation.
 
 1. Record the reviewed environment, exact destination address, provider mode, sender, and whether server test mode is enabled.
 2. Record the saved template UUID and revision, campaign year, and representative vendor UUID.
-3. Inspect the server-rendered subject, formatting, plain-text fallback, and resolved values. Confirm that no local attachments are included.
+3. Inspect the server-rendered subject, formatting, plain-text fallback, and resolved values. Verify the signature and each intended attachment.
 4. Verify that the dialog shows the allowed destination. Keep server test mode enabled when testing its configured destination.
 5. Obtain authorization for that concrete destination and test. Send once using the saved-template test action.
 6. Record the API outcome. A mock response establishes simulation only. A failure or ambiguous response does not establish delivery.

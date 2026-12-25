@@ -36,7 +36,7 @@ Acceptance: fake-provider recovery and duplicate tests, permission checks, hones
 
 ## B04 Outreach operations and attachments
 
-Status: custom-recipient backend tests, Gmail Settings connection, and email loading improvements done locally. Live acceptance and attachments remain open.
+Status: custom-recipient backend tests, Gmail Settings connection, and email loading improvements done locally. Vendor template attachments and the [document library](mny/outreach-operations.md#reuse-a-document) are implemented. Migration 0025, private storage in `document_library/vendors/` and local key configuration are in place. Hosted configuration and live acceptance remain open.
 
 Shared templates, explicit saves, revisions, restricted rendering, controlled tests, durable approved jobs, bounded retries, uncertain outcomes, and vendor milestones are implemented. The December 4 request adds explicit production test sends to a staff-chosen single address while global test mode continues blocking bulk jobs. See [production testing](email/production-testing.md). The December 6 request adds a [Settings connection button](settings/README.md) with accurate live/demo states and skeletons for template lists, editor loading, recipients, and preview rendering. Local checks passed 569 backend and 46 browser tests. Deployment and real Google consent remain separate operations. Do not rerun the retired implementation prompt as new work.
 
@@ -46,7 +46,7 @@ Before mass email, verify a reviewed sender and recipient, real provider accepta
 
 Add an explicitly selected current-applicant audience and stage-appropriate messages; the existing invitation audience covers eligible past vendors without a current application. Choose and document a low-volume worker hosting approach, monitoring, and an operator workflow for failed and uncertain deliveries. Preserve single-recipient test sends when live batches are enabled; review any retry or dead-letter recovery against provider evidence before resending.
 
-File attachments remain local selections. Before persistence or delivery, define private storage, access, supported types, size and provider limits, lifecycle, and deletion. The December 6 request specifies editable staff review for acceptance letters; provider-backed delivery, sent status, and retries remain open. Invitation delivery must never imply vendor acceptance.
+Verify [attachment delivery](mny/outreach-operations.md#save-and-review-a-template) with the approved provider and recipient during live acceptance. The December 6 request specifies editable staff review for acceptance letters; provider-backed delivery, sent status, and retries remain open. Invitation delivery must never imply vendor acceptance.
 
 Acceptance: PostgreSQL and browser evidence for applicant selection, test sends, bounded retries, and recovery; a reviewed hosting and monitoring procedure; plus the separately authorized single-email checklist in [outreach operations](mny/outreach-operations.md). No automatic resend after ambiguous provider acceptance. Dependencies: B03 for reply matching; B06 for hosting and operational ownership.
 
@@ -108,7 +108,7 @@ Dependencies: B05 staff permissions and the [vendor email design](mny/vendor-spo
 
 ### B07.3 Editable vendor emails
 
-Status: done locally. [Templates](mny/vendor-spot-booking.md#editing-vendor-templates) lists seven vendor messages and links to existing campaigns under the Vendors tag.
+Status: done locally. [Templates](mny/vendor-spot-booking.md#editing-vendor-templates) lists six vendor messages and links to existing campaigns under the Vendors tag.
 
 Acceptance: staff can edit subjects and formatted messages, preserve required fields and see saved changes in future emails. Stale revisions are rejected. Saving sends no email.
 

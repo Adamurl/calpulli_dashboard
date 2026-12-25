@@ -1,5 +1,27 @@
 # Verification record
 
+## 2026-12-24 PDF cards and automatic document storage
+
+Locked sync, Ruff, 689 backend tests on isolated PostgreSQL, the frontend build, focused formatting checks and 32 Chrome tests passed. A two-page test PDF verified that the thumbnail showed page one. Browser checks covered automatic upload, cancel, retry, cross-draft reuse and the toolbar layout on small screens. Storage tests used a simulated private bucket for all supported file types. No live files were uploaded, messages sent or changes deployed.
+
+## 2026-12-24 vendor email toolbar and links
+
+Locked sync, Ruff, 673 backend tests on isolated PostgreSQL, the frontend build and 29 focused Chrome tests passed. The checks covered safe link rendering, plain-text URLs, rejected destinations, protected booking fields, one-time signatures and saved template links. Desktop and phone layouts were checked using local fixtures. Delivery was simulated. No deployment or live email occurred.
+
+## 2026-12-24 vendor attachment picker
+
+The frontend build, focused formatting check, and 27 Chrome tests passed. Mocked tests covered selecting and reusing PDFs, canceling draft changes, mixing device and library files, preserving template attachments, and retrying a partially completed upload. Desktop and mobile checks confirmed the selection tray and attachment cards stayed visible above the action bars. No live documents were uploaded, vendor messages sent, or application deployed for these checks.
+
+## 2026-12-24 shared document library
+
+The private `document_library` bucket replaced the empty `vendor-documents` bucket. The server key in the ignored local backend environment authenticated successfully. Storage readback and a separate metadata query confirmed the new bucket is private and the vendor folder exists. The vendor API listed no documents for the empty folder. The shared bucket uses project limits and the vendor API retains its PDF and size restrictions. No vendor files were uploaded or emailed.
+
+## 2026-12-24 vendor attachments and shared PDFs
+
+After explicit target approval, Alembic upgraded the configured Calpulli Supabase database from 0024 to 0025. The private `vendor-documents` bucket was created with a 2,500,000-byte limit and a PDF-only allowlist. Readback confirmed the migration, attachment and signature columns, zero browser grants on the template and job tables, Storage row-level security, no object policies and an empty bucket.
+
+Locked sync, Ruff, 644 backend tests on isolated PostgreSQL, the frontend production build and 25 focused browser tests passed. Tests used simulated Storage and mail providers. The backend lacked a Storage key, so no live file was uploaded or email sent. No hosted deployment or CI run was performed.
+
 ## 2026-12-24 spot authorization on vendor applications
 
 A fresh local PostgreSQL database upgraded to 0023, then 0024 with synthetic active and zero authorizations, an application without authorization and a hold. Downgrade restored both authorization records exactly and preserved the hold. Re-upgrade and Alembic check passed. Locked sync, Ruff checks and 634 backend tests passed on a dedicated test database. The configured Supabase database upgraded to 0024. The migration verified the copied fields before removing the old table. A separate query verified one authorization, 180 assignments, the validated allocation foreign key and vendor row-level security. No hosted deployment or CI run was performed.
