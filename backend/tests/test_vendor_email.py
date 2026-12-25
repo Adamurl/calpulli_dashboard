@@ -50,7 +50,24 @@ def test_individual_send_records_result_and_does_not_repeat(
             == 409
         )
         assert len(provider.messages) == 1
-        assert provider.messages[0].body_html == "<p>Hello <strong>vendor</strong></p>"
+        assert "<p>Hello <strong>vendor</strong></p>" in provider.messages[0].body_html
+        assert "Adriana Villa" not in provider.messages[0].body_text
+        assert "vendors@aztecadancers.com" in provider.messages[0].body_text
+        assert (
+            client.post(
+                path,
+                headers=HEADERS,
+                json={**payload, "template_key": "individual", "template_revision": 1},
+            ).status_code
+            == 409
+        )
+        assert (
+            client.post(
+                path, headers=HEADERS, json={**payload, "signature": {"website": "javascript:bad"}}
+            ).status_code
+            == 422
+        )
+        assert provider.messages[0].inline_logo
         if expected == "uncertain":
             assert (
                 client.post(
@@ -72,7 +89,7 @@ def test_individual_send_records_result_and_does_not_repeat(
         assert matching[0].details["purpose"] == "individual"
         if expected == "sent":
             assert matching[0].details["subject"] == "Hello"
-            assert matching[0].details["body_text"] == "Hello vendor"
+            assert matching[0].details["body_text"] == provider.messages[0].body_text
             assert matching[0].details["recipient"] == vendor.email
 
 

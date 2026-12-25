@@ -14,10 +14,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.email_address import valid_recipient
 from app.core.security import require_staff_access
 from app.integrations.gmail import OutgoingEmail, ProviderError
+from app.modules.mny.booking_email import read_template
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach_rendering import canonical_markup, plain_text
 from app.modules.mny.outreach_worker import live_provider_ready
 from app.modules.mny.stage import VendorStage, vendor_stage
+from app.modules.mny.vendor_branding import vendor_body
 from app.modules.mny.vendor_events import add_vendor_event
 
 router = APIRouter(
@@ -28,6 +30,8 @@ router = APIRouter(
 class VendorEmailSend(BaseModel):
     model_config = ConfigDict(extra="forbid")
     request_id: UUID
+    template_key: Literal["individual", "approval", "hold", "declined"] | None = None
+    template_revision: int | None = Field(default=None, ge=0)
     purpose: Literal["approval", "individual"] = "individual"
     recipient: str = Field(min_length=3, max_length=320)
     subject: str = Field(min_length=1, max_length=500)
@@ -66,6 +70,9 @@ def send_vendor_email(
     provider = request.app.state.email_provider
     if not live_provider_ready(request.app.state.settings, provider):
         raise HTTPException(503, "Live Gmail delivery is unavailable")
+    template_key = payload.template_key or payload.purpose
+    if (template_key == "approval") != (payload.purpose == "approval"):
+        raise HTTPException(422, "Approval requires the approval template")
     factory = request.app.state.session_factory
     key = str(payload.request_id)
     fingerprint = hashlib.sha256(
@@ -75,6 +82,11 @@ def send_vendor_email(
                 "subject": payload.subject,
                 "body_html": payload.body_html,
                 "purpose": payload.purpose,
+                **(
+                    {"template": template_key, "revision": payload.template_revision}
+                    if payload.template_key or payload.template_revision is not None
+                    else {}
+                ),
             },
             sort_keys=True,
         ).encode()
@@ -110,6 +122,13 @@ def send_vendor_email(
                 }
             if any(item.get("status") in {"sending", "uncertain"} for item in entries.values()):
                 raise HTTPException(409, "A previous email needs review before sending again")
+            template = read_template(session, template_key)
+            if (
+                payload.template_revision is not None
+                and payload.template_revision != template.revision
+            ):
+                raise HTTPException(409, "Template changed. Reopen the draft before sending.")
+            body = vendor_body(plain_text(payload.body_html), payload.body_html, template.signature)
             entries[key] = {
                 "status": "sending",
                 "fingerprint": fingerprint,
@@ -129,8 +148,9 @@ def send_vendor_email(
                 recipient_email=payload.recipient,
                 recipient_name=recipient_name,
                 subject=payload.subject,
-                body_text=plain_text(payload.body_html),
-                body_html=payload.body_html,
+                body_text=body.text,
+                body_html=body.html,
+                inline_logo=body.logo,
                 message_id=message_id,
             )
         )
@@ -171,7 +191,7 @@ def send_vendor_email(
                     **(
                         {
                             "subject": payload.subject,
-                            "body_text": plain_text(payload.body_html),
+                            "body_text": body.text,
                             "recipient": payload.recipient,
                         }
                         if status == "sent"
