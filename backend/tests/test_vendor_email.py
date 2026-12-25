@@ -138,3 +138,42 @@ def test_test_mode_blocks_real_vendor_send(job_setup, staff_auth):
         )
         assert response.status_code == 503
         assert provider.messages == []
+
+
+@pytest.mark.integration
+def test_individual_link_and_signature_override_are_message_specific(job_setup, staff_auth):
+    _, settings, seed = job_setup
+    vendor, _, _ = seed()
+    app = create_app(
+        Settings(_env_file=None, **(settings.model_dump() | staff_auth("staff-token")))
+    )
+    provider = Provider()
+    with TestClient(app) as client:
+        app.state.email_provider = provider
+        path = f"/api/v1/mny/vendors/{vendor.id}/email?event_year=2026"
+        payload = {
+            "request_id": str(uuid4()),
+            "recipient": vendor.email,
+            "subject": "Details",
+            "body_html": '<p>See <a href="https://example.org/guide">our guide</a></p>',
+            "signature": {"logo": False, "name": "Event team"},
+        }
+        assert client.post(path, headers=HEADERS, json=payload).json() == {"status": "sent"}
+        message = provider.messages[0]
+        assert payload["body_html"] in message.body_html
+        assert "https://example.org/guide" in message.body_text
+        assert "Event team" in message.body_text
+        assert not message.inline_logo
+        payload["signature"] = None
+        assert client.post(path, headers=HEADERS, json=payload).status_code == 409
+        payload["request_id"] = str(uuid4())
+        assert client.post(path, headers=HEADERS, json=payload).status_code == 200
+        assert "vendors@aztecadancers.com" not in provider.messages[1].body_text
+        assert not provider.messages[1].inline_logo
+        del payload["signature"]
+        payload["request_id"] = str(uuid4())
+        assert client.post(path, headers=HEADERS, json=payload).status_code == 200
+        assert "vendors@aztecadancers.com" in provider.messages[2].body_text
+        payload.update(purpose="approval", signature=None, request_id=str(uuid4()))
+        assert client.post(path, headers=HEADERS, json=payload).status_code == 422
+        assert len(provider.messages) == 3

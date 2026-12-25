@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.core.security import require_staff_access
 from app.db.session import get_session
@@ -16,6 +16,8 @@ from app.modules.mny.booking_email import (
     Template,
     TemplateEdit,
     TemplateKey,
+    attachment_summary,
+    contact_label,
     draft,
     read_template,
     template_content,
@@ -30,11 +32,22 @@ router = APIRouter(
 Db = Annotated[Session, Depends(get_session)]
 
 
-@router.get("")
+@router.get("", response_model_exclude={"__all__": {"attachments"}})
 def list_vendor_templates(session: Db) -> list[Template]:
     try:
-        records = {row.key: row for row in session.scalars(select(VendorEmailTemplate))}
-        return [template_content(key, records.get(key)) for key in DEFAULTS]
+        query = select(VendorEmailTemplate).options(defer(VendorEmailTemplate.attachments))
+        records = {row.key: row for row in session.scalars(query)}
+        return [
+            template_content(key, records.get(key), include_attachments=False) for key in DEFAULTS
+        ]
+    except SQLAlchemyError:
+        raise HTTPException(503, "Vendor templates unavailable") from None
+
+
+@router.get("/{key}")
+def get_vendor_template(key: TemplateKey, session: Db) -> Template:
+    try:
+        return read_template(session, key)
     except SQLAlchemyError:
         raise HTTPException(503, "Vendor templates unavailable") from None
 
@@ -49,10 +62,16 @@ def save_vendor_template(
         current = template_content(key, row)
         if current.revision != payload.revision:
             raise HTTPException(409, "Template changed. Reload before saving.")
-        if (current.subject, current.body_html, current.signature) == (
+        attachments = (
+            payload.attachments
+            if "attachments" in payload.model_fields_set
+            else current.attachments
+        )
+        if (current.subject, current.body_html, current.signature, current.attachments) == (
             payload.subject,
             body,
             payload.signature,
+            attachments,
         ):
             session.commit()
             return current
@@ -63,6 +82,7 @@ def save_vendor_template(
         row.subject = payload.subject
         row.body_html = body
         row.signature = payload.signature.model_dump() if payload.signature else None
+        row.attachments = [file.model_dump() for file in attachments]
         row.updated_at = datetime.now(UTC)
         row.updated_by = request.state.user_id
         session.flush()
@@ -84,7 +104,7 @@ def save_vendor_template(
 
 @router.get("/{key}/draft")
 def vendor_draft(
-    key: Literal["approval", "hold", "declined", "individual"],
+    key: Literal["approval", "declined", "individual"],
     vendor_id: UUID,
     event_year: int,
     session: Db,
@@ -101,7 +121,7 @@ def vendor_draft(
         subject, html = draft(
             template,
             {
-                "contact_name": (vendor.contact_name or "").strip() or "Vendor",
+                "contact_name": contact_label(vendor.contact_name),
                 "vendor_name": (vendor.business_name or "").strip() or "your business",
                 "event_year": str(vendor.event_year),
             },
@@ -111,6 +131,7 @@ def vendor_draft(
             "body_html": html,
             "signature": template.signature,
             "revision": template.revision,
+            **attachment_summary(template),
         }
     except SQLAlchemyError:
         raise HTTPException(503, "Unable to load vendor draft") from None

@@ -685,18 +685,24 @@ def test_test_mode_sends_only_to_configured_test_vendor(
             verified = client.post(f"{API}/verify", json={"token": token, "code": code})
             headers = {"Authorization": f"Bearer {verified.json()['session_token']}"}
             assert client.post(f"{API}/start", headers=headers).status_code == 200
-            for action in ("hold", "confirm", "confirm"):
-                assert (
-                    client.post(
-                        f"{API}/{action}", headers=headers, json={"spot_ids": [spot_id]}
-                    ).status_code
-                    == 200
-                )
+            assert client.get(f"{API}/spots", headers=headers).json()["confirmation_number"] is None
+            payload = {"spot_ids": [spot_id]}
+            assert client.post(f"{API}/hold", headers=headers, json=payload).status_code == 200
+            first = client.post(f"{API}/confirm", headers=headers, json=payload)
+            assert first.status_code == 200
+            number = first.json()["confirmation_number"]
+            assert re.fullmatch(r"[A-Z2-7]{8}", number)
+            retry = client.post(f"{API}/confirm", headers=headers, json=payload)
+            assert retry.json()["confirmation_number"] == number
             assert len(captured) == 3
             assert captured[2].recipient_email == "test@example.org"
-            assert captured[2].subject == "[TEST] Your confirmed vendor spots"
-            assert "test workspace: 1." in captured[2].body_text
-            rows = client.get(f"{API}/spots", headers=headers).json()["spots"]
+            assert captured[2].subject == "[TEST] Mexica New Year | Vendor reservation confirmed"
+            assert "the test workspace" in captured[2].body_text
+            assert "Spot numbers 1" in captured[2].body_text
+            assert f"Confirmation # {number}" in captured[2].body_text
+            reopened = client.get(f"{API}/spots", headers=headers).json()
+            assert reopened["confirmation_number"] == number
+            rows = reopened["spots"]
             assert next(row for row in rows if row["id"] == spot_id)["status"] == "mine_reserved"
             with Session(engine) as session:
                 assert session.get(VendorSpot, (9999, spot_id, ids[0])) is not None

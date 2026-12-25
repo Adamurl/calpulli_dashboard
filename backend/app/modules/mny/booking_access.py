@@ -1,5 +1,6 @@
 """Invitation and email verification for vendor booking."""
 
+import base64
 import hashlib
 import hmac
 import secrets
@@ -18,10 +19,15 @@ from app.integrations.resend import ResendVerificationProvider
 from app.modules.mny.booking_access_models import BookingInvitation
 from app.modules.mny.booking_email import (
     CODE_MINUTES,
+    Template,
+    TemplateEdit,
+    attachment_summary,
+    contact_label,
     draft,
     read_template,
     receipt_body,
     render_booking_invitation,
+    validate_edit,
     verification_body,
 )
 from app.modules.mny.models import VendorApplication
@@ -46,11 +52,18 @@ class CodeVerify(CodeRequest):
 
 class InviteRequest(Input):
     request_id: UUID
+    edit: TemplateEdit | None = None
     template_revision: int | None = Field(default=None, ge=0)
 
 
 def digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def confirmation_number(year: int, vendor_id: UUID, spot_ids: list[str]) -> str:
+    """Stable display reference for a reservation, independent of selection order."""
+    identity = f"{year}:{vendor_id}:{sorted(spot_ids)!r}"
+    return base64.b32encode(hashlib.sha256(identity.encode()).digest()[:5]).decode()
 
 
 def secret(request: Request) -> bytes:
@@ -124,7 +137,15 @@ def authorize_booking_delivery(request: Request, event_year: int, email: str) ->
     return True
 
 
-def send(provider, email: str, name: str, subject: str, body: VendorBody, message_id: str) -> str:
+def send(
+    provider,
+    email: str,
+    name: str,
+    subject: str,
+    body: VendorBody,
+    message_id: str,
+    template: Template,
+) -> str:
     try:
         provider.send_email(
             OutgoingEmail(
@@ -134,6 +155,7 @@ def send(provider, email: str, name: str, subject: str, body: VendorBody, messag
                 body_text=body.text,
                 body_html=body.html,
                 inline_logo=body.logo,
+                attachments=tuple(template.attachments),
                 message_id=message_id,
             )
         )
@@ -237,6 +259,7 @@ def request_code(payload: CodeRequest, request: Request, response: Response):
         ("[TEST] " if is_test else "") + template.subject,
         verification_body(code, is_test, template),
         f"<{uuid4().hex}@calpulli.invalid>",
+        template,
     )
     if status != "sent":
         raise HTTPException(503, "Email delivery unavailable")
@@ -312,13 +335,11 @@ def staff_state(session, event_year: int, vendor_id: UUID):
     )
     quantity = vendor.authorized_spots
     template = read_template(session, "selection")
-    name = (vendor.contact_name or "").strip()
     subject, html = draft(
         template,
         {
-            "greeting": f"Hello {name}," if name else "Hello,",
-            "contact_name": name or "Vendor",
-            "selection_link": "[Private selection link]",
+            "contact_name": contact_label(vendor.contact_name),
+            "selection_link": "{selection_link}",
         },
     )
     return {
@@ -327,9 +348,12 @@ def staff_state(session, event_year: int, vendor_id: UUID):
         "assigned_count": assigned,
         "preview": {
             "subject": subject,
-            "body_html": html,
+            "body_html": html.replace("{selection_link}", "[Private selection link]"),
+            "editable_body_html": html,
             "signature": template.signature,
             "revision": template.revision,
+            "attachments": template.attachments,
+            **attachment_summary(template),
         },
     }
 
@@ -400,8 +424,23 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
                 else prior.delivery_status
             }
         template = read_template(session, "selection")
-        if payload.template_revision is not None and payload.template_revision != template.revision:
+        if (
+            payload.template_revision is not None or template.attachments or payload.edit
+        ) and payload.template_revision != template.revision:
             raise HTTPException(409, "Selection email changed. Reopen the preview before sending.")
+        if payload.edit is not None:
+            try:
+                body_html = validate_edit("selection", payload.edit)
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from None
+            template = template.model_copy(
+                update={
+                    "subject": payload.edit.subject,
+                    "body_html": body_html,
+                    "signature": payload.edit.signature,
+                    "attachments": payload.edit.attachments,
+                }
+            )
         stage = session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor_id))
         if stage != VendorStage.ACCEPTED:
             raise HTTPException(409, "Application must be accepted before sending selection access")
@@ -452,6 +491,7 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
         subject,
         body,
         f"<{payload.request_id.hex}@calpulli.invalid>",
+        template,
     )
     try:
         with request.app.state.session_factory.begin() as session:
@@ -551,6 +591,7 @@ def list_spots(request: Request, response: Response):
         with request.app.state.session_factory.begin() as session:
             invitation, vendor = session_vendor(session, request, lock=True)
             rows = availability(session, invitation.event_year, vendor.id)
+            reserved = [row["id"] for row in rows if row["state"] == "your_reservation"]
             neighbors = spot_neighbors(session, invitation.event_year)
             layout = session.get(SpotMap, invitation.event_year)
             positions = {
@@ -581,6 +622,11 @@ def list_spots(request: Request, response: Response):
                 "vendor_name": vendor.business_name or "Vendor",
                 "event_year": invitation.event_year,
                 "authorized_count": vendor.authorized_spots,
+                "confirmation_number": confirmation_number(
+                    invitation.event_year, vendor.id, reserved
+                )
+                if reserved
+                else None,
                 "spots": [
                     {
                         "id": row["id"],
@@ -644,11 +690,17 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
                 .where(VendorSpot.event_year == year, VendorSpot.vendor_id == vendor_id)
                 .order_by(Spot.id)
             ).all()
-            fingerprint = digest(repr([row.id for row in rows]))
+            spot_ids = [row.id for row in rows]
+            number = confirmation_number(year, vendor_id, spot_ids)
+            fingerprint = digest(repr(spot_ids))
             key = f"booking-receipt:{year}:{vendor_id}:{fingerprint}"
             existing = session.scalar(select(VendorEvent).where(VendorEvent.dedupe_key == key))
             if existing:
-                return {"status": "confirmed", "email_status": existing.kind.removeprefix("email_")}
+                return {
+                    "status": "confirmed",
+                    "email_status": existing.kind.removeprefix("email_"),
+                    "confirmation_number": number,
+                }
             event = add_vendor_event(
                 session,
                 vendor,
@@ -660,6 +712,8 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
             event_id = event.id
             spots = ", ".join(row.label or row.id for row in rows)
             template = read_template(session, "receipt")
+            vendor_name = vendor.business_name or "Vendor"
+            contact_name = vendor.contact_name
         settings = request.app.state.settings
         status = "failed"
         try:
@@ -684,13 +738,21 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
                     email,
                     "",
                     subject,
-                    receipt_body(event_name, spots, template),
+                    receipt_body(
+                        event_name,
+                        spots,
+                        template,
+                        confirmation_number=number,
+                        vendor_name=vendor_name,
+                        contact_name=contact_name,
+                    ),
                     f"<{event_id.hex}@calpulli.invalid>",
+                    template,
                 )
         with request.app.state.session_factory.begin() as session:
             event = session.get(VendorEvent, event_id)
             if event is not None:
                 event.kind = f"email_{status}"
-        return {"status": "confirmed", "email_status": status}
+        return {"status": "confirmed", "email_status": status, "confirmation_number": number}
     except BookingError:
         raise HTTPException(409, "Unable to confirm selected spots") from None

@@ -110,6 +110,7 @@ def vendor_body(
     )
 
 
-def verification_message(text: str, html: str) -> VendorBody:
-    body = vendor_body(text + "\n\n" + CONTACT["organization"], LOGO_HTML + html, None)
+def verification_message(text: str, html: str, signature: Signature | None) -> VendorBody:
+    footer = signature.model_copy(update={"logo": False}) if signature else None
+    body = vendor_body(text + "\n\n" + CONTACT["organization"], LOGO_HTML + html, footer)
     return VendorBody(body.text, body.html, LOGO)
