@@ -1,9 +1,14 @@
+import { mockDocumentLibrary } from "./documentFixture";
 import { expect, test, type Page } from "@playwright/test";
 
-async function openVendor(page: Page) {
+async function mockVendorActivity(page: Page) {
   await page.route("**/mny/vendors/*/events?*", (route) =>
     route.fulfill({ json: { items: [], total: 0, limit: 50, offset: 0 } }),
   );
+}
+
+async function openVendor(page: Page) {
+  await mockVendorActivity(page);
   await page.goto(
     `/tests/live-fixture.html?accepted-archive&path=${encodeURIComponent("/mexica-new-year/applications?event_year=2026")}`,
   );
@@ -13,8 +18,8 @@ test("staff can authorize spots and send in one action", async ({ page }) => {
   await openVendor(page);
   await page.getByRole("button", { name: "Send selection email" }).click();
   const access = page.getByRole("dialog", { name: "Send selection email" });
-  const email = access.getByRole("button", { name: "Confirm and send email" });
-  const count = access.getByRole("spinbutton", { name: "Authorized spots" });
+  const email = access.getByRole("button", { name: "Send email", exact: true });
+  const count = access.getByLabel("Spot count");
   const logo = access.getByRole("img", { name: "Calpulli Tonalehqueh" });
   await expect(
     access.getByText("Email | vendors@aztecadancers.com"),
@@ -31,15 +36,23 @@ test("staff can authorize spots and send in one action", async ({ page }) => {
   );
   await expect(access.getByRole("checkbox")).toHaveCount(0);
   await expect(email).toBeEnabled();
-  await count.fill("0");
-  await expect(email).toBeDisabled();
-  await count.fill("2");
+  const minus = access.getByRole("button", { name: "Decrease spots" });
+  const plus = access.getByRole("button", { name: "Increase spots" });
+  await expect(count).toHaveText("2");
+  await minus.click();
+  await expect(count).toHaveText("1");
+  await expect(minus).toBeDisabled();
+  await plus.click();
+  await expect(count).toHaveText("2");
   await expect(email).toBeEnabled();
   await expect(email).toHaveCSS("background-image", "none");
   await expect(email).toHaveCSS("box-shadow", "none");
   const dialog = await page.getByRole("dialog").boundingBox();
   const action = await email.boundingBox();
   expect(dialog!.x + dialog!.width - action!.x - action!.width).toBeLessThan(
+    30,
+  );
+  expect(dialog!.y + dialog!.height - action!.y - action!.height).toBeLessThan(
     30,
   );
   await email.click();
@@ -85,11 +98,12 @@ test("staff can save authorized spots separately without sending", async ({
   await page.getByRole("menuitem", { name: "Authorized spots" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Email preview")).toHaveCount(0);
-  await dialog.getByRole("spinbutton").fill("2");
+  await expect(dialog.getByLabel("Spot count")).toHaveText("2");
+  await dialog.getByRole("button", { name: "Increase spots" }).click();
   await dialog.getByRole("button", { name: "Save access" }).click();
   await expect(page.getByText("Spot selection access saved.")).toBeVisible();
   await page.getByRole("button", { name: "Send selection email" }).click();
-  await expect(dialog.getByRole("spinbutton")).toHaveValue("2");
+  await expect(dialog.getByLabel("Spot count")).toHaveText("3");
   const calls = await page.evaluate(() =>
     (
       window as unknown as {
@@ -100,11 +114,15 @@ test("staff can save authorized spots separately without sending", async ({
   expect(calls.map((call) => call.method)).toEqual(["GET", "PUT", "GET"]);
 });
 
-test("vendor mail uses a saved draft without signature controls or approval", async ({
+test("vendor mail sends a link, one-off signature and attachments without approval", async ({
   page,
 }) => {
   await openVendor(page);
   await page.getByRole("button", { name: "Email vendor" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Email preview" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Edit email", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Email vendor" });
   await expect(dialog.getByLabel("Subject")).toHaveValue(
     "Mexica New Year 2026",
@@ -112,9 +130,31 @@ test("vendor mail uses a saved draft without signature controls or approval", as
   await expect(dialog.getByRole("textbox", { name: "Body" })).toHaveText(
     "Hello Example,",
   );
-  await expect(dialog.getByRole("button", { name: /Signature:/ })).toHaveCount(
-    0,
-  );
+  const body = dialog.getByRole("textbox", { name: "Body", exact: true });
+  await body.fill("View details");
+  await body.press("ControlOrMeta+a");
+  await dialog.getByRole("button", { name: "Link", exact: true }).click();
+  await dialog
+    .getByRole("textbox", { name: "Link URL" })
+    .fill("https://example.org/details");
+  await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(body.locator("a")).toHaveText("View details");
+  await dialog.getByRole("button", { name: "Signature: Calpulli" }).click();
+  await page.getByRole("menuitem", { name: "No signature" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Signature: No signature" }),
+  ).toBeVisible();
+  await expect(body.locator("a")).toHaveText("View details");
+  await mockDocumentLibrary(page);
+  const picker = page.getByRole("dialog", { name: "Select files" });
+  await dialog.getByRole("button", { name: "Add attachments" }).click();
+  await picker.getByLabel("Attachments", { exact: true }).setInputFiles({
+    name: "guide.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4"),
+  });
+  await picker.getByRole("button", { name: "Done" }).click();
+  await expect(dialog.getByText("guide.pdf", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Send email" }).click();
   await expect(dialog).toHaveCount(0);
   const sent = await page.evaluate(() =>
@@ -123,52 +163,73 @@ test("vendor mail uses a saved draft without signature controls or approval", as
   expect(JSON.parse(sent[0].body)).toMatchObject({
     purpose: "individual",
     template_key: "individual",
+    signature: null,
+    body_html: expect.stringContaining(
+      '<a href="https://example.org/details">View details</a>',
+    ),
+    attachments: [
+      {
+        name: "guide.pdf",
+        content_type: "application/pdf",
+        content_base64: Buffer.from("%PDF-1.4").toString("base64"),
+      },
+    ],
     template_revision: 0,
   });
 });
 
-test("Templates lists tagged vendor messages and saves copy and signature", async ({
+test("MNY owns all six vendor templates and saves required fields, files and signatures", async ({
   page,
 }) => {
   await page.goto("/tests/live-fixture.html?path=/presentations/templates");
-  const section = page.getByRole("region", { name: "Vendor email templates" });
-  await expect(section.getByText("Vendors", { exact: true })).toHaveCount(7);
-  await section
-    .getByRole("button", { name: "Spot selection invitation" })
-    .click();
-  const dialog = page.getByRole("dialog", {
-    name: "Spot selection invitation",
-  });
-  await dialog.getByLabel("Subject").fill("Select your space");
-  const message = dialog.getByRole("textbox", { name: "Message" });
-  await message.fill("Welcome");
-  await dialog.getByRole("button", { name: "Save template" }).click();
-  const popup = page.getByRole("dialog", { name: "Could not save template" });
-  await expect(popup).toContainText("selection_link");
-  await popup.getByRole("button", { name: "Dismiss" }).click();
-  await expect(message).toHaveText("Welcome");
-  await message.fill("Use {selection_link}");
-  await dialog.getByRole("button", { name: "Signature: Calpulli" }).click();
-  await page.getByRole("menuitem", { name: "Adriana Villa" }).click();
-  await dialog.getByRole("button", { name: "Save template" }).click();
-  await expect(dialog).toHaveCount(0);
-  await section
-    .getByRole("button", { name: "Spot selection invitation" })
-    .click();
-  await expect(dialog.getByLabel("Subject")).toHaveValue("Select your space");
-  await expect(message).toHaveText("Use {selection_link}");
   await expect(
-    dialog.getByRole("button", { name: "Signature: Adriana Villa" }),
-  ).toBeVisible();
-  await dialog
-    .getByRole("button", { name: "Signature: Adriana Villa" })
-    .click();
+    page.getByRole("region", { name: "Vendor email templates" }),
+  ).toHaveCount(0);
+  await page.route("**/api/v1/mny/outreach/templates**", (route) =>
+    route.fulfill({ json: { items: [], total: 0, limit: 100, offset: 0 } }),
+  );
+  await page.goto("/tests/live-fixture.html?path=/mexica-new-year/outreach");
+  await expect(page.locator("tbody .table-link")).toHaveCount(6);
+  await expect(page.getByText("Application on hold")).toHaveCount(0);
+  const open = () =>
+    page.getByRole("button", { name: "Spot selection invitation" }).click();
+  await open();
+  const subject = page.getByLabel("Subject", { exact: true });
+  await subject.fill("Select your space");
+  const message = page.getByRole("textbox", { name: "Body", exact: true });
+  await message.fill("Welcome");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(page.getByRole("alert")).toContainText("selection_link");
+  await message.fill("Use {selection_link}");
+  await page.getByRole("button", { name: "Signature: Calpulli" }).click();
+  await page.getByRole("menuitem", { name: "Adriana Villa" }).click();
+  await mockDocumentLibrary(page);
+  const picker = page.getByRole("dialog", { name: "Select files" });
+  await page.getByRole("button", { name: "Add attachments" }).click();
+  await picker.getByLabel("Attachments", { exact: true }).setInputFiles({
+    name: "map.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4"),
+  });
+  await picker.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("map.pdf", { exact: true })).toBeVisible();
+  await save.click();
+  await expect(
+    page.getByRole("region", { name: "Unsaved changes" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Go back", exact: true }).click();
+  await open();
+  await expect(subject).toHaveValue("Select your space");
+  await expect(message).toHaveText("Use {selection_link}");
+  await expect(page.getByText("map.pdf", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Signature: Adriana Villa" }).click();
   await page.getByRole("menuitem", { name: "New signature" }).click();
   const edit = page.getByRole("dialog", { name: "New signature" });
   await edit.getByLabel("Signature label").fill("Parking team");
   await edit.getByLabel("Name", { exact: true }).fill("Alex");
   await edit.getByRole("button", { name: "Save signature" }).click();
-  await expect(dialog.getByText("Alex", { exact: true })).toBeVisible();
+  await expect(page.getByText("Alex", { exact: true })).toBeVisible();
 });
 
 for (const status of ["failed", "uncertain"]) {
@@ -182,7 +243,7 @@ for (const status of ["failed", "uncertain"]) {
     );
     const open = page.getByRole("button", { name: "Send selection email" });
     await open.click();
-    await page.getByRole("button", { name: "Confirm and send email" }).click();
+    await page.getByRole("button", { name: "Send email", exact: true }).click();
     const popup = page.getByRole("dialog", { name: "Email delivery" });
     const message =
       status === "failed" ? /not accepted/ : /Check the sent mailbox/;
@@ -193,7 +254,7 @@ for (const status of ["failed", "uncertain"]) {
     if (status === "uncertain") await expect(popup).toBeVisible();
     else
       await expect(
-        page.getByRole("button", { name: "Confirm and send email" }),
+        page.getByRole("button", { name: "Send email", exact: true }),
       ).toBeEnabled();
   });
 }
@@ -206,6 +267,10 @@ test("a failed vendor email keeps the draft open after dismissal", async ({
     Object.assign(window.fixture, { vendorEmailStatus: "failed" }),
   );
   await page.getByRole("button", { name: "Email vendor" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Email preview" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Edit email", exact: true }).click();
   const draft = page.getByRole("dialog", { name: "Email vendor" });
   const body = draft.getByRole("textbox", { name: "Body" });
   await body.fill("Keep this message");
@@ -216,4 +281,127 @@ test("a failed vendor email keeps the draft open after dismissal", async ({
   await expect(popup).toHaveCount(0);
   await expect(body).toHaveText("Keep this message");
   await expect(page.getByText(/Gmail did not accept/)).toHaveCount(0);
+});
+
+test("selection preview loads before sending and respects assigned and maximum spots", async ({
+  page,
+}) => {
+  await openVendor(page);
+  await page.evaluate(() =>
+    Object.assign(window.fixture, {
+      bookingDelay: 650,
+      bookingAccess: { quantity: 99, assigned_count: 99, paid: true },
+    }),
+  );
+  await page.getByRole("button", { name: "Send selection email" }).click();
+  const dialog = page.getByRole("dialog", { name: "Send selection email" });
+  await expect(dialog.getByText("Loading selection email…")).toBeAttached();
+  await expect(dialog.locator('[data-slot="skeleton"]').first()).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Send email", exact: true }),
+  ).toHaveCount(0);
+  await expect(dialog.getByLabel("Spot count")).toHaveText("99");
+  await expect(dialog.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Decrease spots" }),
+  ).toBeDisabled();
+  const plus = dialog.getByRole("button", { name: "Increase spots" });
+  await plus.click();
+  await expect(dialog.getByLabel("Spot count")).toHaveText("100");
+  await expect(plus).toBeDisabled();
+});
+
+test("selection edits apply to one invitation and keep the private link required", async ({
+  page,
+}) => {
+  await openVendor(page);
+  const file = {
+    name: "guide.txt",
+    content_type: "text/plain",
+    content_base64: "Z3VpZGU=",
+  };
+  await page.evaluate(
+    (file) => Object.assign(window.fixture, { selectionFiles: [file] }),
+    file,
+  );
+  await page.getByRole("button", { name: "Send selection email" }).click();
+  const dialog = page.getByRole("dialog", { name: "Send selection email" });
+  const preview = dialog.getByRole("group", { name: "Email preview" });
+  await expect(preview).toContainText("[Private selection link]");
+  await expect(preview).not.toContainText("guide.txt");
+  await expect(
+    dialog.getByRole("group", { name: "Attachments" }),
+  ).toContainText("guide.txt");
+  const edit = dialog.getByRole("button", { name: "Edit email", exact: true });
+  await edit.click();
+  await dialog.getByLabel("Subject").fill("Discard this");
+  await dialog.getByRole("button", { name: "Cancel edit" }).click();
+  await expect(preview).toContainText("Choose your vendor spots");
+  await edit.click();
+  await dialog.getByLabel("Subject").fill("Your invite");
+  const body = dialog.getByRole("textbox", { name: "Body", exact: true });
+  await expect(body).toHaveText("{selection_link}");
+  await body.fill("Choose here");
+  const send = dialog.getByRole("button", { name: "Send email", exact: true });
+  await expect(send).toBeDisabled();
+  await body.fill("Choose here {selection_link}");
+  await send.click();
+  await expect(dialog).toHaveCount(0);
+  const request = await page.evaluate(
+    () => window.fixture.calls.find((c) => c.path.endsWith("/invite"))?.body,
+  );
+  expect(JSON.parse(request!)).toMatchObject({
+    template_revision: 0,
+    edit: {
+      subject: "Your invite",
+      body_html: "<p>Choose here {selection_link}</p>",
+      attachments: [file],
+    },
+  });
+});
+
+test("approval and denial use the same preview and send the reviewed message", async ({
+  page,
+}) => {
+  await mockVendorActivity(page);
+  for (const [index, key] of [
+    [2, "approval"],
+    [3, "declined"],
+  ] as const) {
+    await page.goto(
+      "/tests/live-fixture.html?path=/mexica-new-year/applications%3Fevent_year%3D2027",
+    );
+    await page
+      .getByRole("link", { name: "Sample Vendor " + index, exact: true })
+      .click();
+    await page.getByRole("button", { name: "Send email", exact: true }).click();
+    const dialog = page.getByRole("dialog", {
+      name: key === "approval" ? "Review approval email" : "Email vendor",
+    });
+    await expect(
+      dialog.getByRole("heading", { name: "Email preview" }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("group", { name: "Email preview" }),
+    ).toContainText("Hello Example,");
+    if (key === "approval") {
+      await dialog.getByRole("button", { name: "Edit email" }).click();
+      await dialog.getByLabel("Subject").fill("Acceptance details");
+      await expect(
+        dialog.getByRole("button", { name: /Signature:/ }),
+      ).toHaveCount(0);
+    }
+    await dialog
+      .getByRole("button", { name: /^Send (approval )?email$/ })
+      .click();
+    await expect(dialog).toHaveCount(0);
+    const sent = await page.evaluate(
+      () => window.fixture.calls.find((c) => c.path.endsWith("/email"))?.body,
+    );
+    expect(JSON.parse(sent!)).toMatchObject({
+      template_key: key,
+      subject: key === "approval" ? "Acceptance details" : "Application update",
+      body_html: "<p>Hello Example,</p>",
+    });
+  }
 });

@@ -1,5 +1,12 @@
 import {
-  VendorSignature,
+  VendorEmailPreview,
+  VendorPreviewSkeleton,
+} from "./VendorEmailPreview";
+import { fetchTemplate } from "../../outreach/outreachApi";
+import { EmailBody } from "../../outreach/EmailBody";
+import type { TemplateFile } from "../../outreach/attachmentFiles";
+import {
+  type SignatureOption,
   signatureOption,
   vendorDraftSchema,
 } from "./VendorEmailBranding";
@@ -197,19 +204,25 @@ export function VendorRecord({
   const [notice, setNotice] = useState("");
   const [letterOpen, setLetterOpen] = useState(false);
   const [letterKey, setLetterKey] = useState<
-    "approval" | "individual" | "hold" | "declined"
+    "approval" | "individual" | "declined"
   >("individual");
+  const [editingLetter, setEditingLetter] = useState(false);
   const approvalDraft = letterKey === "approval";
   const [draft, setDraft] = useState<z.infer<typeof vendorDraftSchema> | null>(
     null,
   );
+  const [signatureOverride, setSignatureOverride] = useState<SignatureOption>();
   const [letterSubject, setLetterSubject] = useState("");
   const [letterBody, setLetterBody] = useState("");
+  const [templateFiles, setTemplateFiles] = useState<TemplateFile[]>([]);
+  const [files, setFiles] = useState<TemplateFile[]>([]);
+  const [reading, setReading] = useState(false);
   const [letterSending, setLetterSending] = useState(false);
   const [letterResult, setLetterResult] = useState("");
   const [letterBlocked, setLetterBlocked] = useState(false);
   const {
     editor: letterEditor,
+    formatting,
     resetEditor,
     editorContent,
   } = useEmailEditor(
@@ -626,17 +639,16 @@ export function VendorRecord({
     openLetter("individual");
   }
   function openDecisionDraft() {
-    openLetter(
-      vendor.stage === "accepted"
-        ? "approval"
-        : vendor.stage === "hold"
-          ? "hold"
-          : "declined",
-    );
+    openLetter(vendor.stage === "accepted" ? "approval" : "declined");
   }
   function openLetter(key: typeof letterKey) {
     resetEditor();
+    setFiles([]);
+    setTemplateFiles([]);
+    setReading(false);
     setLetterKey(key);
+    setEditingLetter(false);
+    setSignatureOverride(undefined);
     setDraft(null);
     setLetterSubject("");
     setLetterBody("");
@@ -658,6 +670,24 @@ export function VendorRecord({
         if (controller.signal.aborted) return;
         setLetterSubject(data.subject);
         setDraft(data);
+        if (
+          data.attachment_names.some((name) =>
+            /\.(pdf|png|jpe?g|gif|webp)$/i.test(name),
+          )
+        ) {
+          const saved = await fetchTemplate(letterKey, controller.signal).catch(
+            () => null,
+          );
+          if (
+            !controller.signal.aborted &&
+            saved?.revision === data.revision &&
+            data.attachment_names.every(
+              (name, i) => saved.attachments[i]?.name === name,
+            )
+          ) {
+            setTemplateFiles(saved.attachments);
+          }
+        }
       } catch {
         if (!controller.signal.aborted)
           setLetterResult(
@@ -669,23 +699,26 @@ export function VendorRecord({
     return () => controller.abort();
   }, [letterOpen, letterKey, vendor.id, vendor.event_year]);
   useEffect(() => {
-    if (draft && letterEditor.current) {
+    if (editingLetter && draft && letterEditor.current) {
       letterEditor.current.innerHTML = draft.body_html;
       setLetterBody(letterEditor.current.innerText);
     }
-  }, [draft, letterEditor]);
+  }, [draft, letterEditor, editingLetter]);
 
   async function sendVendorEmail() {
     if (
       !contactEmail ||
+      reading ||
       !draft ||
       !letterSubject.trim() ||
-      !letterBody.trim() ||
+      (editingLetter && !letterBody.trim()) ||
       letterSending ||
       letterBlocked
     )
       return;
-    const bodyHtml = letterEditor.current?.innerHTML || "";
+    const bodyHtml = editingLetter
+      ? letterEditor.current?.innerHTML || ""
+      : draft.body_html;
     setLetterSending(true);
     setLetterResult("");
 
@@ -701,6 +734,8 @@ export function VendorRecord({
             purpose: approvalDraft ? "approval" : "individual",
             template_key: letterKey,
             template_revision: draft.revision,
+            signature: signatureOverride?.fields,
+            attachments: files,
             recipient: contactEmail,
             subject: letterSubject,
             body_html: bodyHtml,
@@ -894,9 +929,9 @@ export function VendorRecord({
                   requestedCount={requestedCount}
                 />
               )}
-              {vendor.stage !== "applied" &&
-                vendor.stage !== "unknown" &&
-                (vendor.stage !== "accepted" || !approvalSent) && (
+              {!stageDraft &&
+                (vendor.stage === "declined" ||
+                  (vendor.stage === "accepted" && !approvalSent)) && (
                   <button
                     type="button"
                     className="button primary vendor-letter-button"
@@ -1355,58 +1390,82 @@ export function VendorRecord({
           busy={letterSending}
           wide
         >
-          <div className="composer-body vendor-letter-form">
-            <div className="vendor-email-field vendor-email-recipient">
-              <span>To</span>
-              <div>{contactEmail}</div>
-            </div>
-            {!draft && !letterResult && <p role="status">Loading email…</p>}
-            {draft && (
-              <>
+          <div className="vendor-access-form">
+            {!draft && !letterResult && <VendorPreviewSkeleton />}
+            {draft && !editingLetter && (
+              <VendorEmailPreview
+                email={contactEmail}
+                draft={draft}
+                files={templateFiles}
+              />
+            )}
+            {draft && editingLetter && (
+              <div className="vendor-selection-edit outreach-detail vendor-message">
+                <p>
+                  <strong>To:</strong> {contactEmail}
+                </p>
                 <label className="vendor-email-field">
                   <span>Subject</span>
                   <div className="vendor-email-editor">
                     <input
                       value={letterSubject}
-                      readOnly={approvalDraft || letterSending || letterBlocked}
+                      maxLength={500}
+                      readOnly={letterSending || letterBlocked}
                       onChange={(event) => setLetterSubject(event.target.value)}
                     />
                   </div>
                 </label>
-                <div className="vendor-email-field">
-                  <span id="vendor-email-body-label">Body</span>
-                  <div className="outreach-detail vendor-message">
-                    <div className="outreach-body-card">
-                      {approvalDraft ? (
-                        <div ref={letterEditor} className="vendor-email-body" />
-                      ) : (
-                        editorContent
-                      )}
-                      <VendorSignature
-                        signature={signatureOption(draft.signature)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </>
+                <span className="sr-only" id="vendor-email-body-label">
+                  Body
+                </span>
+                <EmailBody
+                  formatting={formatting}
+                  signature={
+                    signatureOverride ?? signatureOption(draft.signature)
+                  }
+                  onSignatureChange={
+                    approvalDraft ? undefined : setSignatureOverride
+                  }
+                  files={files}
+                  templateNames={draft.attachment_names}
+                  templateFiles={templateFiles}
+                  reservedBytes={draft.attachment_bytes}
+                  onChange={setFiles}
+                  disabled={letterBlocked}
+                  saving={letterSending}
+                  onBusyChange={setReading}
+                >
+                  {editorContent}
+                </EmailBody>
+              </div>
             )}
           </div>
-          <div className="modal-footer vendor-compose-actions">
-            <button
-              className="button vendor-email-action"
-              disabled={letterSending}
-              onClick={() => setLetterOpen(false)}
-            >
-              Cancel
-            </button>
+          <div className="modal-footer vendor-access-actions">
+            {draft && (
+              <button
+                type="button"
+                className="button vendor-email-action"
+                disabled={letterSending || reading || letterBlocked}
+                onClick={() => {
+                  resetEditor();
+                  setLetterSubject(draft.subject);
+                  setSignatureOverride(undefined);
+                  setFiles([]);
+                  setEditingLetter(!editingLetter);
+                }}
+              >
+                {editingLetter ? "Cancel edit" : "Edit email"}
+              </button>
+            )}
             <button
               type="button"
               className="button primary vendor-email-action"
               disabled={
                 letterSending ||
+                reading ||
                 letterBlocked ||
                 !letterSubject.trim() ||
-                !letterBody.trim()
+                (editingLetter && !letterBody.trim())
               }
               onClick={() => void sendVendorEmail()}
             >

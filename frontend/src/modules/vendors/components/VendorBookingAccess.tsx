@@ -1,12 +1,20 @@
 import {
-  VendorSignature,
+  type SignatureOption,
   signatureOption,
   vendorDraftSchema,
 } from "./VendorEmailBranding";
+import { EmailBody } from "../../outreach/EmailBody";
+import { attachmentList } from "../../outreach/outreachApi";
+import { useEmailEditor } from "../../outreach/useEmailEditor";
+import {
+  VendorEmailPreview,
+  VendorPreviewSkeleton,
+} from "./VendorEmailPreview";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { ApiError, apiFetch } from "../../../shared/api/apiClient";
-import { Mail, MoreHorizontal } from "lucide-react";
+import { Skeleton } from "../../../shared/components/Skeleton";
+import { Mail, Minus, Plus, MoreHorizontal } from "lucide-react";
 import {
   ErrorPopup,
   Modal,
@@ -27,7 +35,10 @@ const bookingAccessSchema = z.object({
   quantity: z.number().int().nonnegative(),
   paid: z.boolean(),
   assigned_count: z.number().int().nonnegative(),
-  preview: vendorDraftSchema,
+  preview: vendorDraftSchema.extend({
+    attachments: attachmentList,
+    editable_body_html: z.string(),
+  }),
 });
 
 type BookingAccess = z.infer<typeof bookingAccessSchema>;
@@ -44,18 +55,34 @@ export function VendorBookingAccess({
   requestedCount: number | null;
 }) {
   const [access, setAccess] = useState<BookingAccess | null>(null);
-  const [quantity, setQuantity] = useState("");
+  const [count, setCount] = useState(1);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const [mode, setMode] = useState<"edit" | "send" | null>(null);
-  const count = Number(quantity);
+  const [editing, setEditing] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [files, setFiles] = useState<BookingAccess["preview"]["attachments"]>(
+    [],
+  );
+  const [signature, setSignature] = useState<SignatureOption | null>(null);
+  const [reading, setReading] = useState(false);
+  const { editor, editorContent, formatting, resetEditor } = useEmailEditor(
+    "selection-body",
+    (input) => setBody(input.innerHTML),
+    pending,
+  );
+  const validLink = body.split("{selection_link}").length === 2;
+  const invalidEdit = editing && (!subject.trim() || !validLink || reading);
+  useEffect(() => {
+    if (editing && editor.current && access)
+      editor.current.innerHTML = access.preview.editable_body_html;
+  }, [editing, editor, access?.preview]);
+  const minimum = Math.max(1, access?.assigned_count ?? 0);
   const validCount =
-    Number.isInteger(count) &&
-    count >= 1 &&
-    count <= 100 &&
-    count >= (access?.assigned_count ?? 0);
+    Number.isInteger(count) && count >= minimum && count <= 100;
   const path =
     `/api/v1/mny/booking/staff/${vendorId}?event_year=${eventYear}` as const;
 
@@ -66,8 +93,15 @@ export function VendorBookingAccess({
       try {
         const response = await apiFetch(path, { signal: controller.signal });
         const result = bookingAccessSchema.parse(await response.json());
+        if (controller.signal.aborted) return;
         setAccess(result);
-        setQuantity(String(result.quantity || requestedCount || 1));
+        setCount(
+          Math.max(
+            1,
+            result.assigned_count,
+            Math.min(100, result.quantity || requestedCount || 1),
+          ),
+        );
       } catch {
         if (!controller.signal.aborted)
           setError(
@@ -84,6 +118,9 @@ export function VendorBookingAccess({
       setError("Check the sent mailbox before sending another invitation.");
       return;
     }
+    setEditing(false);
+    setReading(false);
+    setFiles([]);
     setAccess(null);
     setError("");
     setNotice("");
@@ -93,6 +130,7 @@ export function VendorBookingAccess({
   async function submit() {
     if (
       !access ||
+      invalidEdit ||
       !validCount ||
       pending ||
       (mode === "send" && (!email || uncertain))
@@ -115,7 +153,7 @@ export function VendorBookingAccess({
           );
           return;
         }
-        setAccess(result);
+        setAccess({ ...result, preview: access.preview });
         window.dispatchEvent(new Event("vendor-events-changed"));
       }
       if (mode === "send") {
@@ -163,7 +201,6 @@ export function VendorBookingAccess({
   }
 
   async function invite(revision: number) {
-    setMode(null);
     const toastId = startEmailToast();
     try {
       const response = await apiFetch(
@@ -174,6 +211,14 @@ export function VendorBookingAccess({
           body: JSON.stringify({
             request_id: crypto.randomUUID(),
             template_revision: revision,
+            edit: editing
+              ? {
+                  subject,
+                  body_html: body,
+                  signature: signature?.fields ?? null,
+                  attachments: files,
+                }
+              : undefined,
           }),
         },
       );
@@ -181,6 +226,7 @@ export function VendorBookingAccess({
         .object({ status: z.enum(["sent", "failed", "uncertain"]) })
         .parse(await response.json());
       window.dispatchEvent(new Event("vendor-events-changed"));
+      setMode(null);
       if (result.status === "sent") {
         finishEmailToast(toastId, true);
         setNotice("Selection email sent.");
@@ -198,6 +244,13 @@ export function VendorBookingAccess({
       }
     } catch (failure) {
       toast.close(toastId);
+      if (failure instanceof ApiError && failure.status === 422) {
+        setError(
+          "Check the subject, formatting and attachments. Keep {selection_link} exactly once outside any other link.",
+        );
+        return;
+      }
+      setMode(null);
       if (failure instanceof ApiError && failure.status === 409) {
         setError(
           "Invitation blocked. Reopen the preview and check for a pending delivery.",
@@ -264,78 +317,152 @@ export function VendorBookingAccess({
             className="vendor-access-form"
             aria-label="Spot selection access"
           >
-            {access && (
+            {!access ? (
+              <AccessSkeleton preview={mode === "send"} />
+            ) : (
               <>
                 <div className="vendor-spot-count">
-                  <label>
-                    Spots
-                    <input
-                      type="number"
-                      aria-label="Authorized spots"
-                      min={Math.max(1, access.assigned_count)}
-                      max="100"
-                      step="1"
-                      aria-invalid={!validCount}
-                      onBlur={(event) => {
-                        if (
-                          !validCount &&
-                          event.relatedTarget?.getAttribute("aria-label") !==
-                            "Close dialog"
-                        )
-                          setError(
-                            `Enter a whole number from ${Math.max(1, access.assigned_count)} to 100.`,
-                          );
-                      }}
-                      value={quantity}
-                      disabled={pending}
-                      onChange={(event) => setQuantity(event.target.value)}
-                    />
-                  </label>
-                  <span>
-                    Requested: {requestedCount ?? "—"} · Assigned:{" "}
-                    {access.assigned_count}
-                  </span>
-                  <button
-                    type="button"
-                    className="button primary"
-                    disabled={
-                      pending ||
-                      !access ||
-                      !validCount ||
-                      (mode === "send" && (!email || uncertain))
-                    }
-                    onClick={() => void submit()}
-                  >
-                    {mode === "send" ? "Confirm and send email" : "Save access"}
-                  </button>
-                </div>
-                {mode === "send" && (
-                  <div className="vendor-selection-preview">
-                    <div className="vendor-preview-heading">
-                      <h3>Email preview</h3>
-                    </div>
-                    <p>
-                      <strong>To:</strong> {email ?? "No email on record"}
-                    </p>
-                    <p>
-                      <strong>Subject:</strong> {access.preview.subject}
-                    </p>
-                    <div
-                      className="outreach-message-preview"
-                      dangerouslySetInnerHTML={{
-                        __html: access.preview.body_html,
-                      }}
-                    />
-                    <VendorSignature
-                      signature={signatureOption(access.preview.signature)}
-                    />
+                  <div className="vendor-decision-heading">
+                    <h3>Spots</h3>
                   </div>
-                )}
+                  <span className="vendor-spot-requested">
+                    Requested: {requestedCount ?? "—"}
+                  </span>
+                  <div
+                    className="vendor-spot-stepper"
+                    role="group"
+                    aria-label="Authorized spots"
+                  >
+                    <button
+                      type="button"
+                      aria-label="Decrease spots"
+                      disabled={pending || count <= minimum}
+                      onClick={() => setCount(count - 1)}
+                    >
+                      <Minus size={15} />
+                    </button>
+                    <output aria-label="Spot count">{count}</output>
+                    <button
+                      type="button"
+                      aria-label="Increase spots"
+                      disabled={pending || count >= 100}
+                      onClick={() => setCount(count + 1)}
+                    >
+                      <Plus size={15} />
+                    </button>
+                  </div>
+                </div>
+                {mode === "send" &&
+                  (editing ? (
+                    <div className="vendor-selection-edit outreach-detail vendor-message">
+                      <p>
+                        <strong>To:</strong> {email}
+                      </p>
+                      <label className="vendor-email-field">
+                        Subject
+                        <div className="vendor-email-editor">
+                          <input
+                            value={subject}
+                            maxLength={500}
+                            disabled={pending}
+                            onChange={(e) => setSubject(e.target.value)}
+                          />
+                        </div>
+                      </label>
+                      <span className="sr-only" id="selection-body">
+                        Body
+                      </span>
+                      <EmailBody
+                        formatting={formatting}
+                        signature={
+                          signature ?? signatureOption(access.preview.signature)
+                        }
+                        onSignatureChange={setSignature}
+                        files={files}
+                        onChange={setFiles}
+                        disabled={pending}
+                        saving={false}
+                        onBusyChange={setReading}
+                      >
+                        {editorContent}
+                      </EmailBody>
+                      {!validLink && (
+                        <p role="alert">
+                          Keep {"{selection_link}"} exactly once in this email.
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <VendorEmailPreview
+                      email={email}
+                      draft={access.preview}
+                      files={access.preview.attachments}
+                    />
+                  ))}
               </>
             )}
           </section>
+          <div className="modal-footer vendor-access-actions">
+            {access ? (
+              <>
+                {mode === "send" && (
+                  <button
+                    type="button"
+                    className="button vendor-email-action"
+                    disabled={pending || reading}
+                    onClick={() => {
+                      if (!editing) {
+                        resetEditor();
+                        setSubject(access.preview.subject);
+                        setBody(access.preview.editable_body_html);
+                        setFiles(access.preview.attachments);
+                        setSignature(signatureOption(access.preview.signature));
+                      }
+                      setEditing(!editing);
+                    }}
+                  >
+                    {editing ? "Cancel edit" : "Edit email"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button primary vendor-email-action"
+                  disabled={
+                    pending ||
+                    invalidEdit ||
+                    !validCount ||
+                    (mode === "send" && (!email || uncertain))
+                  }
+                  onClick={() => void submit()}
+                >
+                  {mode === "send" ? "Send email" : "Save access"}
+                </button>
+              </>
+            ) : (
+              <Skeleton className="vendor-access-action-placeholder" />
+            )}
+          </div>
         </Modal>
       )}
     </>
+  );
+}
+
+function AccessSkeleton({ preview }: { preview: boolean }) {
+  return (
+    <div className="vendor-access-skeleton" aria-busy="true">
+      <span className="sr-only" role="status">
+        {preview ? "Loading selection email…" : "Loading authorized spots…"}
+      </span>
+      <div className="vendor-spot-count">
+        <Skeleton style={{ width: 40, height: 16 }} />
+        <Skeleton
+          className="vendor-spot-requested"
+          style={{ width: 75, height: 16 }}
+        />
+        <Skeleton style={{ width: 88, height: 32, borderRadius: 20 }} />
+      </div>
+      {preview && <VendorPreviewSkeleton />}
+    </div>
   );
 }

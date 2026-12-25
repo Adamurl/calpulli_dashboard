@@ -160,6 +160,9 @@ test("vendor detail saves decisions and normalized types without sending letters
 test("Hold keeps the vendor category and can be replaced by an acceptance decision", async ({
   page,
 }) => {
+  await page.route("**/mny/vendors/*/events?*", (route) =>
+    route.fulfill({ json: { items: [], total: 0, limit: 50, offset: 0 } }),
+  );
   const id = "33333333-3333-4333-8333-000000000000";
   await page.goto(
     `/tests/live-fixture.html?path=${encodeURIComponent(`${index}/${id}`)}`,
@@ -169,6 +172,10 @@ test("Hold keeps the vendor category and can be replaced by an acceptance decisi
     .getByRole("button", { name: "More application actions" })
     .click();
   await page.getByRole("menuitem", { name: "Hold", exact: true }).click();
+  const save = page
+    .getByRole("region", { name: "Unsaved changes" })
+    .getByRole("button", { name: "Save" });
+  await save.click();
   await expect(
     review.getByRole("heading", { name: "On hold", exact: true }),
   ).toBeVisible();
@@ -186,10 +193,16 @@ test("Hold keeps the vendor category and can be replaced by an acceptance decisi
   await expect(
     page.getByRole("menuitem", { name: "Hold", exact: true }),
   ).toBeDisabled();
-  await page.keyboard.press("Escape");
-  await review.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(review.getByRole("button", { name: "Send email" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("menuitem", { name: "Accepted", exact: true }).click();
+  await save.click();
   await expect(
-    review.getByRole("heading", { name: "Accepted", exact: true }),
+    review.getByRole("heading", { name: "Approval email pending" }),
+  ).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Send email" }),
   ).toBeVisible();
   const writes = await page.evaluate(() =>
     window.fixture.calls.filter((call) => call.method !== "GET"),
