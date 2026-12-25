@@ -38,6 +38,12 @@ test("preview walks through verification and spot confirmation without sending r
       calls.push(request.url());
   });
   await page.goto("/vendor-spots/preview");
+  await expect(page.getByText("MNY Vendor Spot Selection")).toBeVisible();
+  await expect(
+    page.getByText("Is this email correct? If not, contact the event team.", {
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(page.getByText("Preview only.", { exact: false })).toBeHidden();
   await page.getByText("Preview controls").click();
   await expect(page.getByText("Preview only.", { exact: false })).toBeVisible();
@@ -57,6 +63,7 @@ test("preview walks through verification and spot confirmation without sending r
   await expect(page.getByText(/your hold expires in/i)).toBeVisible();
   await page.getByRole("button", { name: /confirm reservation/i }).click();
   await expect(page.getByText("Reservation confirmed")).toBeVisible();
+  await expect(page.getByText("MNY Vendor Spot Selection")).toBeVisible();
   await expect(page.locator(".booking-receipt dd")).toHaveText([
     "Sample Vendor",
     "1, 2",
@@ -178,7 +185,7 @@ test("2027 preview map and booking scenarios use fictional local data", async ({
   ).toHaveCount(0);
   const map = page.getByRole("img", { name: /2027 park map/ });
   await expect(
-    page.getByText("2027 Mexica New Year Vendor Spot Selection", {
+    page.getByText("MNY Vendor Spot Selection", {
       exact: true,
     }),
   ).toHaveCount(1);

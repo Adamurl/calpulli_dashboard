@@ -169,38 +169,9 @@
 .booking-selection {
   padding-bottom: 80px;
 }
-.booking-selection-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 30px;
-  margin-bottom: 36px;
-}
 .booking-selection-head h1 {
   font-size: clamp(40px, 5vw, 56px);
   margin-bottom: 12px;
-}
-.booking-summary {
-  min-width: 180px;
-  padding: 22px;
-  border: 1px solid #e6e6dc;
-  background: white;
-  border-radius: 10px;
-  display: grid;
-  gap: 7px;
-}
-.booking-summary span {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: #818b7e;
-}
-.booking-summary strong {
-  color: #304d37;
-  font-size: 24px;
-}
-.booking-summary small {
-  color: #7d887b;
 }
 .booking-grid-card {
   background: white;
@@ -316,14 +287,10 @@
   .booking-kicker {
     margin: 30px 0 40px;
   }
-  .booking-selection-head,
   .booking-grid-title,
   .booking-actions {
     align-items: stretch;
     flex-direction: column;
-  }
-  .booking-summary {
-    min-width: 0;
   }
   .booking-grid-card {
     padding: 20px;
@@ -450,16 +417,9 @@
 .booking-selection-head {
   margin-bottom: 20px;
 }
-.booking-summary,
 .booking-grid-card {
   border-color: #e7e7e7;
 }
-.booking-summary span,
-.booking-summary small {
-  color: #616161;
-  letter-spacing: 0;
-}
-.booking-summary strong,
 .booking-grid-title h2 {
   color: #171717;
 }

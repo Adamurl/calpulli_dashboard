@@ -197,6 +197,10 @@ export function VendorBookingPage() {
       )
     );
   };
+  const selectionTitle = t(
+    "MNY Vendor Spot Selection",
+    "Selección de espacios para vendedores MNY",
+  );
   const intro = step === "link" || step === "code" || step === "details";
   const message = translatedMessage(error || notice);
   useEffect(() => {
@@ -661,10 +665,7 @@ export function VendorBookingPage() {
               <div className="booking-kicker">
                 {booking?.event_year === 9999
                   ? t("Vendor spots", "Espacios para vendedores")
-                  : t(
-                      `${booking?.event_year ?? 2027} Mexica New Year Vendor Spot Selection`,
-                      `Espacios para vendedores ${booking?.event_year ?? 2027}`,
-                    )}
+                  : selectionTitle}
               </div>
             )}
             {step === "link" && (
@@ -693,8 +694,8 @@ export function VendorBookingPage() {
                         "Abre el correo con tu invitación privada para continuar.",
                       )
                     : t(
-                        "Is this email correct? If not, contact the event team to update it.",
-                        "¿Es correcto este correo? Si no, comunícate con el equipo del evento para cambiarlo.",
+                        "Is this email correct? If not, contact the event team.",
+                        "¿Es correcto este correo? Si no, comunícate con el equipo del evento.",
                       )}
                 </p>
                 {(preview || initialToken) && (
@@ -889,10 +890,7 @@ export function VendorBookingPage() {
                 <div className="booking-eyebrow">
                   {booking.event_year === 9999
                     ? t("Test workspace", "Espacio de prueba")
-                    : t(
-                        `${booking.event_year} Mexica New Year`,
-                        `Año Nuevo Mexica ${booking.event_year}`,
-                      )}
+                    : selectionTitle}
                 </div>
                 <h1>
                   <Check size={22} aria-hidden="true" />
@@ -952,38 +950,18 @@ export function VendorBookingPage() {
             {step === "spots" && booking && (
               <section className="booking-selection">
                 <div className="booking-selection-head">
-                  <div>
-                    <div className="booking-eyebrow">
-                      {booking.event_year === 9999
-                        ? t("Test workspace", "Espacio de prueba")
-                        : t(
-                            `${booking.event_year} Mexica New Year Vendor Spot Selection`,
-                            `Espacios para vendedores ${booking.event_year}`,
-                          )}
-                    </div>
-                    <h1>{t("Choose your spots", "Elige tus espacios")}</h1>
-                    <p>
-                      {t(
-                        `Welcome, ${booking.vendor_name}. Choose up to ${booking.authorized_count} ${booking.authorized_count === 1 ? "spot" : "spots next to each other"}. Holds last up to 5 minutes and end when the timer runs out.`,
-                        `Bienvenido/a, ${booking.vendor_name}. Elige hasta ${booking.authorized_count} ${booking.authorized_count === 1 ? "espacio" : "espacios contiguos"}. El apartado dura hasta 5 minutos y termina al agotarse el tiempo.`,
-                      )}
-                    </p>
+                  <div className="booking-eyebrow">
+                    {booking.event_year === 9999
+                      ? t("Test workspace", "Espacio de prueba")
+                      : selectionTitle}
                   </div>
-                  <div className="booking-summary">
-                    <span>{t("Approved spots", "Espacios aprobados")}</span>
-                    <strong>
-                      {booking.authorized_count}{" "}
-                      {booking.authorized_count === 1
-                        ? t("spot", "espacio")
-                        : t("spots", "espacios")}
-                    </strong>
-                    <small>
-                      {t(
-                        "Approved by the event team",
-                        "Aprobados por el equipo del evento",
-                      )}
-                    </small>
-                  </div>
+                  <h1>{t("Choose your spots", "Elige tus espacios")}</h1>
+                  <p>
+                    {t(
+                      `Welcome, ${booking.vendor_name}. Choose up to ${booking.authorized_count} ${booking.authorized_count === 1 ? "spot" : "spots next to each other"}. Holds last up to 5 minutes and end when the timer runs out.`,
+                      `Bienvenido/a, ${booking.vendor_name}. Elige hasta ${booking.authorized_count} ${booking.authorized_count === 1 ? "espacio" : "espacios contiguos"}. El apartado dura hasta 5 minutos y termina al agotarse el tiempo.`,
+                    )}
+                  </p>
                 </div>
                 {timeLeft !== null && (
                   <div
