@@ -57,6 +57,11 @@ test("preview walks through verification and spot confirmation without sending r
   await expect(page.getByText(/your hold expires in/i)).toBeVisible();
   await page.getByRole("button", { name: /confirm reservation/i }).click();
   await expect(page.getByText("Reservation confirmed")).toBeVisible();
+  await expect(page.locator(".booking-receipt dd")).toHaveText([
+    "Sample Vendor",
+    "1, 2",
+  ]);
+  await expect(page.getByText("Approved spots")).toHaveCount(0);
   expect(calls).toEqual([]);
 });
 
@@ -128,7 +133,7 @@ test("preview can open each screen directly without sending requests", async ({
     ["Code", "Check your email"],
     ["Details", "Check your details"],
     ["Spots", "Choose your spots"],
-    ["Confirmation", "Spots confirmed"],
+    ["Confirmation", "Reservation confirmed"],
     ["Email", "Choose your vendor spots"],
   ]) {
     await page.getByText("Preview controls").click();
@@ -157,11 +162,44 @@ test("2027 preview map and booking scenarios use fictional local data", async ({
     page.getByRole("button", { name: "Map spot f1", exact: true }),
   ).toHaveCount(0);
   const map = page.getByRole("img", { name: /2027 park map/ });
+  await expect(
+    page.getByText("2027 Mexica New Year Vendor Spot Selection", {
+      exact: true,
+    }),
+  ).toHaveCount(1);
+  await expect(page.getByText(/Mexica New Year \/ Vendor spots/)).toHaveCount(
+    0,
+  );
+  await expect(
+    page.getByText(
+      /Welcome, Sample Vendor.*2 spots next to each other.*5 minutes/,
+    ),
+  ).toBeVisible();
+  const viewport = page.locator(".booking-preview-map");
+  await expect(viewport).toHaveCSS("cursor", "grab");
+  await expect(viewport).toHaveCSS("scrollbar-width", "none");
+  await expect(map).toHaveAttribute("style", /150%/);
+  await viewport.scrollIntoViewIfNeeded();
+  const frame = (await viewport.boundingBox())!;
+  const offset = () => viewport.evaluate((el) => [el.scrollLeft, el.scrollTop]);
+  const initial = await offset();
+  expect(initial[0]).toBeGreaterThan(0);
+  expect(initial[1]).toBeGreaterThan(0);
+  const x = frame.x + frame.width / 2;
+  const y = frame.y + frame.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await expect(viewport).toHaveCSS("cursor", "grabbing");
+  await page.mouse.move(x + 50, y + 30, { steps: 5 });
+  await page.mouse.up();
+  expect(await offset()).toEqual([initial[0] - 50, initial[1] - 30]);
+  await page.getByRole("button", { name: "Reset map" }).click();
+  await expect.poll(offset).toEqual(initial);
   await page.getByRole("button", { name: "Zoom in" }).click();
   await expect(map).toHaveCSS("width", /px/);
-  await expect(map).toHaveAttribute("style", /125%/);
+  await expect(map).toHaveAttribute("style", /175%/);
   await page.getByRole("button", { name: "Reset map" }).click();
-  await expect(map).toHaveAttribute("style", /100%/);
+  await expect(map).toHaveAttribute("style", /150%/);
   await page.getByRole("button", { name: "Map spot 1", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Spot 1", exact: true }),
@@ -250,16 +288,24 @@ test("starting a test workspace selection sends the actual spot ID", async ({
         json: {
           vendor_name: "Test vendor",
           event_year: 9999,
-          authorized_count: 1,
+          authorized_count: 3,
           server_now,
           selection_expires_at: started ? selection_expires_at : null,
           spots: [
             {
               id: "actual-spot-id",
               label: "1",
+              next_spot_id: "middle",
               status: "available",
               hold_expires_at: null,
             },
+            {
+              id: "middle",
+              label: "2",
+              status: "available",
+              next_spot_id: "last",
+            },
+            { id: "last", label: "3", status: "available", next_spot_id: null },
           ],
         },
       });
@@ -281,9 +327,16 @@ test("starting a test workspace selection sends the actual spot ID", async ({
     .click();
   await expect(page.getByText(/Time left/)).toBeVisible();
   await page.getByRole("button", { name: "Map spot 1", exact: true }).click();
+  const middle = page.getByRole("button", { name: "Spot 2", exact: true });
+  await middle.click();
+  await page.getByRole("button", { name: "Spot 3", exact: true }).click();
+  await middle.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(middle).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: /hold selected spots/i }).click();
   await expect(page.getByRole("alert")).toBeVisible();
-  expect(JSON.stringify(selected)).toContain("actual-spot-id");
+  expect(selected).toEqual({ spot_ids: ["actual-spot-id", "middle", "last"] });
 });
 
 test("the timer clears a held selection and private details", async ({
@@ -363,7 +416,10 @@ test("saved map uses the event spot ID and recovers a lost confirmation response
   await page.getByRole("button", { name: "Map spot 42" }).click();
   await page.getByRole("button", { name: /hold selected spots/i }).click();
   await page.getByRole("button", { name: /confirm reservation/i }).click();
-  await expect(page.getByText("Spots 42", { exact: true })).toBeVisible();
+  await expect(page.locator(".booking-receipt dd")).toHaveText([
+    "Example",
+    "42",
+  ]);
 });
 
 test("booking uses the dashboard split layout, map sidebar and notification pills", async ({
@@ -510,6 +566,40 @@ test("countdown moves into the header after scrolling past it", async ({
     await expect(timer).toHaveCount(0);
     await expect(page.getByRole("timer")).toHaveCount(1);
   }
+});
+
+test("the card keeps picks together across the grid and map", async ({
+  page,
+}) => {
+  await page.goto("/vendor-spots/preview");
+  await page.getByText("Preview controls").click();
+  await page.getByRole("button", { name: "Spots", exact: true }).click();
+  const spot = (n: number) =>
+    page.getByRole("button", { name: "Spot " + n, exact: true });
+  const header = page.locator(".booking-grid-title");
+  const hold = header.getByRole("button", { name: /hold selected spots/i });
+  await expect(hold).toBeDisabled();
+  await expect(hold).toHaveCSS("border-radius", "999px");
+  await spot(11).click();
+  await page
+    .getByRole("button", { name: "Map spot 12", exact: true })
+    .press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: "Choose spots next to each other",
+  });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Got it" }).click();
+  await expect(spot(12)).toHaveAttribute("aria-pressed", "false");
+  await expect(spot(11)).toHaveAttribute("aria-pressed", "true");
+  await spot(13).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await spot(10).click();
+  await expect(header.getByText("Selected spots: 11, 10")).toBeVisible();
+  await hold.click();
+  await expect(
+    header.getByRole("button", { name: /confirm reservation/i }),
+  ).toBeVisible();
 });
 
 test("stacked notifications stay centered and fit each message", async ({

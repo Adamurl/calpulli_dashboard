@@ -6,7 +6,7 @@ import {
   type CSSProperties,
 } from "react";
 import { z } from "zod";
-import { Minus, Plus, RotateCcw } from "lucide-react";
+import { Check, Clock, Minus, Plus, RotateCcw } from "lucide-react";
 import { toast, Toaster } from "../../shared/ui/toast";
 import background from "../../assets/Calpulli_Login_Background.jpg";
 import icon from "../../assets/CT_logo.png";
@@ -18,6 +18,7 @@ import {
 } from "../vendors/map/spotLayout";
 import "./vendor-booking.css";
 
+const initialMapZoom = 1.5;
 const initialToken =
   location.pathname === "/vendor-spots" ? location.hash.slice(1) : "";
 
@@ -32,6 +33,7 @@ const spotSchema = z.object({
   id: z.string(),
   label: z.string().nullable(),
   status: z.string(),
+  next_spot_id: z.string().nullish(),
   position: boundsSchema.extend({ rotation: z.number() }).nullish(),
   hold_expires_at: z.string().nullable().optional(),
 });
@@ -54,12 +56,21 @@ const sample: Booking = {
   event_year: 2027,
   authorized_count: 2,
   spots: MAP_SPOT_LAYOUTS.filter((spot) => /^\d+$/.test(spot.label)).map(
-    (spot, index) => ({
-      id: spot.label,
-      label: spot.label,
-      status:
-        index === 3 || index === 8 || index === 16 ? "reserved" : "available",
-    }),
+    (spot, index, spots) => {
+      const next = spots[index + 1];
+      return {
+        next_spot_id:
+          next &&
+          Math.hypot(next.left - spot.left, next.top - spot.top) <=
+            spot.width * 1.5
+            ? next.label
+            : null,
+        id: spot.label,
+        label: spot.label,
+        status:
+          index === 3 || index === 8 || index === 16 ? "reserved" : "available",
+      };
+    },
   ),
 };
 
@@ -114,9 +125,12 @@ export function VendorBookingPage() {
   const t = (english: string, spanish: string) =>
     language === "es" ? spanish : english;
   const [step, setStep] = useState<Step>("link");
-  const [mapZoom, setMapZoom] = useState(1);
+  const [mapZoom, setMapZoom] = useState(initialMapZoom);
+  const [mapReset, setMapReset] = useState(0);
+  const markerGroup = useRef<SVGGElement>(null);
+  const drag = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const mapViewport = useRef<HTMLDivElement>(null);
-  const previousZoom = useRef(1);
+  const previousZoom = useRef(initialMapZoom);
   useLayoutEffect(() => {
     const viewport = mapViewport.current;
     if (!viewport) return;
@@ -136,6 +150,7 @@ export function VendorBookingPage() {
   const [code, setCode] = useState("");
   const [session, setSession] = useState("");
   const [booking, setBooking] = useState<Booking | null>(null);
+  const adjacencyDialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [expires, setExpires] = useState<string | null>(null);
   const [deadline, setDeadline] = useState<number | null>(null);
@@ -378,16 +393,51 @@ export function VendorBookingPage() {
         return [];
       return [{ ...layout, item }];
     }) ?? [];
+  useLayoutEffect(() => {
+    const viewport = mapViewport.current;
+    const spots = markerGroup.current;
+    if (!viewport || !spots) return;
+    const center = () => {
+      const group = spots.getBoundingClientRect();
+      const frame = viewport.getBoundingClientRect();
+      viewport.scrollLeft +=
+        group.left + group.width / 2 - (frame.left + frame.width / 2);
+      viewport.scrollTop +=
+        group.top + group.height / 2 - (frame.top + frame.height / 2);
+    };
+    center();
+    const observer = new ResizeObserver(center);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [step, mapReset, markers.length]);
+  const receiptSpots =
+    step === "complete"
+      ? (booking?.spots.filter(
+          (spot) =>
+            spot.status === "mine_reserved" || selected.includes(spot.id),
+        ) ?? [])
+      : [];
+  const receiptLabels = receiptSpots
+    .map((spot) => spot.label ?? spot.id)
+    .join(", ");
   function toggle(id: string) {
-    if (locked) return;
-
-    setSelected((current) =>
-      current.includes(id)
-        ? current.filter((item) => item !== id)
-        : current.length < remaining
-          ? [...current, id]
-          : current,
+    if (locked || !booking) return;
+    const removing = selected.includes(id);
+    if (!removing && selected.length >= remaining) return;
+    const next = removing
+      ? selected.filter((item) => item !== id)
+      : [...selected, id];
+    const group = new Set([...reserved.map((spot) => spot.id), ...next]);
+    const ends = booking.spots.filter(
+      (spot) =>
+        group.has(spot.id) &&
+        (!spot.next_spot_id || !group.has(spot.next_spot_id)),
     );
+    if (next.length && ends.length > 1) {
+      adjacencyDialog.current?.showModal();
+      return;
+    }
+    setSelected(next);
   }
   return (
     <main
@@ -603,9 +653,16 @@ export function VendorBookingPage() {
                 )}
               </div>
             )}
-            <div className="booking-kicker">
-              Mexica New Year / {t("Vendor spots", "Espacios para vendedores")}
-            </div>
+            {intro && (
+              <div className="booking-kicker">
+                {booking?.event_year === 9999
+                  ? t("Vendor spots", "Espacios para vendedores")
+                  : t(
+                      `${booking?.event_year ?? 2027} Mexica New Year Vendor Spot Selection`,
+                      `Espacios para vendedores ${booking?.event_year ?? 2027}`,
+                    )}
+              </div>
+            )}
             {step === "link" && (
               <section className="booking-intro">
                 <h1>
@@ -823,7 +880,46 @@ export function VendorBookingPage() {
                 </button>
               </section>
             )}
-            {(step === "spots" || step === "complete") && booking && (
+            {step === "complete" && booking && (
+              <section className="booking-receipt">
+                <div className="booking-eyebrow">
+                  {booking.event_year === 9999
+                    ? t("Test workspace", "Espacio de prueba")
+                    : t(
+                        `${booking.event_year} Mexica New Year`,
+                        `Año Nuevo Mexica ${booking.event_year}`,
+                      )}
+                </div>
+                <h1>
+                  <Check size={22} aria-hidden="true" />
+                  {booking.event_year === 9999
+                    ? t(
+                        "Test reservation confirmed",
+                        "Reserva de prueba confirmada",
+                      )
+                    : t("Reservation confirmed", "Reserva confirmada")}
+                </h1>
+                {preview && (
+                  <p>
+                    {t(
+                      "Preview only. No spots were reserved.",
+                      "Vista previa. No se reservó ningún espacio.",
+                    )}
+                  </p>
+                )}
+                <dl className="booking-details">
+                  <div>
+                    <dt>{t("Vendor name", "Nombre del vendedor")}</dt>
+                    <dd>{booking.vendor_name}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("Reserved spots", "Espacios reservados")}</dt>
+                    <dd>{receiptLabels}</dd>
+                  </div>
+                </dl>
+              </section>
+            )}
+            {step === "spots" && booking && (
               <section className="booking-selection">
                 <div className="booking-selection-head">
                   <div>
@@ -831,25 +927,16 @@ export function VendorBookingPage() {
                       {booking.event_year === 9999
                         ? t("Test workspace", "Espacio de prueba")
                         : t(
-                            `${booking.event_year} vendor spots`,
+                            `${booking.event_year} Mexica New Year Vendor Spot Selection`,
                             `Espacios para vendedores ${booking.event_year}`,
                           )}
                     </div>
-                    <h1>
-                      {step === "complete"
-                        ? t("Spots confirmed", "Espacios confirmados")
-                        : t("Choose your spots", "Elige tus espacios")}
-                    </h1>
+                    <h1>{t("Choose your spots", "Elige tus espacios")}</h1>
                     <p>
-                      {step === "complete"
-                        ? t(
-                            "Your selected spots are confirmed.",
-                            "Tus espacios seleccionados están confirmados.",
-                          )
-                        : t(
-                            `Welcome, ${booking.vendor_name}. Choose up to ${booking.authorized_count} ${booking.authorized_count === 1 ? "spot" : "spots"}.`,
-                            `Bienvenido/a, ${booking.vendor_name}. Elige hasta ${booking.authorized_count} ${booking.authorized_count === 1 ? "espacio" : "espacios"}.`,
-                          )}
+                      {t(
+                        `Welcome, ${booking.vendor_name}. Choose up to ${booking.authorized_count} ${booking.authorized_count === 1 ? "spot" : "spots next to each other"}. Holds last up to 5 minutes and end when the timer runs out.`,
+                        `Bienvenido/a, ${booking.vendor_name}. Elige hasta ${booking.authorized_count} ${booking.authorized_count === 1 ? "espacio" : "espacios contiguos"}. El apartado dura hasta 5 minutos y termina al agotarse el tiempo.`,
+                      )}
                     </p>
                   </div>
                   <div className="booking-summary">
@@ -868,277 +955,72 @@ export function VendorBookingPage() {
                     </small>
                   </div>
                 </div>
-                {step === "complete" ? (
+                {timeLeft !== null && (
+                  <div
+                    ref={timerRef}
+                    className="booking-timer"
+                    role={timerInHeader ? undefined : "timer"}
+                    aria-hidden={timerInHeader}
+                  >
+                    {t("Time left", "Tiempo restante")}{" "}
+                    {Math.floor(timeLeft / 60)}:
+                    {String(timeLeft % 60).padStart(2, "0")}
+                  </div>
+                )}
+                {reserved.length > 0 && (
                   <div className="booking-confirmed">
-                    <strong>
-                      {booking.event_year === 9999
-                        ? t(
-                            "Test reservation confirmed",
-                            "Reserva de prueba confirmada",
-                          )
-                        : t("Reservation confirmed", "Reserva confirmada")}
-                    </strong>
+                    <strong>{t("Already reserved", "Ya reservados")}</strong>
                     <p>
                       {t("Spots", "Espacios")}{" "}
-                      {Array.from(
-                        new Set([
-                          ...reserved.map((spot) => spot.id),
-                          ...selected,
-                        ]),
-                      )
-                        .map(
-                          (id) =>
-                            booking.spots.find((spot) => spot.id === id)
-                              ?.label ?? id,
-                        )
-                        .join(", ")}
-                    </p>
-                    <p>
-                      {t(
-                        "Keep this page for your records. Contact the event team if you need help.",
-                        "Guarda esta página para tus registros. Comunícate con el equipo del evento si necesitas ayuda.",
-                      )}
+                      {reserved.map((spot) => spot.label ?? spot.id).join(", ")}
                     </p>
                   </div>
-                ) : (
-                  <>
-                    {timeLeft !== null && (
-                      <div
-                        ref={timerRef}
-                        className="booking-timer"
-                        role={timerInHeader ? undefined : "timer"}
-                        aria-hidden={timerInHeader}
-                      >
-                        {t("Time left", "Tiempo restante")}{" "}
-                        {Math.floor(timeLeft / 60)}:
-                        {String(timeLeft % 60).padStart(2, "0")}
-                      </div>
+                )}
+                <dialog
+                  ref={adjacencyDialog}
+                  className="booking-adjacency"
+                  aria-labelledby="adjacency-title"
+                  aria-describedby="adjacency-help"
+                >
+                  <h2 id="adjacency-title">
+                    {t(
+                      "Choose spots next to each other",
+                      "Elige espacios uno al lado del otro",
                     )}
-                    {reserved.length > 0 && (
-                      <div className="booking-confirmed">
-                        <strong>
-                          {t("Already reserved", "Ya reservados")}
-                        </strong>
-                        <p>
-                          {t("Spots", "Espacios")}{" "}
-                          {reserved
-                            .map((spot) => spot.label ?? spot.id)
-                            .join(", ")}
-                        </p>
-                      </div>
+                  </h2>
+                  <p id="adjacency-help">
+                    {t(
+                      "Keep your spots together in one row, with no gaps. You can add or remove a spot at either end.",
+                      "Elige espacios seguidos en la misma fila, sin dejar huecos. Puedes agregar o quitar un espacio en cualquiera de los extremos.",
                     )}
-                    <div className="booking-grid-card">
-                      <div className="booking-grid-title">
-                        <div>
-                          <h2>
-                            {t("Available spots", "Espacios disponibles")}
-                          </h2>
-                          <p>
-                            {t(
-                              "Choose from the open spots below.",
-                              "Elige entre los espacios disponibles.",
-                            )}
-                          </p>
-                        </div>
-                        {!preview && !expires && (
-                          <button
-                            type="button"
-                            className="booking-text-button"
-                            disabled={busy}
-                            onClick={() =>
-                              void perform(async () => {
-                                await load(session);
-                              })
-                            }
-                          >
-                            {t(
-                              "Refresh availability and clear picks",
-                              "Actualizar disponibilidad y borrar selección",
-                            )}
-                          </button>
-                        )}
-                      </div>
-                      <div
-                        className={
-                          markers.length
-                            ? "booking-picker"
-                            : "booking-list-only"
-                        }
-                      >
-                        <div className="booking-grid">
-                          {booking.spots.map((spot) => {
-                            const isSelected = selected.includes(spot.id);
-                            const available =
-                              spot.status === "available" || isSelected;
-                            return (
-                              <button
-                                key={spot.id}
-                                type="button"
-                                className={`booking-spot ${isSelected ? "is-selected" : ""}`}
-                                disabled={
-                                  !available ||
-                                  locked ||
-                                  (!isSelected && selected.length >= remaining)
-                                }
-                                aria-pressed={isSelected}
-                                aria-label={`${t("Spot", "Espacio")} ${spot.label ?? spot.id}${available ? "" : t(", unavailable", ", no disponible")}`}
-                                onClick={() => toggle(spot.id)}
-                              >
-                                {spot.label ?? spot.id}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {markers.length > 0 && (
-                          <div className="booking-map-panel">
-                            <div className="spot-map-toolbar">
-                              <h3>{t("Spot map", "Mapa de espacios")}</h3>
-                              <div className="spot-map-controls">
-                                <button
-                                  type="button"
-                                  className="button spot-reset"
-                                  aria-label={t(
-                                    "Reset map",
-                                    "Restablecer mapa",
-                                  )}
-                                  onClick={() => {
-                                    setMapZoom(1);
-                                    mapViewport.current?.scrollTo({
-                                      top: 0,
-                                      left: 0,
-                                    });
-                                  }}
-                                >
-                                  <RotateCcw size={13} />
-                                  {t("Reset", "Restablecer")}
-                                </button>
-                                <div className="spot-zoom-group">
-                                  <button
-                                    type="button"
-                                    className="icon-button"
-                                    aria-label={t("Zoom out", "Alejar mapa")}
-                                    disabled={mapZoom <= 1}
-                                    onClick={() =>
-                                      setMapZoom((value) =>
-                                        Math.max(1, value - 0.25),
-                                      )
-                                    }
-                                  >
-                                    <Minus size={14} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="icon-button"
-                                    aria-label={t("Zoom in", "Acercar mapa")}
-                                    disabled={mapZoom >= 3}
-                                    onClick={() =>
-                                      setMapZoom((value) =>
-                                        Math.min(3, value + 0.25),
-                                      )
-                                    }
-                                  >
-                                    <Plus size={14} />
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                            <div
-                              ref={mapViewport}
-                              className="booking-preview-map"
-                              aria-label={t("Spot map", "Mapa de espacios")}
-                            >
-                              <svg
-                                viewBox={`${bounds.left} ${bounds.top} ${bounds.width} ${bounds.height}`}
-                                role="img"
-                                aria-label={
-                                  preview
-                                    ? "2027 park map with fictional spot availability"
-                                    : t(
-                                        "Vendor spot map",
-                                        "Mapa de espacios para vendedores",
-                                      )
-                                }
-                                style={{ width: `${mapZoom * 100}%` }}
-                              >
-                                <image
-                                  href={parkMap}
-                                  x={bounds.left}
-                                  y={bounds.top}
-                                  width={bounds.width}
-                                  height={bounds.height}
-                                />
-                                {markers.map((spot) => {
-                                  const state = spot.item;
-                                  const chosen = selected.includes(state.id);
-                                  const available =
-                                    state?.status === "available" || chosen;
-                                  return (
-                                    <g
-                                      key={state.id}
-                                      transform={`translate(${spot.left} ${spot.top}) rotate(${spot.rotateDeg ?? 0})`}
-                                      className={`spot-marker ${chosen ? "assigned selected" : available ? "free" : "unavailable"}`}
-                                      role="button"
-                                      tabIndex={available && !locked ? 0 : -1}
-                                      aria-label={`${t("Map spot", "Espacio en el mapa")} ${spot.label}${available ? "" : t(", unavailable", ", no disponible")}`}
-                                      aria-disabled={
-                                        !available ||
-                                        locked ||
-                                        (!chosen &&
-                                          selected.length >= remaining)
-                                      }
-                                      aria-pressed={chosen}
-                                      onClick={() => {
-                                        if (available && !locked)
-                                          toggle(state.id);
-                                      }}
-                                      onKeyDown={(event) => {
-                                        if (
-                                          (event.key === "Enter" ||
-                                            event.key === " ") &&
-                                          available &&
-                                          !locked
-                                        ) {
-                                          event.preventDefault();
-                                          toggle(state.id);
-                                        }
-                                      }}
-                                    >
-                                      <rect
-                                        width={spot.width}
-                                        height={spot.height}
-                                        rx="3"
-                                      />
-                                      <text
-                                        x={spot.width / 2}
-                                        y={spot.height / 2}
-                                        textAnchor="middle"
-                                        dominantBaseline="central"
-                                        fontSize={spot.fontSize}
-                                      >
-                                        {spot.label}
-                                      </text>
-                                    </g>
-                                  );
-                                })}
-                              </svg>
-                            </div>
-                            <div className="spot-map-legend">
-                              <span>
-                                <i className="free" />{" "}
-                                {t("Available", "Disponible")}
-                              </span>
-                              <span>
-                                <i className="assigned" />{" "}
-                                {t("Selected", "Seleccionado")}
-                              </span>
-                              <span>
-                                <i className="unavailable" />{" "}
-                                {t("Unavailable", "No disponible")}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
+                  </p>
+                  <form method="dialog">
+                    <button className="booking-primary">
+                      {t("Got it", "Entendido")}
+                    </button>
+                  </form>
+                </dialog>
+                <div className="booking-grid-card">
+                  <div className="booking-grid-title">
+                    <div>
+                      <h2>{t("Available spots", "Espacios disponibles")}</h2>
+                      {!preview && !expires && (
+                        <button
+                          type="button"
+                          className="booking-text-button"
+                          disabled={busy}
+                          onClick={() =>
+                            void perform(async () => {
+                              await load(session);
+                            })
+                          }
+                        >
+                          {t(
+                            "Refresh availability and clear picks",
+                            "Actualizar disponibilidad y borrar selección",
+                          )}
+                        </button>
+                      )}
                     </div>
                     <div className="booking-actions">
                       <div>
@@ -1160,22 +1042,19 @@ export function VendorBookingPage() {
                               .join(", ")}
                           </div>
                         )}
-                        <p>
-                          {expires && seconds > 0
-                            ? t(
-                                `Your hold expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.`,
-                                `Tu apartado vence en ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.`,
-                              )
-                            : expires
+                        {expires && (
+                          <p>
+                            {seconds > 0
                               ? t(
-                                  "Your hold has expired. Refresh availability and select again.",
-                                  "Tu apartado venció. Actualiza la disponibilidad y selecciona de nuevo.",
+                                  `Your hold expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.`,
+                                  `Tu apartado vence en ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.`,
                                 )
                               : t(
-                                  "Holds last up to five minutes and end when the timer runs out.",
-                                  "El apartado dura hasta cinco minutos y termina al vencer la sesión.",
+                                  "Your hold has expired. Refresh availability and select again.",
+                                  "Tu apartado venció. Actualiza la disponibilidad y selecciona de nuevo.",
                                 )}
-                        </p>
+                          </p>
+                        )}
                       </div>
                       {expires && seconds > 0 ? (
                         <button
@@ -1219,13 +1098,10 @@ export function VendorBookingPage() {
                             })
                           }
                         >
+                          <Check size={14} aria-hidden="true" />
                           {busy
                             ? t("Confirming…", "Confirmando…")
-                            : t(
-                                "Confirm reservation",
-                                "Confirmar reserva",
-                              )}{" "}
-                          <span>→</span>
+                            : t("Confirm reservation", "Confirmar reserva")}
                         </button>
                       ) : expires ? (
                         <button
@@ -1241,6 +1117,7 @@ export function VendorBookingPage() {
                             })
                           }
                         >
+                          <RotateCcw size={14} aria-hidden="true" />
                           {t(
                             "Refresh availability",
                             "Actualizar disponibilidad",
@@ -1279,18 +1156,219 @@ export function VendorBookingPage() {
                             })
                           }
                         >
+                          <Clock size={14} aria-hidden="true" />
                           {busy
                             ? t("Holding…", "Apartando…")
                             : t(
                                 "Hold selected spots",
                                 "Apartar espacios seleccionados",
-                              )}{" "}
-                          <span>→</span>
+                              )}
                         </button>
                       )}
                     </div>
-                  </>
-                )}
+                  </div>
+                  <div
+                    className={
+                      markers.length ? "booking-picker" : "booking-list-only"
+                    }
+                  >
+                    <div className="booking-grid">
+                      {booking.spots.map((spot) => {
+                        const isSelected = selected.includes(spot.id);
+                        const available =
+                          spot.status === "available" || isSelected;
+                        return (
+                          <button
+                            key={spot.id}
+                            type="button"
+                            className={`booking-spot ${isSelected ? "is-selected" : ""}`}
+                            disabled={
+                              !available ||
+                              locked ||
+                              (!isSelected && selected.length >= remaining)
+                            }
+                            aria-pressed={isSelected}
+                            aria-label={`${t("Spot", "Espacio")} ${spot.label ?? spot.id}${available ? "" : t(", unavailable", ", no disponible")}`}
+                            onClick={() => toggle(spot.id)}
+                          >
+                            {spot.label ?? spot.id}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {markers.length > 0 && (
+                      <div className="booking-map-panel">
+                        <div className="spot-map-toolbar">
+                          <h3>{t("Spot map", "Mapa de espacios")}</h3>
+                          <div className="spot-map-controls">
+                            <button
+                              type="button"
+                              className="button spot-reset"
+                              aria-label={t("Reset map", "Restablecer mapa")}
+                              onClick={() => {
+                                setMapZoom(initialMapZoom);
+                                setMapReset((count) => count + 1);
+                              }}
+                            >
+                              <RotateCcw size={13} />
+                              {t("Reset", "Restablecer")}
+                            </button>
+                            <div className="spot-zoom-group">
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={t("Zoom out", "Alejar mapa")}
+                                disabled={mapZoom <= 1}
+                                onClick={() =>
+                                  setMapZoom((value) =>
+                                    Math.max(1, value - 0.25),
+                                  )
+                                }
+                              >
+                                <Minus size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={t("Zoom in", "Acercar mapa")}
+                                disabled={mapZoom >= 3}
+                                onClick={() =>
+                                  setMapZoom((value) =>
+                                    Math.min(3, value + 0.25),
+                                  )
+                                }
+                              >
+                                <Plus size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                        <div
+                          ref={mapViewport}
+                          className="booking-preview-map spot-map-viewport"
+                          tabIndex={0}
+                          onPointerDown={(event) => {
+                            if (
+                              !event.isPrimary ||
+                              event.button !== 0 ||
+                              (event.target as Element).closest(".spot-marker")
+                            )
+                              return;
+                            const viewport = event.currentTarget;
+                            viewport.setPointerCapture(event.pointerId);
+                            drag.current = {
+                              pointerId: event.pointerId,
+                              x: viewport.scrollLeft + event.clientX,
+                              y: viewport.scrollTop + event.clientY,
+                            };
+                          }}
+                          onPointerMove={(event) => {
+                            const start = drag.current;
+                            if (start?.pointerId !== event.pointerId) return;
+                            event.currentTarget.scrollTo(
+                              start.x - event.clientX,
+                              start.y - event.clientY,
+                            );
+                          }}
+                          onLostPointerCapture={() => {
+                            drag.current = null;
+                          }}
+                          aria-label={t("Spot map", "Mapa de espacios")}
+                        >
+                          <svg
+                            viewBox={`${bounds.left} ${bounds.top} ${bounds.width} ${bounds.height}`}
+                            role="img"
+                            aria-label={
+                              preview
+                                ? "2027 park map with fictional spot availability"
+                                : t(
+                                    "Vendor spot map",
+                                    "Mapa de espacios para vendedores",
+                                  )
+                            }
+                            style={{ width: `${mapZoom * 100}%` }}
+                          >
+                            <image
+                              href={parkMap}
+                              x={bounds.left}
+                              y={bounds.top}
+                              width={bounds.width}
+                              height={bounds.height}
+                            />
+                            <g ref={markerGroup}>
+                              {markers.map((spot) => {
+                                const state = spot.item;
+                                const chosen = selected.includes(state.id);
+                                const available =
+                                  state?.status === "available" || chosen;
+                                return (
+                                  <g
+                                    key={state.id}
+                                    transform={`translate(${spot.left} ${spot.top}) rotate(${spot.rotateDeg ?? 0})`}
+                                    className={`spot-marker ${chosen ? "assigned selected" : available ? "free" : "unavailable"}`}
+                                    role="button"
+                                    tabIndex={available && !locked ? 0 : -1}
+                                    aria-label={`${t("Map spot", "Espacio en el mapa")} ${spot.label}${available ? "" : t(", unavailable", ", no disponible")}`}
+                                    aria-disabled={
+                                      !available ||
+                                      locked ||
+                                      (!chosen && selected.length >= remaining)
+                                    }
+                                    aria-pressed={chosen}
+                                    onClick={() => {
+                                      if (available && !locked)
+                                        toggle(state.id);
+                                    }}
+                                    onKeyDown={(event) => {
+                                      if (
+                                        (event.key === "Enter" ||
+                                          event.key === " ") &&
+                                        available &&
+                                        !locked
+                                      ) {
+                                        event.preventDefault();
+                                        toggle(state.id);
+                                      }
+                                    }}
+                                  >
+                                    <rect
+                                      width={spot.width}
+                                      height={spot.height}
+                                      rx="3"
+                                    />
+                                    <text
+                                      x={spot.width / 2}
+                                      y={spot.height / 2}
+                                      textAnchor="middle"
+                                      dominantBaseline="central"
+                                      fontSize={spot.fontSize}
+                                    >
+                                      {spot.label}
+                                    </text>
+                                  </g>
+                                );
+                              })}
+                            </g>
+                          </svg>
+                        </div>
+                        <div className="spot-map-legend">
+                          <span>
+                            <i className="free" />{" "}
+                            {t("Available", "Disponible")}
+                          </span>
+                          <span>
+                            <i className="assigned" />{" "}
+                            {t("Selected", "Seleccionado")}
+                          </span>
+                          <span>
+                            <i className="unavailable" />{" "}
+                            {t("Unavailable", "No disponible")}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </section>
             )}
           </div>

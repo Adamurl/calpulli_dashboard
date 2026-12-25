@@ -219,8 +219,7 @@
   color: #304333;
   font-size: 18px;
 }
-.booking-grid-title p,
-.booking-actions p {
+.booking-grid-title p {
   color: #7a8579;
   font-size: 13px;
   margin: 0;
@@ -254,16 +253,33 @@
   color: #acb1a9;
   cursor: not-allowed;
 }
+.booking-grid-title .booking-text-button {
+  padding: 6px 0 0;
+  font-size: 12px;
+  text-align: left;
+}
 .booking-actions {
-  margin-top: 22px;
   display: flex;
-  gap: 20px;
+  gap: 16px;
   align-items: center;
-  justify-content: space-between;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.booking-actions .booking-primary {
+  flex: none;
+  min-height: 32px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  box-shadow: none;
+  gap: 8px;
+  justify-content: center;
+  font-size: 12px;
 }
 .booking-actions strong {
   display: block;
-  margin-bottom: 6px;
+}
+.booking-actions strong + * {
+  margin-top: 6px;
 }
 .booking-confirmed {
   border: 1px solid #b9d5bb;
@@ -315,7 +331,13 @@
   .booking-grid {
     grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
   }
+  .booking-grid-title,
+  .booking-actions {
+    gap: 12px;
+    text-align: left;
+  }
   .booking-actions .booking-primary {
+    min-height: 40px;
     width: 100%;
   }
   .booking-footer {
@@ -445,10 +467,10 @@
   padding: 20px;
 }
 .booking-grid-title h2 {
+  margin: 0;
   font-size: 14px;
 }
-.booking-grid-title p,
-.booking-actions p {
+.booking-grid-title p {
   color: #616161;
 }
 .booking-spot {
@@ -625,7 +647,11 @@
 .booking-body .booking-content {
   width: min(1240px, calc(100% - 48px));
 }
+.booking-selection-head p {
+  max-width: 78ch;
+}
 .booking-selection {
+  padding-top: 24px;
   padding-bottom: 32px;
 }
 .booking-picker {
@@ -653,7 +679,6 @@
   min-width: 0;
 }
 .booking-preview-map {
-  overflow: auto;
   aspect-ratio: 4/3;
   background: #eee;
   border-radius: 10px;
@@ -797,4 +822,54 @@
       radial-gradient(circle at 0 12px, transparent 12px, #080808 12.5px) right
         top / 12px 12px no-repeat;
   }
+}
+
+.booking-adjacency {
+  margin: auto;
+  width: min(380px, calc(100% - 32px));
+  border: 0;
+  border-radius: 16px;
+  padding: 24px;
+  color: #171717;
+}
+.booking-adjacency::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+.booking-adjacency h2 {
+  font-size: 18px;
+  margin: 0;
+}
+.booking-adjacency p {
+  color: #525252;
+  line-height: 1.5;
+  margin: 12px 0 20px;
+}
+.booking-adjacency form {
+  text-align: right;
+}
+.booking-adjacency .booking-primary {
+  border-radius: 999px;
+}
+
+.booking-receipt {
+  width: min(100%, 540px);
+  margin: clamp(24px, 6vh, 64px) auto;
+}
+.booking-receipt h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.booking-receipt h1 svg {
+  flex: none;
+  color: #147546;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  padding: 2px;
+}
+.booking-receipt p {
+  color: #616161;
+}
+.booking-receipt dd {
+  overflow-wrap: anywhere;
 }
