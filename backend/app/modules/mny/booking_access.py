@@ -16,9 +16,17 @@ from app.core.security import require_staff_access
 from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.integrations.resend import ResendVerificationProvider
 from app.modules.mny.booking_access_models import BookingInvitation
-from app.modules.mny.booking_email import render_booking_invitation
+from app.modules.mny.booking_email import (
+    CODE_MINUTES,
+    draft,
+    read_template,
+    receipt_body,
+    render_booking_invitation,
+    verification_body,
+)
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.stage import VendorStage, vendor_stage
+from app.modules.mny.vendor_branding import VendorBody
 from app.modules.mny.vendor_events import add_vendor_event
 
 router = APIRouter(prefix="/mny/booking", tags=["vendor booking"])
@@ -38,6 +46,7 @@ class CodeVerify(CodeRequest):
 
 class InviteRequest(Input):
     request_id: UUID
+    template_revision: int | None = Field(default=None, ge=0)
 
 
 def digest(value: str) -> str:
@@ -115,15 +124,16 @@ def authorize_booking_delivery(request: Request, event_year: int, email: str) ->
     return True
 
 
-def send(provider, email: str, name: str, subject: str, body: str, message_id: str) -> str:
+def send(provider, email: str, name: str, subject: str, body: VendorBody, message_id: str) -> str:
     try:
         provider.send_email(
             OutgoingEmail(
                 recipient_email=email,
                 recipient_name=name,
                 subject=subject,
-                body_text=body,
-                body_html=None,
+                body_text=body.text,
+                body_html=body.html,
+                inline_logo=body.logo,
                 message_id=message_id,
             )
         )
@@ -214,7 +224,8 @@ def request_code(payload: CodeRequest, request: Request, response: Response):
             raise HTTPException(429, "Please wait before requesting another code")
         code = f"{secrets.randbelow(1_000_000):06d}"
         invitation.code_hash = code_digest(request, invitation.id, code)
-        invitation.code_expires_at = now + timedelta(minutes=10)
+        invitation.code_expires_at = now + timedelta(minutes=CODE_MINUTES)
+        template = read_template(session, "verification")
         invitation.last_code_at = now
         invitation.code_sends += 1
         email, name = invitation.email, vendor.contact_name or ""
@@ -222,10 +233,8 @@ def request_code(payload: CodeRequest, request: Request, response: Response):
         provider,
         email,
         name,
-        ("[TEST] " if is_test else "") + "Your vendor spot verification code",
-        ("This is a test verification code.\n\n" if is_test else "")
-        + f"Your verification code is {code}. It expires in 10 minutes. "
-        "If you did not request it, ignore this message.",
+        ("[TEST] " if is_test else "") + template.subject,
+        verification_body(code, is_test, template),
         f"<{uuid4().hex}@calpulli.invalid>",
     )
     if status != "sent":
@@ -303,7 +312,27 @@ def staff_state(session, event_year: int, vendor_id: UUID):
         or 0
     )
     quantity = entitlement.quantity if entitlement else 0
-    return {"quantity": quantity, "paid": quantity > 0, "assigned_count": assigned}
+    template = read_template(session, "selection")
+    name = (vendor.contact_name or "").strip()
+    subject, html = draft(
+        template,
+        {
+            "greeting": f"Hello {name}," if name else "Hello,",
+            "contact_name": name or "Vendor",
+            "selection_link": "[Private selection link]",
+        },
+    )
+    return {
+        "quantity": quantity,
+        "paid": quantity > 0,
+        "assigned_count": assigned,
+        "preview": {
+            "subject": subject,
+            "body_html": html,
+            "signature": template.signature,
+            "revision": template.revision,
+        },
+    }
 
 
 @router.get("/staff/{vendor_id}", dependencies=[Depends(require_staff_access)])
@@ -372,6 +401,9 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
                 if prior.delivery_status == "sending"
                 else prior.delivery_status
             }
+        template = read_template(session, "selection")
+        if payload.template_revision is not None and payload.template_revision != template.revision:
+            raise HTTPException(409, "Selection email changed. Reopen the preview before sending.")
         stage = session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor_id))
         if stage != VendorStage.ACCEPTED:
             raise HTTPException(409, "Application must be accepted before sending selection access")
@@ -415,7 +447,7 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
         )
         name = vendor.contact_name or ""
     url = f"{base}/vendor-spots#{token}"
-    subject, body = render_booking_invitation(name, url, is_test=is_test)
+    subject, body = render_booking_invitation(name, url, is_test=is_test, template=template)
     status = send(
         provider,
         email,
@@ -447,7 +479,9 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
                         **(
                             {
                                 "subject": subject,
-                                "body_text": body.replace(url, "[Private selection link omitted]"),
+                                "body_text": body.text.replace(
+                                    url, "[Private selection link omitted]"
+                                ),
                                 "recipient": email,
                             }
                             if status == "sent"
@@ -628,6 +662,7 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
             )
             event_id = event.id
             spots = ", ".join(row.label or row.id for row in rows)
+            template = read_template(session, "receipt")
         settings = request.app.state.settings
         status = "failed"
         try:
@@ -645,15 +680,14 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
                     or (settings.email_test_recipient or "").strip().casefold() == email.casefold()
                 )
             ):
-                subject = ("[TEST] " if is_test else "") + "Your confirmed vendor spots"
+                subject = ("[TEST] " if is_test else "") + template.subject
                 event_name = "the test workspace" if is_test else f"Mexica New Year {year}"
                 status = send(
                     provider,
                     email,
                     "",
                     subject,
-                    f"Your confirmed spots for {event_name}: {spots}.\n\n"
-                    "Thank you,\nCalpulli Tonalehqueh",
+                    receipt_body(event_name, spots, template),
                     f"<{event_id.hex}@calpulli.invalid>",
                 )
         with request.app.state.session_factory.begin() as session:

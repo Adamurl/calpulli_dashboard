@@ -1,0 +1,145 @@
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
+
+from app.db.session import get_session
+from app.modules.mny.booking import set_entitlement
+from app.modules.mny.booking_email import (
+    DEFAULTS,
+    read_template,
+    render_booking_invitation,
+    validate_edit,
+)
+from tests.test_mny_outreach import HEADERS, outreach_app, vendor
+from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
+
+API = "/api/v1/mny/vendor-templates"
+
+
+def test_template_defaults_and_required_fields():
+    for key, template in DEFAULTS.items():
+        validate_edit(key, template)
+        for field in template.required:
+            for replacement in ("", f"{{{field}}}{{{field}}}"):
+                with pytest.raises(ValueError):
+                    validate_edit(
+                        key,
+                        template.model_copy(
+                            update={
+                                "body_html": template.body_html.replace(
+                                    "{" + field + "}", replacement
+                                )
+                            }
+                        ),
+                    )
+
+
+@pytest.mark.integration
+def test_saved_vendor_templates_require_staff_and_render_current_revision(pg_session, staff_auth):
+    app = outreach_app(staff_auth)
+    app.dependency_overrides[get_session] = lambda: pg_session
+    record = vendor(email=f"{uuid4()}@example.org")
+    record.contact_name = "Example <Staff>"
+    pg_session.add(record)
+    pg_session.flush()
+    with TestClient(app) as client:
+        assert client.get(API).status_code == 401
+        templates = client.get(API, headers=HEADERS).json()
+        assert {item["key"] for item in templates} == set(DEFAULTS)
+        path = API + "/selection"
+        payload = {
+            "revision": 0,
+            "subject": "Choose a space",
+            "body_html": "<p>{contact_name}</p><p>{selection_link}</p>",
+            "signature": {"name": "Team", "logo": False},
+        }
+        assert client.put(path, json=payload).status_code == 401
+        for invalid in (
+            "<img src=x>{selection_link}",
+            "{bad}{selection_link}",
+            "{selection_link}{selection_link}",
+        ):
+            assert (
+                client.put(path, headers=HEADERS, json=payload | {"body_html": invalid}).status_code
+                == 422
+            )
+        result = client.put(path, headers=HEADERS, json=payload)
+        assert result.status_code == 200
+        assert result.json()["revision"] == 1
+        assert client.put(path, headers=HEADERS, json=payload).status_code == 409
+        assert (
+            client.put(path, headers=HEADERS, json=payload | {"revision": 1}).json()
+            == result.json()
+        )
+        template = read_template(pg_session, "selection")
+        subject, body = render_booking_invitation(
+            record.contact_name, "https://example.org/#mock", template=template
+        )
+        assert subject == "Choose a space"
+        assert "Example &lt;Staff&gt;" in body.html
+        assert "https://example.org/#mock" in body.text
+        assert body.text.endswith("Team") and body.logo is None
+        letter = payload | {
+            "subject": "Update {event_year}",
+            "body_html": "<p>Hi {contact_name}</p>",
+        }
+        assert client.put(API + "/individual", headers=HEADERS, json=letter).status_code == 200
+        preview = client.get(
+            API + "/individual/draft",
+            params={"vendor_id": record.id, "event_year": record.event_year},
+            headers=HEADERS,
+        ).json()
+        assert preview["body_html"] == "<p>Hi Example &lt;Staff&gt;</p>"
+        assert preview["subject"] == "Update 2026"
+        assert preview["signature"]["name"] == "Team"
+
+
+@pytest.mark.integration
+def test_invitation_uses_reviewed_template(pg_session, staff_auth, monkeypatch):
+    app = outreach_app(
+        staff_auth,
+        booking_public_origin="https://vendors.example.org",
+        booking_code_secret="a" * 32,
+        email_test_mode=True,
+        resend_booking_test_recipient="test@example.org",
+    )
+    record = vendor(year=9999, email="test@example.org")
+    record.source = "form_csv"
+    record.responses = {"test_fixture": True, "decision": {"status": "accepted"}}
+    pg_session.add(record)
+    pg_session.flush()
+    set_entitlement(pg_session, 9999, record.id, 1, uuid4())
+    pg_session.flush()
+    factory = sessionmaker(bind=pg_session.connection(), join_transaction_mode="create_savepoint")
+    captured = []
+    monkeypatch.setattr(
+        "app.modules.mny.booking_access.ready_provider",
+        lambda request: SimpleNamespace(send_email=captured.append),
+    )
+    with TestClient(app, headers=HEADERS) as client:
+        app.state.session_factory = factory
+        edit = {
+            "revision": 0,
+            "subject": "Reserve a space",
+            "body_html": "<p>Reserve here {selection_link}</p>",
+            "signature": {"name": "Example team", "logo": False},
+        }
+        assert client.put(API + "/selection", json=edit).status_code == 200
+        path = f"/api/v1/mny/booking/staff/{record.id}"
+        preview = client.get(path + "?event_year=9999").json()["preview"]
+        assert preview["subject"] == edit["subject"]
+        assert "[Private selection link]" in preview["body_html"]
+        invite = path + "/invite?event_year=9999"
+        request = {"request_id": str(uuid4()), "template_revision": 0}
+        assert client.post(invite, json=request).status_code == 409
+        assert not captured
+        request["template_revision"] = preview["revision"]
+        assert client.post(invite, json=request).json() == {"status": "sent"}
+        (message,) = captured
+        assert message.subject == "[TEST] Reserve a space"
+        assert "Reserve here" in message.body_text
+        assert "https://vendors.example.org/vendor-spots#" in message.body_text
+        assert message.body_text.endswith("Example team")
