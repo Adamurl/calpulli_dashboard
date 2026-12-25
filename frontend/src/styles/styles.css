@@ -4541,39 +4541,6 @@ input[type="checkbox"]:indeterminate::after {
   }
 }
 
-.vendor-templates {
-  margin-bottom: 18px;
-  flex-shrink: 0;
-}
-.vendor-templates .badge {
-  background: #e8f2ee;
-  color: #285a46;
-}
-.vendor-templates [role="alert"] {
-  padding: 12px 16px;
-}
-.vendor-templates td {
-  overflow-wrap: anywhere;
-}
-.vendor-templates th {
-  min-width: 135px;
-}
-.vendor-templates th:nth-child(2) {
-  min-width: 90px;
-}
-.vendor-templates th:nth-child(3) {
-  min-width: 200px;
-}
-.vendor-template-fields {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-}
-.vendor-template-fields .button {
-  border-radius: 18px;
-}
 .template-table-wrap {
   overflow-x: auto;
 }

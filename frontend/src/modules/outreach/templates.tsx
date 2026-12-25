@@ -1,3 +1,5 @@
+import type { SignatureOption } from "../vendors/components/VendorEmailBranding";
+import type { TemplateFile } from "./attachmentFiles";
 export const emailFields = [
   { key: "contact_name", label: "Contact name" },
   { key: "vendor_name", label: "Vendor name" },
@@ -5,7 +7,7 @@ export const emailFields = [
   { key: "money_owed", label: "Money owed" },
   { key: "spot_assignment", label: "Spot assignment" },
 ] as const;
-export type EmailField = (typeof emailFields)[number]["key"];
+
 export type OutreachTemplate = {
   id: string;
   name: string;
@@ -13,6 +15,9 @@ export type OutreachTemplate = {
   edited: string;
   subject: string;
   body: string;
-  fields: EmailField[];
+  fields: string[];
+  workflow?: { required: string[] };
+  signature: SignatureOption["fields"];
+  attachments: TemplateFile[];
   revision: number;
 };

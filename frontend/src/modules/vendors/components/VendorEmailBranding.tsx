@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, PenLine } from "lucide-react";
 import { z } from "zod";
 import logo from "../../../../../backend/app/modules/mny/email_logo.png";
@@ -43,6 +43,8 @@ export const vendorDraftSchema = z.object({
   body_html: z.string(),
   revision: z.number().int().nonnegative(),
   signature: fields.nullable(),
+  attachment_names: z.array(z.string()).default([]),
+  attachment_bytes: z.number().default(0),
 });
 
 const savedSignature = z.object({
@@ -91,7 +93,23 @@ const labels = {
   website: "Website",
 };
 
-export function VendorSignature({ signature }: { signature: SignatureOption }) {
+export function VendorLogo() {
+  return (
+    <img
+      className="vendor-email-logo"
+      src={logo}
+      alt={contact.organization}
+      width={180}
+    />
+  );
+}
+export function VendorSignature({
+  signature,
+  hideLogo = false,
+}: {
+  signature: SignatureOption;
+  hideLogo?: boolean;
+}) {
   const value = signature.fields;
   if (!value) return null;
   const digits = value.phone.replace(/\D/g, "");
@@ -102,14 +120,7 @@ export function VendorSignature({ signature }: { signature: SignatureOption }) {
       : "";
   return (
     <div className="vendor-signature">
-      {value.logo && (
-        <img
-          className="vendor-email-logo"
-          src={logo}
-          alt={contact.organization}
-          width={180}
-        />
-      )}
+      {value.logo && !hideLogo && <VendorLogo />}
       {value.name && <strong>{value.name}</strong>}
       {value.role && <em>{value.role}</em>}
       {value.phone && <a href={`tel:${prefix}${digits}`}>{value.phone}</a>}
@@ -128,12 +139,15 @@ export function VendorSignature({ signature }: { signature: SignatureOption }) {
 }
 
 export function SignaturePicker({
+  disabled,
   value,
   onChange,
 }: {
+  disabled: boolean;
   value: SignatureOption;
   onChange: (next: SignatureOption) => void;
 }) {
+  const trigger = useRef<HTMLButtonElement>(null);
   const [container, setContainer] = useState<HTMLDialogElement | null>(null);
   const [storageKey, setStorageKey] = useState("");
   const [saved, setSaved] = useState<SavedSignature[]>([]);
@@ -141,6 +155,7 @@ export function SignaturePicker({
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
+    setContainer(trigger.current?.closest("dialog") ?? null);
     let active = true;
     void supabase?.auth.getSession().then(({ data }) => {
       if (!active || !data.session) return;
@@ -224,18 +239,18 @@ export function SignaturePicker({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
+          ref={trigger}
+          disabled={disabled}
+          title={`Signature: ${activeLabel}`}
           className="button signature-trigger"
-          ref={(node: HTMLButtonElement | null) => {
-            if (node) setContainer(node.closest("dialog"));
-          }}
           aria-label={`Signature: ${activeLabel}`}
         >
           <PenLine size={14} />
-          {activeLabel}
+          <span>{activeLabel}</span>
           <ChevronDown size={14} />
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          container={container}
+          container={container ?? undefined}
           align="end"
           aria-label="Choose signature"
         >

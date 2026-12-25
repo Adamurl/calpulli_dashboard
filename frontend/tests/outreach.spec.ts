@@ -1,3 +1,4 @@
+import { mockDocumentLibrary } from "./documentFixture";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -5,7 +6,6 @@ const root = "/mexica-new-year/outreach";
 const templateId = "55555555-5555-4555-8555-555555555555";
 const vendorId = "22222222-2222-4222-8222-222222222222";
 const staffId = "11111111-1111-4111-8111-111111111111";
-const jobId = "66666666-6666-4666-8666-666666666666";
 const entry = (path = root) =>
   `/tests/live-fixture.html?path=${encodeURIComponent(path)}`;
 const stamp = "2026-12-03T12:00:00Z";
@@ -36,17 +36,6 @@ async function mockApi(
   const templates = options.empty ? [] : [savedRecord()];
   const writes: { path: string; body: Record<string, unknown> }[] = [];
   let conflict = !!options.conflict;
-  const job = {
-    id: jobId,
-    template_id: templateId,
-    template_revision: 1,
-    event_year: 2027,
-    approved_by: staffId,
-    approved_at: stamp,
-    intended_count: 1,
-    counts: { queued: 1, claimed: 0, sent: 0, failed: 0, uncertain: 0 },
-    status: "queued",
-  };
   await page.route("**/api/v1/mny/outreach**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -121,26 +110,6 @@ async function mockApi(
           recipient: body.recipient || "staff@example.invalid",
         },
       });
-    } else if (path === "/jobs" || path === `/jobs/${jobId}`) {
-      await route.fulfill({ json: job });
-    } else if (path === `/jobs/${jobId}/items`) {
-      await route.fulfill({
-        json: {
-          items: [
-            {
-              id: "77777777-7777-4777-8777-777777777777",
-              vendor_id: vendorId,
-              status: "queued",
-              attempts: 0,
-              error_code: null,
-              updated_at: stamp,
-            },
-          ],
-          total: 1,
-          limit: 100,
-          offset: 0,
-        },
-      });
     } else if (!path) {
       await route.fulfill({
         json: {
@@ -184,9 +153,7 @@ async function openTemplate(page: Page) {
   await page
     .getByRole("button", { name: "Invitation to apply", exact: true })
     .click();
-  await expect(
-    page.getByRole("region", { name: "Email preview" }),
-  ).toContainText("Hello Avery");
+  await expect(page.getByLabel("Subject", { exact: true })).toBeVisible();
 }
 
 test("only explicit Save writes templates, Cancel restores baseline, and deep links reload saved data", async ({
@@ -196,9 +163,10 @@ test("only explicit Save writes templates, Cancel restores baseline, and deep li
   await openTemplate(page);
   const subject = page.getByLabel("Subject", { exact: true });
   await subject.fill("Draft subject");
-  await expect(
-    page.getByRole("region", { name: "Email preview" }),
-  ).toContainText("Draft subject");
+  const bar = page.getByRole("region", { name: "Unsaved changes" });
+  await expect(bar).toBeVisible();
+  expect((await bar.boundingBox())!.y).toBeLessThan(70);
+
   expect(templateWrites(api.writes)).toHaveLength(0);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(subject).toHaveValue("Hello {vendor_name}");
@@ -207,6 +175,7 @@ test("only explicit Save writes templates, Cancel restores baseline, and deep li
   await expect(
     page.getByRole("region", { name: "Unsaved changes", exact: true }),
   ).toHaveCount(0);
+  await expect(page.getByText("Template saved.")).toHaveCount(0);
   expect(templateWrites(api.writes)).toHaveLength(1);
   expect(templateWrites(api.writes)[0].body.revision).toBe(1);
   await page.goto(entry(`${root}/templates/${templateId}`));
@@ -247,7 +216,14 @@ test("New template stays local until Save and empty/error lists never show sampl
 }) => {
   const api = await mockApi(page, { empty: true });
   await page.goto(entry());
-  await expect(page.getByText("No matching templates.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Application approval", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator(".header-export")
+      .getByRole("button", { name: "New template" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "New template", exact: true }).click();
   expect(templateWrites(api.writes)).toHaveLength(0);
   await page.getByLabel("Subject", { exact: true }).fill("New invitation");
@@ -311,6 +287,9 @@ test("saved and unsaved tests share server rendering and mock is never reported 
     .getByRole("button", { name: "Send test email", exact: true })
     .click();
   await expect(page.getByRole("dialog")).toContainText("saved revision 1");
+  await expect(
+    page.getByRole("group", { name: "Email preview" }),
+  ).toContainText("Fictional Crafts");
   await page.getByRole("button", { name: "Send test", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText(
     "No email was delivered",
@@ -318,11 +297,9 @@ test("saved and unsaved tests share server rendering and mock is never reported 
   expect(
     api.writes.some((write) => write.path === `/templates/${templateId}/test`),
   ).toBeTruthy();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Edit email", exact: true }).click();
   await page.getByLabel("Subject", { exact: true }).fill("Unsaved subject");
-  await expect(
-    page.getByRole("region", { name: "Email preview" }),
-  ).toContainText("Unsaved subject");
+
   await page
     .getByRole("button", { name: "Send test email", exact: true })
     .click();
@@ -337,62 +314,7 @@ test("saved and unsaved tests share server rendering and mock is never reported 
   expect(templateWrites(api.writes)).toHaveLength(0);
 });
 
-test("batch approval reviews saved revision and recipients then shows durable progress", async ({
-  page,
-}) => {
-  const api = await mockApi(page);
-  await openTemplate(page);
-  await page
-    .getByRole("button", { name: "Review selected recipients", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("revision 1");
-  await expect(dialog).toContainText("avery@example.invalid");
-  expect(api.writes.filter((write) => write.path === "/jobs")).toHaveLength(0);
-  await dialog
-    .getByRole("button", { name: "Approve batch", exact: true })
-    .click();
-  await expect(
-    page.getByRole("region", { name: "Batch progress" }),
-  ).toContainText("1 queued");
-  const approval = api.writes.find((write) => write.path === "/jobs");
-  expect(approval?.body.vendor_ids).toEqual([vendorId]);
-  expect(approval?.body.revision).toBe(1);
-  expect(api.writes.some((write) => write.path === "/send")).toBeFalsy();
-  await page
-    .getByRole("textbox", { name: "Subject", exact: true })
-    .fill("Pending edit");
-  page.once("dialog", (prompt) => prompt.dismiss());
-  await page.goBack();
-  await expect(page).toHaveURL(new RegExp(`job=${jobId}`));
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.goto(entry(`${root}/templates/${templateId}?job=${jobId}`));
-  await expect(
-    page.getByRole("region", { name: "Batch progress" }),
-  ).toContainText("1 queued");
-});
-
-test("missing operational variables block preview and test delivery without saving", async ({
-  page,
-}) => {
-  const api = await mockApi(page);
-  await openTemplate(page);
-  await page
-    .getByRole("textbox", { name: "Body", exact: true })
-    .fill("Pay {money_owed}");
-  await expect(
-    page.getByRole("region", { name: "Email preview" }).getByRole("alert"),
-  ).toContainText("Preview unavailable");
-  await page
-    .getByRole("button", { name: "Send test email", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Send test", exact: true }),
-  ).toBeDisabled();
-  expect(templateWrites(api.writes)).toHaveLength(0);
-});
-
-test("formatting is rendered by the server and local attachments are excluded from saves", async ({
+test("formatting and files persist on Save and removal can be cancelled", async ({
   page,
 }) => {
   const api = await mockApi(page);
@@ -402,27 +324,56 @@ test("formatting is rendered by the server and local attachments are excluded fr
   await message.focus();
   await page.keyboard.press("ControlOrMeta+a");
   await page.getByRole("button", { name: "Bold", exact: true }).click();
-  await expect(
-    page.getByRole("region", { name: "Email preview" }).locator("b, strong"),
-  ).toContainText("Formatted message");
-  await page
-    .getByRole("button", { name: "Add attachments", exact: true })
-    .click();
-  await page.getByLabel("Attachments", { exact: true }).setInputFiles({
+  await expect(message.locator("b, strong")).toContainText("Formatted message");
+  await mockDocumentLibrary(page);
+  const picker = page.getByRole("dialog", { name: "Select files" });
+  await page.getByRole("button", { name: "Add attachments" }).click();
+  await picker.getByLabel("Attachments", { exact: true }).setInputFiles({
     name: "local.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("fictional"),
   });
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page.getByText("Local only", { exact: false })).toBeVisible();
+  await picker.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Unsaved changes", exact: true }),
   ).toHaveCount(0);
   expect(templateWrites(api.writes)).toHaveLength(1);
-  expect(JSON.stringify(templateWrites(api.writes)[0].body)).not.toContain(
-    "local.txt",
-  );
+  expect(templateWrites(api.writes)[0].body.attachments).toEqual([
+    {
+      name: "local.txt",
+      content_type: "text/plain",
+      content_base64: Buffer.from("fictional").toString("base64"),
+    },
+  ]);
+  await page.getByRole("button", { name: "Remove local.txt" }).click();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByText("local.txt", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Add attachments" }).click();
+  await picker.getByLabel("Attachments", { exact: true }).setInputFiles({
+    name: "bad.exe",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("x"),
+  });
+  await expect(page.getByRole("alert")).toContainText("Choose a PDF");
+});
+
+test("draft tests stop before sending when the sample vendor lacks a field", async ({
+  page,
+}) => {
+  const api = await mockApi(page);
+  await openTemplate(page);
+  await page
+    .getByRole("textbox", { name: "Body", exact: true })
+    .fill("Balance {money_owed}");
+  await page
+    .getByRole("button", { name: "Send test email", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Send test", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByRole("alert")).toContainText("No test was sent");
+  expect(api.writes.map((item) => item.path)).toEqual(["/render"]);
 });
 
 test("vendor timeline merges attributed milestones and comments without duplicating application history", async ({
@@ -469,7 +420,10 @@ test("vendor timeline merges attributed milestones and comments without duplicat
     page.getByText("applied → accepted", { exact: false }),
   ).toBeVisible();
   await expect(
-    page.getByText(`Staff ${staffId}`, { exact: false }),
+    page
+      .getByRole("article")
+      .filter({ hasText: "Application status changed" })
+      .getByText(/Fixture Staff/),
   ).toBeVisible();
   await expect(
     page.getByText("Application received", { exact: true }),
@@ -518,8 +472,111 @@ test("a decision refreshes the latest milestones after loading earlier pages", a
     .getByRole("region", { name: "Application review" })
     .getByRole("button", { name: "Accept", exact: true })
     .click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     page.getByText("Application status changed", { exact: true }),
   ).toBeVisible();
   expect(offsets.at(-1)).toBe(0);
+});
+
+test("link selected text, validate URLs, reopen and remove a link without changing its label", async ({
+  page,
+}) => {
+  const api = await mockApi(page);
+  await openTemplate(page);
+  const body = page.getByRole("textbox", { name: "Body", exact: true });
+  const link = page.getByRole("button", { name: "Link", exact: true });
+  const url = page.getByRole("textbox", { name: "Link URL" });
+  const apply = page.getByRole("button", { name: "Apply", exact: true });
+  await body.fill("See our guide");
+  await body.press("End");
+  await expect(link).toBeDisabled();
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Shift+ArrowLeft");
+  await link.click();
+  await expect(url).toBeFocused();
+  await url.fill("javascript:alert(1)");
+  await apply.click();
+  await expect(page.getByRole("alert")).toContainText("HTTP or HTTPS");
+  await expect(body.locator("a")).toHaveCount(0);
+  await url.fill("example.org/map?a=1&b=2");
+  await apply.click();
+  await expect(body.locator("a")).toHaveText("guide");
+  await expect(body.locator("a")).toHaveAttribute(
+    "href",
+    "https://example.org/map?a=1&b=2",
+  );
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Unsaved changes" }),
+  ).toHaveCount(0);
+  expect(api.templates[0].body_html).toContain(
+    'See our <a href="https://example.org/map?a=1&amp;b=2">guide</a>',
+  );
+  await page.goto(entry(`${root}/templates/${templateId}`));
+  await body.locator("a").click();
+  await link.click();
+  await expect(url).toHaveValue("https://example.org/map?a=1&b=2");
+  await url.fill("https://example.org/rules");
+  await url.press("Enter");
+  await expect(body.locator("a")).toHaveAttribute(
+    "href",
+    "https://example.org/rules",
+  );
+  await body.locator("a").click();
+  await link.click();
+  await url.fill("");
+  await apply.click();
+  await expect(body.locator("a")).toHaveCount(0);
+  await expect(body).toHaveText("See our guide");
+});
+
+test("small screens keep link, attachment and signature controls inside the white email toolbar", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await mockApi(page);
+  await openTemplate(page);
+  const toolbar = page.locator(".outreach-body-card .outreach-toolbar");
+  await expect(toolbar).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  const body = page.getByRole("textbox", { name: "Body", exact: true });
+  await body.fill("Example");
+  const changes = page.getByRole("region", { name: "Unsaved changes" });
+  await expect(changes).toBeVisible();
+  expect((await changes.boundingBox())!.y).toBeLessThan(70);
+  await page
+    .getByRole("button", { name: "Send test email" })
+    .click({ trial: true });
+  await body.press("ControlOrMeta+a");
+  const buttonLabels = await toolbar
+    .getByRole("button")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("aria-label")),
+    );
+  expect(buttonLabels.slice(buttonLabels.indexOf("Link"))).toEqual([
+    "Link",
+    "Add attachments",
+    "Bulleted list",
+    "Numbered list",
+    "Decrease indent",
+    "Increase indent",
+    "Signature: No signature",
+  ]);
+  await toolbar.getByRole("button", { name: "Link", exact: true }).click();
+  const url = page.getByRole("textbox", { name: "Link URL" });
+  await expect(url).toBeInViewport();
+  await expect(
+    page.getByRole("button", { name: "Apply", exact: true }),
+  ).toBeInViewport();
+  await url.press("Escape");
+  await expect(url).toHaveCount(0);
+  await body.press("ControlOrMeta+a");
+  await toolbar.getByRole("button", { name: "Link", exact: true }).click();
+  await page.getByRole("button", { name: "Close link editor" }).click();
+  await expect(url).toHaveCount(0);
+  await expect(body.locator("a")).toHaveCount(0);
+  for (const name of ["Add attachments", "Signature: No signature"])
+    await expect(toolbar.getByRole("button", { name })).toBeVisible();
+  expect(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
 });

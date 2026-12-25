@@ -4,7 +4,6 @@ import type { Page } from "@playwright/test";
 const root = "/mexica-new-year/outreach";
 const first = "55555555-5555-4555-8555-555555555555";
 const second = "66666666-6666-4666-8666-666666666666";
-const vendor = "22222222-2222-4222-8222-222222222222";
 const actor = "11111111-1111-4111-8111-111111111111";
 const entry = (path = root) =>
   `/tests/live-fixture.html?path=${encodeURIComponent(path)}`;
@@ -18,7 +17,7 @@ function gate() {
 function record(id = first) {
   return {
     id,
-    name: id === first ? "First invitation" : "Second invitation",
+    name: id === first ? "First invitation" : "First invitation reminder",
     audience: "Eligible past vendors",
     subject: "Welcome",
     body_html: "<p>Hello Avery</p>",
@@ -35,16 +34,12 @@ async function mock(
   options: {
     list?: Promise<void>;
     detail?: Promise<void>;
-    recipients?: Promise<void>;
     listFails?: boolean;
     secondDetail?: Promise<void>;
   } = {},
 ) {
-  let renderGate: Promise<void> | undefined;
-  let renderFails = false;
-  let recipientsFail = false;
   let listFails = !!options.listFails;
-  const calls = { lists: 0, details: 0, renders: 0, writes: 0 };
+  const calls = { lists: 0, details: 0, writes: 0 };
   await page.route("**/api/v1/mny/outreach**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace(
@@ -72,50 +67,6 @@ async function mock(
       await route.fulfill({
         json: record(path.endsWith(second) ? second : first),
       });
-    } else if (!path) {
-      await options.recipients;
-      if (recipientsFail) {
-        await route.fulfill({ status: 503, json: {} });
-        return;
-      }
-      await route.fulfill({
-        json: {
-          event_year: 2027,
-          total: 1,
-          candidates: [
-            {
-              id: vendor,
-              business_name: "Fictional Crafts",
-              contact_name: "Avery",
-              email: "avery@example.invalid",
-              previous_event_year: 2026,
-              status: "ready",
-            },
-          ],
-          capabilities: {
-            delivery_mode: "Mock delivery",
-            can_send: false,
-            can_test: true,
-            test_recipient: "staff@example.invalid",
-            can_choose_test_recipient: true,
-          },
-        },
-      });
-    } else if (path === "/render") {
-      calls.renders++;
-      const body = request.postDataJSON();
-      await renderGate;
-      if (renderFails) {
-        await route.fulfill({ status: 503, json: {} });
-      } else {
-        await route.fulfill({
-          json: {
-            subject: body.subject,
-            body_html: body.body_html,
-            body_text: "Hello Avery",
-          },
-        });
-      }
     } else {
       calls.writes++;
       await route.fulfill({ status: 404, json: {} });
@@ -125,15 +76,6 @@ async function mock(
     calls,
     listRecovers: () => {
       listFails = false;
-    },
-    holdRender: (promise: Promise<void>) => {
-      renderGate = promise;
-    },
-    failRecipients: (value: boolean) => {
-      recipientsFail = value;
-    },
-    failRender: (value: boolean) => {
-      renderFails = value;
     },
   };
 }
@@ -172,58 +114,10 @@ test("deep-linked editor loads independently of a failed template list", async (
   await expect(
     page.getByRole("textbox", { name: "Template name" }),
   ).toHaveValue("First invitation");
-  await expect(
-    page.getByRole("region", { name: "Email preview" }),
-  ).toContainText("Hello Avery");
+  await expect(page.getByText("Eligible recipients")).toHaveCount(0);
+  await expect(page.getByText("Email preview")).toHaveCount(0);
+  await expect(page.getByText("Template storage")).toHaveCount(0);
   expect(api.calls.details).toBe(1);
-  expect(api.calls.writes).toBe(0);
-});
-
-test("recipient and preview loads show skeletons and preserve the editor draft", async ({
-  page,
-}) => {
-  const recipients = gate();
-  await mock(page, { recipients: recipients.promise });
-  await page.goto(entry(`${root}/templates/${first}`));
-  const preview = page.getByRole("region", { name: "Email preview" });
-  const eligible = page.getByRole("region", { name: "Eligible recipients" });
-  await expect(eligible).toHaveAttribute("aria-busy", "true");
-  await expect(preview.locator("[data-slot=skeleton]")).toHaveCount(6);
-  await expect(preview.getByRole("alert")).toHaveCount(0);
-  await page
-    .getByRole("textbox", { name: "Subject", exact: true })
-    .fill("Edited while loading");
-  recipients.release();
-  await expect(preview).toContainText("Edited while loading");
-  await expect(
-    page.getByRole("textbox", { name: "Subject", exact: true }),
-  ).toHaveValue("Edited while loading");
-});
-
-test("changed preview removes the previous email immediately and retries without saving", async ({
-  page,
-}) => {
-  const api = await mock(page);
-  await page.goto(entry(`${root}/templates/${first}`));
-  const preview = page.getByRole("region", { name: "Email preview" });
-  await expect(
-    preview.getByRole("heading", { name: "Welcome", exact: true }),
-  ).toBeVisible();
-  const render = gate();
-  api.holdRender(render.promise);
-  api.failRender(true);
-  await page
-    .getByRole("textbox", { name: "Subject", exact: true })
-    .fill("New preview subject");
-  await expect(preview).toHaveAttribute("aria-busy", "true");
-  await expect(
-    preview.getByRole("heading", { name: "Welcome", exact: true }),
-  ).toHaveCount(0);
-  render.release();
-  await expect(preview.getByRole("alert")).toBeVisible();
-  api.failRender(false);
-  await preview.getByRole("button", { name: "Retry preview" }).click();
-  await expect(preview).toContainText("New preview subject");
   expect(api.calls.writes).toBe(0);
 });
 
@@ -244,7 +138,7 @@ test("next-template navigation does not display the previous editor during loadi
   next.release();
   await expect(
     page.getByRole("textbox", { name: "Template name" }),
-  ).toHaveValue("Second invitation");
+  ).toHaveValue("First invitation reminder");
 });
 
 test("mobile loading skeletons fit the viewport and honor reduced motion", async ({
@@ -264,29 +158,6 @@ test("mobile loading skeletons fit the viewport and honor reduced motion", async
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
   detail.release();
-});
-
-test("recipient failures end loading and retry only recipients while keeping the draft", async ({
-  page,
-}) => {
-  const api = await mock(page);
-  api.failRecipients(true);
-  await page.goto(entry(`${root}/templates/${first}`));
-  const eligible = page.getByRole("region", { name: "Eligible recipients" });
-  const preview = page.getByRole("region", { name: "Email preview" });
-  await expect(eligible.getByRole("alert")).toBeVisible();
-  await expect(eligible).toHaveAttribute("aria-busy", "false");
-  await expect(preview).toHaveAttribute("aria-busy", "false");
-  await expect(preview.locator("[data-slot=skeleton]")).toHaveCount(0);
-  await page
-    .getByRole("textbox", { name: "Subject", exact: true })
-    .fill("Keep my draft");
-  api.failRecipients(false);
-  await eligible.getByRole("button", { name: "Try again" }).click();
-  await expect(preview).toContainText("Keep my draft");
-  expect(api.calls.details).toBe(1);
-  expect(api.calls.lists).toBe(1);
-  expect(api.calls.writes).toBe(0);
 });
 
 test("failed template lists show a recoverable error without claiming the list is empty", async ({

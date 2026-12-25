@@ -16,19 +16,6 @@ export function OutreachRowsSkeleton({ columns }: { columns: number }) {
   ));
 }
 
-export function EmailBodySkeleton() {
-  return (
-    <div className="outreach-body-skeleton" aria-hidden="true">
-      <Skeleton className="outreach-skeleton-subject" />
-      <Skeleton className="outreach-skeleton-line" />
-      <Skeleton className="outreach-skeleton-line" />
-      <Skeleton className="outreach-skeleton-line short" />
-      <Skeleton className="outreach-skeleton-line" />
-      <Skeleton className="outreach-skeleton-line short" />
-    </div>
-  );
-}
-
 export function OutreachEditorSkeleton() {
   return (
     <div
@@ -42,13 +29,28 @@ export function OutreachEditorSkeleton() {
       <div className="detail-grid">
         <div className="detail-main">
           <div className="detail-title">
-            <Skeleton className="outreach-skeleton-title" />
+            <div>
+              <Skeleton className="outreach-skeleton-title" />
+              <Skeleton className="outreach-skeleton-line short" />
+            </div>
           </div>
-          <section className="card outreach-email-card">
-            <EmailBodySkeleton />
-          </section>
-          <section className="card outreach-preview">
-            <EmailBodySkeleton />
+          <section className="outreach-email-card">
+            <div className="outreach-subject">
+              <Skeleton className="outreach-skeleton-label" />
+              <Skeleton className="outreach-skeleton-input" />
+            </div>
+            <div className="outreach-body-label">
+              <Skeleton className="outreach-skeleton-label" />
+            </div>
+            <div className="outreach-body-card">
+              <div className="outreach-toolbar">
+                <Skeleton className="outreach-skeleton-tools" />
+              </div>
+              <div className="outreach-rich-editor outreach-body-skeleton">
+                <Skeleton className="outreach-skeleton-line" />
+                <Skeleton className="outreach-skeleton-line short" />
+              </div>
+            </div>
           </section>
         </div>
         <aside className="client-sidebar outreach-sidebar" aria-hidden="true">

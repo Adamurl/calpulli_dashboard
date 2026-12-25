@@ -1,4 +1,3 @@
-import { VendorTemplates } from "./VendorTemplates";
 import { RefreshCw } from "lucide-react";
 import { Skeleton } from "../../../shared/components/Skeleton";
 import {
@@ -36,7 +35,6 @@ export function LiveTemplates({
   } = useTemplateEditor(notify);
   return (
     <div className="list-page live-templates">
-      <VendorTemplates notify={notify} />
       <ErrorPopup
         title="Email templates"
         message={error}

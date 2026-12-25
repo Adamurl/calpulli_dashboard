@@ -272,15 +272,14 @@
     const vendorTemplates = [
       ["approval","Application approval","Application accepted"],
       ["declined","Application denial","Application update"],
-      ["hold","Application on hold","Application update"],
       ["individual","Individual vendor email","Mexica New Year {event_year}"],
       ["selection","Spot selection invitation","Choose your vendor spots"],
       ["verification","Spot verification code","Your vendor spot verification code"],
       ["receipt","Spot confirmation receipt","Your confirmed vendor spots"],
     ].map(([key,name,subject])=>{
-      const required = {selection:["selection_link"],verification:["verification_code","expiry_minutes"],receipt:["event_name","spots"]}[key] || [];
+      const required = {selection:["selection_link"],verification:["verification_code","expiry_minutes"],receipt:["event_name","spots","confirmation_number"]}[key] || [];
       return {key,name,subject,revision:0,updated_at:null,required,
-        fields:required.length ? required : ["contact_name","vendor_name","event_year"],
+        fields:key==="selection" ? ["contact_name",...required] : required.length ? required : ["contact_name","vendor_name","event_year"],
         body_html: required.length ? required.map(field=>"<p>{"+field+"}</p>").join("") : "<p>Hello {contact_name},</p>",
         signature:key==="verification"?null:{logo:true,name:"",role:"MNY Vendor Coordination Team",phone:"",email:"vendors@aztecadancers.com",website:"aztecadancers.com"}};
     });
@@ -360,10 +359,10 @@
           Object.assign(record,JSON.parse(options.body),{revision:record.revision+1,updated_at:stamp});
           return reply(200,record);
         }
-        return reply(200,{...record,body_html:record.body_html.replace("{contact_name}","Example"),subject:record.subject.replace("{event_year}","2026")});
+        if(!url.pathname.endsWith("/draft")) return reply(200,record);
+        const attachments = parameters.has("template-file") ? {attachment_names:["Instructions.pdf"],attachment_bytes:420} : {};
+        return reply(200,{...record,...attachments,body_html:record.body_html.replace("{contact_name}","Example"),subject:record.subject.replace("{event_year}","2026")});
       }
-      if (url.pathname === "/api/v1/mny/outreach/templates" && location.pathname.includes("/presentations/templates"))
-        return reply(200,{items:[],total:0,limit:100,offset:0});
       if (url.pathname.startsWith("/api/v1/mny/vendors/") && url.pathname.endsWith("/email"))
         return reply(200, { status: window.fixture.vendorEmailStatus || "sent" });
       if (url.pathname.startsWith("/api/v1/mny/booking/staff/")) {
@@ -373,9 +372,10 @@
           const payload = JSON.parse(options.body);
           window.fixture.bookingAccess = { ...payload, assigned_count: 0 };
         }
+        await delay(window.fixture.bookingDelay, options.signal, calls.at(-1));
         const selection = vendorTemplates.find(item=>item.key==="selection");
         return reply(200,{quantity:0,paid:false,assigned_count:0,...window.fixture.bookingAccess,
-          preview:{...selection,body_html:selection.body_html.replace("{selection_link}","[Private selection link]")}});
+          preview:{...selection,editable_body_html:selection.body_html,attachments:window.fixture.selectionFiles || [],body_html:selection.body_html.replace("{selection_link}","[Private selection link]")}});
       }
       if (url.pathname === "/api/v1/mny/spots/layout") {
         if (parameters.has("layout-failure")) return reply(503, {});
@@ -421,6 +421,7 @@
         });
       }
       if (
+        url.pathname.startsWith("/api/v1/mny/vendor-documents") ||
         url.pathname.startsWith("/api/v1/mny/outreach") ||
         /^\/api\/v1\/mny\/vendors\/[^/]+\/events$/.test(url.pathname)
       )

@@ -3,7 +3,8 @@ import {
   workspaceLocationChanged,
 } from "../../app/navigationGuard";
 import { useCallback, useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Search, Plus } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -94,7 +95,7 @@ export function VendorOutreach({
     return () => controller.abort();
   }, [retry]);
   useEffect(() => {
-    setDetail(null);
+    setDetail((current) => (current?.id === activeId ? current : null));
     setDetailError("");
     if (!activeId || activeId === "new") return;
     const controller = new AbortController();
@@ -139,6 +140,8 @@ export function VendorOutreach({
       subject: "",
       body: "",
       fields: [],
+      signature: null,
+      attachments: [],
     };
     setPendingTemplate(item);
     openTemplate(item.id);
@@ -163,11 +166,12 @@ export function VendorOutreach({
         .includes(search.toLowerCase()),
     )
     .sort((a, b) => (sort.ascending ? 1 : -1) * a.name.localeCompare(b.name));
+  const index = matches.findIndex((item) => item.id === activeId);
   async function update(draft: OutreachTemplate) {
     const saved = await saveOutreachTemplate(draft);
     setTemplates((items) => [
       ...items.filter((item) => item.id !== saved.id),
-      saved,
+      { ...saved, attachments: [] },
     ]);
     setDetail(saved);
     setPendingTemplate(null);
@@ -184,6 +188,19 @@ export function VendorOutreach({
   }
   return (
     <div className={activeId ? "outreach-page" : "list-page outreach-page"}>
+      {!activeId &&
+        headerTarget &&
+        createPortal(
+          <div className="detail-actions">
+            <button
+              className="button outreach-new-template"
+              onClick={newTemplate}
+            >
+              <Plus size={14} aria-hidden="true" /> New template
+            </button>
+          </div>,
+          headerTarget,
+        )}
       {activeId ? (
         <>
           {active ? (
@@ -197,27 +214,10 @@ export function VendorOutreach({
                 navigateToTemplate(null);
               }}
               headerTarget={headerTarget}
-              previous={() => {
-                const index = templates.findIndex(
-                  (item) => item.id === active.id,
-                );
-                const item = templates[index - 1];
-                if (item) openTemplate(item.id);
-              }}
-              next={() => {
-                const index = templates.findIndex(
-                  (item) => item.id === active.id,
-                );
-                const item = templates[index + 1];
-                if (item) openTemplate(item.id);
-              }}
-              hasPrevious={
-                templates.findIndex((item) => item.id === active.id) > 0
-              }
-              hasNext={
-                templates.findIndex((item) => item.id === active.id) >= 0 &&
-                templates.at(-1)?.id !== active.id
-              }
+              previous={() => openTemplate(matches[index - 1].id)}
+              next={() => openTemplate(matches[index + 1].id)}
+              hasPrevious={index > 0}
+              hasNext={index >= 0 && index < matches.length - 1}
             />
           ) : !detailError && activeId !== "new" ? (
             <OutreachEditorSkeleton />
@@ -270,9 +270,7 @@ export function VendorOutreach({
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
-            <button className="button primary compact" onClick={newTemplate}>
-              New template
-            </button>
+
             <TableColumnsMenu
               columns={columnSettings}
               options={templateSortOptions}

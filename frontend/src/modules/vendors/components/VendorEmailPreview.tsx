@@ -1,0 +1,79 @@
+import { Skeleton } from "../../../shared/components/Skeleton";
+import { AttachmentGroup } from "../../../shared/ui/attachment";
+import type { TemplateFile } from "../../outreach/attachmentFiles";
+import { FileCard } from "../../outreach/EmailBody";
+import {
+  VendorSignature,
+  signatureOption,
+  type SignatureOption,
+} from "./VendorEmailBranding";
+
+export function VendorEmailPreview({
+  email,
+  draft,
+  files = [],
+}: {
+  email: string | null;
+  draft: {
+    subject: string;
+    body_html: string;
+    signature: SignatureOption["fields"];
+    attachment_names?: string[];
+  };
+  files?: TemplateFile[];
+}) {
+  const names = files.length
+    ? files.map((file) => file.name)
+    : (draft.attachment_names ?? []);
+  return (
+    <>
+      <h3 className="vendor-preview-title">Email preview</h3>
+      <div
+        className="vendor-selection-preview"
+        role="group"
+        aria-label="Email preview"
+      >
+        <p>
+          <strong>To:</strong> {email}
+        </p>
+        <p>
+          <strong>Subject:</strong> {draft.subject}
+        </p>
+        <div
+          className="outreach-message-preview"
+          dangerouslySetInnerHTML={{ __html: draft.body_html }}
+        />
+        <VendorSignature signature={signatureOption(draft.signature)} />
+      </div>
+      {!!names.length && (
+        <div className="template-attachments">
+          <AttachmentGroup role="group" aria-label="Attachments">
+            {names.map((name, i) => (
+              <FileCard key={i} file={files[i]} name={name} />
+            ))}
+          </AttachmentGroup>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function VendorPreviewSkeleton() {
+  return (
+    <div className="vendor-access-skeleton" aria-busy="true">
+      <Skeleton
+        className="vendor-preview-title"
+        style={{ width: 100, height: 16 }}
+      />
+      <div className="vendor-selection-preview">
+        {[175, 245, 95, 415, 155, 500, 175].map((width) => (
+          <Skeleton key={width} style={{ width }} />
+        ))}
+        <Skeleton className="vendor-access-logo-placeholder" />
+        <Skeleton style={{ width: 225 }} />
+        <Skeleton style={{ width: 195 }} />
+        <Skeleton style={{ width: 170 }} />
+      </div>
+    </div>
+  );
+}

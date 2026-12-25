@@ -1,3 +1,4 @@
+import { vendorDraftSchema } from "../vendors/components/VendorEmailBranding";
 import { z } from "zod";
 import type { OutreachTemplate } from "./templates";
 import { apiFetch } from "../../shared/api/apiClient";
@@ -32,13 +33,21 @@ export async function fetchOutreach(year: number, signal: AbortSignal) {
 export async function sendOutreachTest(
   subject: string,
   body_text: string,
-  recipient?: string,
-  body_html?: string,
+  recipient: string | undefined,
+  template: OutreachTemplate,
+  body_html: string,
 ) {
   const response = await apiFetch(`${base}/test`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ subject, body_text, recipient, body_html }),
+    body: JSON.stringify({
+      subject,
+      body_text,
+      recipient,
+      body_html,
+      signature: template.signature,
+      attachments: template.attachments,
+    }),
   });
   return z
     .object({ status: z.enum(["test_sent", "mock"]), recipient: z.string() })
@@ -52,7 +61,46 @@ const fieldSchema = z.enum([
   "money_owed",
   "spot_assignment",
 ]);
+export const attachmentList = z
+  .array(
+    z.object({
+      name: z.string(),
+      content_type: z.string(),
+      content_base64: z.string(),
+    }),
+  )
+  .default([]);
+const workflowBase = "/api/v1/mny/vendor-templates";
+const workflowSchema = vendorDraftSchema.extend({
+  key: z.string(),
+  name: z.string(),
+  fields: z.array(z.string()),
+  required: z.array(z.string()),
+  updated_at: z.string().nullable(),
+  attachments: attachmentList,
+});
+function workflowTemplate(
+  record: z.infer<typeof workflowSchema>,
+): OutreachTemplate {
+  return {
+    id: record.key,
+    name: record.name,
+    subject: record.subject,
+    body: record.body_html,
+    fields: record.fields,
+    workflow: { required: record.required },
+    revision: record.revision,
+    audience: "Vendor applicants",
+    signature: record.signature,
+    attachments: record.attachments,
+    edited: record.updated_at
+      ? new Date(record.updated_at).toLocaleString()
+      : "Default",
+  };
+}
 const templateSchema = z.object({
+  signature: vendorDraftSchema.shape.signature.default(null),
+  attachments: attachmentList,
   id: z.guid(),
   name: z.string(),
   audience: z.string(),
@@ -70,6 +118,8 @@ function editorTemplate(
 ): OutreachTemplate {
   return {
     id: record.id,
+    signature: record.signature,
+    attachments: record.attachments,
     name: record.name,
     audience: record.audience,
     subject: record.subject,
@@ -80,6 +130,15 @@ function editorTemplate(
   };
 }
 export async function fetchTemplates(signal: AbortSignal) {
+  const [workflow, custom] = await Promise.all([
+    apiFetch(workflowBase, { signal })
+      .then((response) => response.json())
+      .then((data) => workflowSchema.array().parse(data).map(workflowTemplate)),
+    fetchCustomTemplates(signal),
+  ]);
+  return [...workflow, ...custom];
+}
+async function fetchCustomTemplates(signal: AbortSignal) {
   const items: OutreachTemplate[] = [];
   let offset = 0;
   while (true) {
@@ -101,6 +160,11 @@ export async function fetchTemplates(signal: AbortSignal) {
   }
 }
 export async function fetchTemplate(id: string, signal: AbortSignal) {
+  if (!z.guid().safeParse(id).success) {
+    if (!/^[a-z_]+$/.test(id)) throw new Error("Invalid template");
+    const response = await apiFetch(`${workflowBase}/${id}`, { signal });
+    return workflowTemplate(workflowSchema.parse(await response.json()));
+  }
   const response = await apiFetch(
     `${base}/templates/${encodeURIComponent(id)}`,
     { signal },
@@ -108,6 +172,20 @@ export async function fetchTemplate(id: string, signal: AbortSignal) {
   return editorTemplate(templateSchema.parse(await response.json()));
 }
 export async function saveOutreachTemplate(template: OutreachTemplate) {
+  const message = {
+    subject: template.subject,
+    body_html: template.body,
+    signature: template.signature,
+    attachments: template.attachments,
+  };
+  if (template.workflow) {
+    const response = await apiFetch(`${workflowBase}/${template.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...message, revision: template.revision }),
+    });
+    return workflowTemplate(workflowSchema.parse(await response.json()));
+  }
   const isNew = template.revision === 0;
   const response = await apiFetch(
     isNew ? `${base}/templates` : `${base}/templates/${template.id}`,
@@ -117,8 +195,7 @@ export async function saveOutreachTemplate(template: OutreachTemplate) {
       body: JSON.stringify({
         name: template.name,
         audience: template.audience,
-        subject: template.subject,
-        body_html: template.body,
+        ...message,
         fields: template.fields,
         ...(isNew ? {} : { revision: template.revision }),
       }),
@@ -170,77 +247,5 @@ export async function testSavedTemplate(
   });
   return z
     .object({ status: z.enum(["test_sent", "mock"]), recipient: z.string() })
-    .parse(await response.json());
-}
-const deliveryState = z.enum([
-  "queued",
-  "claimed",
-  "sent",
-  "failed",
-  "uncertain",
-]);
-const jobSchema = z.object({
-  id: z.guid(),
-  template_id: z.guid(),
-  template_revision: z.number().int(),
-  event_year: z.number().int(),
-  approved_by: z.guid(),
-  approved_at: z.iso.datetime({ offset: true }),
-  intended_count: z.number().int(),
-  counts: z.object({
-    queued: z.number().int(),
-    claimed: z.number().int(),
-    sent: z.number().int(),
-    failed: z.number().int(),
-    uncertain: z.number().int(),
-  }),
-  status: z.enum(["queued", "running", "complete", "needs_attention"]),
-});
-export type OutreachJob = z.infer<typeof jobSchema>;
-const jobItemSchema = z.object({
-  id: z.guid(),
-  vendor_id: z.guid(),
-  status: deliveryState,
-  attempts: z.number().int(),
-  error_code: z.string().nullable(),
-  updated_at: z.iso.datetime({ offset: true }),
-});
-export type OutreachJobItem = z.infer<typeof jobItemSchema>;
-export async function approveOutreachJob(
-  template: OutreachTemplate,
-  event_year: number,
-  vendor_ids: string[],
-  idempotency_key: string,
-) {
-  const response = await apiFetch(`${base}/jobs`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      template_id: template.id,
-      revision: template.revision,
-      event_year,
-      vendor_ids,
-      approved: true,
-      idempotency_key,
-    }),
-  });
-  return jobSchema.parse(await response.json());
-}
-export async function fetchOutreachJob(id: string, signal: AbortSignal) {
-  const response = await apiFetch(`${base}/jobs/${id}`, { signal });
-  return jobSchema.parse(await response.json());
-}
-export async function fetchOutreachJobItems(id: string, signal: AbortSignal) {
-  const response = await apiFetch(
-    `${base}/jobs/${id}/items?limit=100&offset=0`,
-    { signal },
-  );
-  return z
-    .object({
-      items: z.array(jobItemSchema),
-      total: z.number().int(),
-      limit: z.number().int(),
-      offset: z.number().int(),
-    })
     .parse(await response.json());
 }

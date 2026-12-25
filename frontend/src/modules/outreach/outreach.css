@@ -1,15 +1,3 @@
-.outreach-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 24px;
-}
-.outreach-heading p {
-  max-width: 650px;
-  color: var(--text-muted, #666);
-  line-height: 1.6;
-}
 .outreach-page label {
   display: grid;
   gap: 8px;
@@ -30,19 +18,6 @@
   height: 16px;
   accent-color: var(--text, #333);
 }
-.outreach-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 20px;
-  align-items: start;
-}
-.outreach-templates,
-.outreach-recipients,
-.outreach-editor,
-.outreach-preview {
-  padding: 24px;
-  min-width: 0;
-}
 .outreach-templates.workspace-table {
   padding: 0;
 }
@@ -55,16 +30,6 @@
   padding: 3px 0;
   border-radius: 0;
   background: transparent;
-}
-.outreach-editor {
-  display: grid;
-  gap: 18px;
-}
-.outreach-toolbar,
-.outreach-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 .outreach-rich-editor {
   min-height: 240px;
@@ -86,12 +51,6 @@
   display: flex;
   align-items: center;
 }
-.outreach-chips {
-  margin-bottom: 12px;
-}
-.outreach-preview {
-  overflow-wrap: anywhere;
-}
 .outreach-message-preview {
   white-space: pre-wrap;
   line-height: 1.65;
@@ -99,48 +58,8 @@
 .outreach-message-preview > div {
   margin-bottom: 12px;
 }
-.outreach-drop-zone {
-  border: 1px dashed var(--border, #aaa);
-  border-radius: 8px;
-  padding: 16px;
-}
-.outreach-drop-zone p,
-.outreach-editor small {
-  color: var(--text-muted, #666);
-  line-height: 1.6;
-}
-.outreach-drop-zone ul {
-  list-style: none;
-  padding: 0;
-}
-.outreach-drop-zone li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: center;
-  overflow-wrap: anywhere;
-  padding: 8px 0;
-}
-.outreach-recipients .outreach-heading {
-  padding: 0;
-}
-.outreach-recipients > button {
-  margin-top: 20px;
-}
-@media (max-width: 900px) {
-  .outreach-grid {
-    grid-template-columns: 1fr;
-  }
-  .outreach-heading {
-    flex-direction: column;
-  }
-}
-
 .outreach-templates :is(th, td):first-child {
   width: 36px;
-}
-.outreach-templates .table-filter-bar > .button {
-  flex-shrink: 0;
 }
 /* Vendor-detail layout for the template workspace. */
 .outreach-detail .detail-main > section {
@@ -174,35 +93,113 @@
   padding: 0;
   background: transparent;
 }
-.outreach-detail .outreach-toolbar {
+.outreach-toolbar {
   --muted: var(--outreach-chip-background);
-  --muted-foreground: #262626;
+  --muted-foreground: #5c5c5c;
   --radius-lg: 5px;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px 3px;
+  border-radius: 15px 15px 0 0;
+  color: #5c5c5c;
+  background: white;
 }
 .outreach-toolbar [data-slot="toggle-group"] {
   gap: 0;
 }
-.outreach-toolbar [data-slot="toggle-group-item"] {
-  min-width: 30px;
-  height: 30px;
+.outreach-toolbar
+  :is(.icon-button, [data-slot="toggle-group-item"], .signature-trigger) {
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  background: transparent;
+  color: inherit;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
   padding: 6px;
-  border-radius: 5px;
-}
-.outreach-detail .outreach-toolbar [data-slot="toggle-group-item"] {
   transition: none;
 }
-.outreach-detail
-  .outreach-toolbar
-  [data-slot="toggle-group-item"][aria-pressed="true"] {
+.outreach-toolbar button svg {
+  height: 15px;
+  width: 15px;
+  flex-shrink: 0;
+}
+.outreach-toolbar
+  button:is(
+    :hover:not(:disabled),
+    [aria-pressed="true"],
+    [aria-expanded="true"]
+  ) {
+  color: #222;
   background: var(--outreach-chip-background);
-  border-radius: 5px;
-  color: #262626;
-  box-shadow: none;
+}
+.outreach-toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.outreach-toolbar button:focus-visible {
+  outline: 2px solid #666;
+  outline-offset: 1px;
+}
+.outreach-toolbar .signature-trigger {
+  margin: 0;
+  gap: 5px;
+  width: auto;
+  max-width: 145px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.outreach-toolbar .signature-trigger span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.outreach-toolbar .signature-trigger svg:last-child {
+  width: 12px;
+}
+.outreach-rich-editor a,
+.vendor-selection-preview a {
+  color: #1555a2;
+  text-decoration: underline;
+}
+.email-link-positioner {
+  z-index: 70;
+}
+.email-link-popup {
+  width: min(325px, calc(100vw - 32px));
+  padding: 0 var(--modal-space) 16px;
+  border-radius: 12px;
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow:
+    0 6px 22px #0001,
+    0 2px 6px #00000009;
+}
+.email-link-popup .modal-head {
+  padding-inline: 0;
+}
+.email-link-popup form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.email-link-popup input[type="text"] {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+  padding: 7px 9px;
+  color: #171717;
+  outline-offset: 1px;
+}
+.email-link-popup [role="alert"] {
+  color: #a21e1e;
+  margin: 6px 2px 0;
+  font-size: 12px;
 }
 .outreach-detail .outreach-rich-editor {
   border: 0;
@@ -227,14 +224,6 @@
 .outreach-rich-editor blockquote,
 .outreach-message-preview blockquote {
   margin-left: 32px;
-}
-.outreach-attachments {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-.outreach-attachments [data-slot="attachment"] {
-  background: #fafafa;
 }
 .outreach-detail .outreach-sidebar .section-head {
   position: relative;
@@ -326,13 +315,6 @@
 .outreach-header-actions .button {
   border-radius: 24px;
 }
-.outreach-drop-zone {
-  text-align: center;
-  padding: 32px 20px;
-}
-.outreach-drop-zone > svg {
-  margin: 0 auto 12px;
-}
 @media (max-width: 600px) {
   .outreach-detail .detail-grid {
     gap: 20px;
@@ -390,6 +372,7 @@
   }
 }
 
+.outreach-link-tools,
 .outreach-list-tools {
   display: inline-flex;
   align-items: center;
@@ -397,14 +380,9 @@
 }
 .outreach-toolbar-separator {
   width: 1px;
-  height: 20px;
+  height: 15px;
   background: var(--line);
   flex-shrink: 0;
-}
-.outreach-detail .outreach-toolbar .icon-button {
-  width: 30px;
-  height: 30px;
-  padding: 6px;
 }
 .outreach-detail .outreach-section-title {
   font-size: 14px;
@@ -416,22 +394,14 @@
 .outreach-detail .section-head .outreach-section-title {
   margin: 0;
 }
-.outreach-detail .outreach-preview,
-.outreach-detail .outreach-recipients,
 .outreach-detail .outreach-email-card {
   padding: 22px;
-}
-@media (max-width: 600px) {
-  .outreach-detail .outreach-toolbar {
-    gap: 8px;
-  }
 }
 
 /* Match the corresponding vendor-detail text roles. */
 .outreach-detail .outreach-rich-editor,
 .outreach-detail .outreach-message-preview,
-.outreach-detail .outreach-subject input,
-.outreach-detail .outreach-recipients > .outreach-heading p {
+.outreach-detail .outreach-subject input {
   font-size: 12px;
 }
 .outreach-detail .outreach-sidebar .outreach-section-title {
@@ -487,19 +457,33 @@
 }
 .outreach-body-card {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  overflow: hidden;
+  border-radius: 15px;
   background: white;
+  box-shadow:
+    0 2px 6px #00000006,
+    0 4px 18px #00000004;
+  container-type: inline-size;
 }
-.outreach-detail .outreach-body-card .outreach-toolbar {
-  background: #f5f5f5;
-  padding: 6px 12px;
+.outreach-body-card:focus-within {
+  border-color: #c2c2c2;
 }
-.outreach-detail .outreach-body-card .outreach-toolbar button:not(:disabled) {
-  color: #333;
-}
-.outreach-detail .outreach-body-card .outreach-toolbar button svg {
-  stroke-width: 2;
+@container (max-width: 465px) {
+  .outreach-toolbar {
+    padding: 6px 5px 2px;
+    gap: 4px;
+  }
+  .outreach-toolbar :is(.icon-button, [data-slot="toggle-group-item"]) {
+    width: 26px;
+    min-width: 26px;
+    padding: 5px;
+  }
+  .outreach-toolbar .signature-trigger span {
+    display: none;
+  }
+  .outreach-toolbar .signature-trigger {
+    padding: 4px;
+    gap: 2px;
+  }
 }
 .outreach-detail .outreach-body-card .outreach-rich-editor {
   padding: 12px;
@@ -549,4 +533,47 @@
 }
 .outreach-sidebar > .skeleton {
   margin-bottom: 18px;
+}
+
+.outreach-email-card .vendor-signature {
+  margin: 8px 12px 16px;
+}
+.outreach-skeleton-input {
+  display: block;
+  width: 100%;
+  height: 42px;
+  border-radius: 8px;
+}
+.outreach-skeleton-label {
+  display: block;
+  width: 46px;
+  height: 17px;
+}
+.outreach-skeleton-tools {
+  display: block;
+  width: 100%;
+  height: 28px;
+}
+.outreach-skeleton-title {
+  margin-bottom: 8px;
+}
+
+.outreach-page .outreach-body-card > .vendor-email-logo {
+  margin: 12px;
+}
+.outreach-page .outreach-detail .outreach-rich-editor {
+  min-height: clamp(150px, 24vh, 245px);
+}
+@media (max-width: 1150px) {
+  body:has(.outreach-page .outreach-detail) .vendor-unsaved-bar {
+    top: 60px;
+    width: max-content;
+    white-space: normal;
+  }
+  body:has(.vendor-unsaved-bar) .outreach-page .outreach-detail {
+    padding-top: 54px;
+  }
+}
+.outreach-page .outreach-field-chips button {
+  text-transform: capitalize;
 }
