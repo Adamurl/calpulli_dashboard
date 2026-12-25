@@ -1,6 +1,10 @@
+import { VendorTemplates } from "./VendorTemplates";
 import { RefreshCw } from "lucide-react";
 import { Skeleton } from "../../../shared/components/Skeleton";
-import { Modal } from "../../../shared/components/WorkspacePrimitives";
+import {
+  ErrorPopup,
+  Modal,
+} from "../../../shared/components/WorkspacePrimitives";
 import { useTemplateEditor } from "../hooks/useTemplateEditor";
 function readableKey(value: string) {
   return value
@@ -26,13 +30,28 @@ export function LiveTemplates({
     setReadyForUse,
     saving,
     saveTemplate,
+    error,
+    clearError,
     retry,
   } = useTemplateEditor(notify);
   return (
     <div className="list-page live-templates">
+      <VendorTemplates notify={notify} />
+      <ErrorPopup
+        title="Email templates"
+        message={error}
+        close={clearError}
+        retry={
+          templates.kind === "error"
+            ? () => {
+                clearError();
+                retry();
+              }
+            : undefined
+        }
+      />
       {templates.kind === "error" ? (
-        <section className="card data-error" role="alert">
-          <p>{templates.message}</p>
+        <section className="card data-error">
           <button className="button" onClick={retry}>
             <RefreshCw size={14} /> Try again
           </button>

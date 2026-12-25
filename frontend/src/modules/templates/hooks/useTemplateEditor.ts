@@ -20,6 +20,7 @@ export function useTemplateEditor(notify: (message: string) => void) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [readyForUse, setReadyForUse] = useState(false);
+  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -34,8 +35,10 @@ export function useTemplateEditor(notify: (message: string) => void) {
         setVariables(catalog);
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
+          setError(errorMessage(error));
           setTemplates({ kind: "error", message: errorMessage(error) });
+        }
       });
     return () => controller.abort();
   }, [attempt]);
@@ -62,7 +65,7 @@ export function useTemplateEditor(notify: (message: string) => void) {
       setSelected(null);
       notify("Template saved.");
     } catch (error) {
-      notify(errorMessage(error));
+      setError(errorMessage(error));
     } finally {
       setSaving(false);
     }
@@ -80,6 +83,8 @@ export function useTemplateEditor(notify: (message: string) => void) {
     setReadyForUse,
     saving,
     saveTemplate,
+    error,
+    clearError: () => setError(""),
     retry: () => setAttempt((value) => value + 1),
   };
 }

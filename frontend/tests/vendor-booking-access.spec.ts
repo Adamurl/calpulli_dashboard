@@ -52,3 +52,47 @@ test("staff authorizes verified spots before sending a selection email", async (
   );
   expect(revoked).toBe(true);
 });
+
+test("Templates lists tagged vendor messages and saves copy and signature", async ({
+  page,
+}) => {
+  await page.goto("/tests/live-fixture.html?path=/presentations/templates");
+  const section = page.getByRole("region", { name: "Vendor email templates" });
+  await expect(section.getByText("Vendors", { exact: true })).toHaveCount(7);
+  await section
+    .getByRole("button", { name: "Spot selection invitation" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Spot selection invitation",
+  });
+  await dialog.getByLabel("Subject").fill("Select your space");
+  const message = dialog.getByRole("textbox", { name: "Message" });
+  await message.fill("Welcome");
+  await dialog.getByRole("button", { name: "Save template" }).click();
+  const popup = page.getByRole("dialog", { name: "Could not save template" });
+  await expect(popup).toContainText("selection_link");
+  await popup.getByRole("button", { name: "Dismiss" }).click();
+  await expect(message).toHaveText("Welcome");
+  await message.fill("Use {selection_link}");
+  await dialog.getByRole("button", { name: "Signature: Calpulli" }).click();
+  await page.getByRole("menuitem", { name: "Adriana Villa" }).click();
+  await dialog.getByRole("button", { name: "Save template" }).click();
+  await expect(dialog).toHaveCount(0);
+  await section
+    .getByRole("button", { name: "Spot selection invitation" })
+    .click();
+  await expect(dialog.getByLabel("Subject")).toHaveValue("Select your space");
+  await expect(message).toHaveText("Use {selection_link}");
+  await expect(
+    dialog.getByRole("button", { name: "Signature: Adriana Villa" }),
+  ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Signature: Adriana Villa" })
+    .click();
+  await page.getByRole("menuitem", { name: "New signature" }).click();
+  const edit = page.getByRole("dialog", { name: "New signature" });
+  await edit.getByLabel("Signature label").fill("Parking team");
+  await edit.getByLabel("Name", { exact: true }).fill("Alex");
+  await edit.getByRole("button", { name: "Save signature" }).click();
+  await expect(dialog.getByText("Alex", { exact: true })).toBeVisible();
+});

@@ -263,10 +263,7 @@ export function LiveWorkspace({
               {!detail && page === "Templates" ? (
                 <div className="templates-heading">
                   <h1>Email templates</h1>
-                  <p>
-                    Edit the reusable messages staff can choose for each
-                    presentation.
-                  </p>
+                  <p>Manage vendor and presentation emails.</p>
                 </div>
               ) : page === "Home" || page === "MNY" ? (
                 <h1 className="sr-only">
