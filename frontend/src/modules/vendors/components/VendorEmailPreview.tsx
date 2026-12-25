@@ -12,6 +12,7 @@ export function VendorEmailPreview({
   email,
   draft,
   files = [],
+  showTitle = true,
 }: {
   email: string | null;
   draft: {
@@ -21,13 +22,14 @@ export function VendorEmailPreview({
     attachment_names?: string[];
   };
   files?: TemplateFile[];
+  showTitle?: boolean;
 }) {
   const names = files.length
     ? files.map((file) => file.name)
     : (draft.attachment_names ?? []);
   return (
     <>
-      <h3 className="vendor-preview-title">Email preview</h3>
+      {showTitle && <h3 className="vendor-preview-title">Email preview</h3>}
       <div
         className="vendor-selection-preview"
         role="group"

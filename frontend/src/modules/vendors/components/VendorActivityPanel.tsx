@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { VendorEmailPreview } from "./VendorEmailPreview";
+import { vendorDraftSchema } from "./VendorEmailBranding";
 import { fetchVendorEvents } from "../api/vendorEvents";
 import type { VendorEvent } from "../api/vendorEvents";
 import { errorMessage } from "../../presentations/api/presentationApi";
@@ -10,6 +12,44 @@ import {
   ErrorPopup,
   Modal,
 } from "../../../shared/components/WorkspacePrimitives";
+const sentPreviewSchema = vendorDraftSchema.pick({
+  body_html: true,
+  signature: true,
+  attachment_names: true,
+});
+
+function SentEmail({ details }: Pick<VendorEvent, "details">) {
+  const preview = sentPreviewSchema.safeParse(details.preview);
+  if (preview.success) {
+    return (
+      <VendorEmailPreview
+        email={String(details.recipient ?? "")}
+        draft={{ ...preview.data, subject: String(details.subject ?? "") }}
+        showTitle={false}
+      />
+    );
+  }
+  if (typeof details.body_text === "string") {
+    return (
+      <div className="vendor-selection-preview">
+        <p>
+          <strong>To:</strong> {String(details.recipient ?? "")}
+        </p>
+        <p>
+          <strong>Subject:</strong> {String(details.subject ?? "")}
+        </p>
+        <p style={{ whiteSpace: "pre-wrap" }}>{details.body_text}</p>
+      </div>
+    );
+  }
+  return (
+    <p>
+      This email was sent before its contents were saved. Check the sender’s
+      Sent folder to view it.
+    </p>
+  );
+}
+
 export function VendorActivityPanel({
   vendorId,
   eventYear,
@@ -300,28 +340,9 @@ export function VendorActivityPanel({
         )}
       </section>
       {selectedEmail && (
-        <Modal title="Sent email" close={() => setSelectedEmail(null)}>
-          <div className="composer-body">
-            {typeof selectedEmail.details.body_text === "string" ? (
-              <>
-                <p>
-                  <strong>To:</strong>{" "}
-                  {String(selectedEmail.details.recipient ?? "")}
-                </p>
-                <p>
-                  <strong>Subject:</strong>{" "}
-                  {String(selectedEmail.details.subject ?? "")}
-                </p>
-                <p style={{ whiteSpace: "pre-wrap" }}>
-                  {String(selectedEmail.details.body_text)}
-                </p>
-              </>
-            ) : (
-              <p>
-                This email was sent before its contents were saved. Check the
-                sender’s Sent folder to view it.
-              </p>
-            )}
+        <Modal title="Sent email" wide close={() => setSelectedEmail(null)}>
+          <div className="vendor-access-form">
+            <SentEmail details={selectedEmail.details} />
           </div>
         </Modal>
       )}

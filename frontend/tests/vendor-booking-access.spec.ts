@@ -457,3 +457,73 @@ test("booking authorization is separate from email delivery in vendor activity",
   ).toBeVisible();
   await expect(page.getByText("Spot selection email sent")).toHaveCount(0);
 });
+
+test("sent history matches the preview size and shows the saved signature once", async ({
+  page,
+}) => {
+  await openVendor(page);
+  await page.getByRole("button", { name: "Send selection email" }).click();
+  const card = page.getByRole("group", { name: "Email preview" });
+  await expect(card).toBeVisible();
+  const width = await card.evaluate((el) => el.clientWidth);
+  const font = await card.evaluate((el) => getComputedStyle(el).fontSize);
+  await page.keyboard.press("Escape");
+  await page.route("**/mny/vendors/*/events?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            vendor_id: "44444444-4444-4444-8444-444444444444",
+            event_year: 2026,
+            occurred_at: "2026-12-24T23:15:48Z",
+            actor_id: null,
+            actor_kind: "staff",
+            kind: "email_sent",
+            details: {
+              recipient: "test@example.org",
+              subject: "Pick a spot",
+              body_text: "Plain copy",
+              preview: {
+                body_html:
+                  "<p>Hello <strong>Alex</strong></p><p>[Private selection link omitted]</p>",
+                signature: {
+                  logo: true,
+                  name: "",
+                  role: "Saved team",
+                  phone: "",
+                  email: "vendors@example.org",
+                  website: "example.org",
+                },
+                attachment_names: ["guide.pdf"],
+              },
+            },
+          },
+        ],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      },
+    }),
+  );
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("vendor-events-changed")),
+  );
+  await page
+    .getByRole("article")
+    .filter({ hasText: "Vendor email sent" })
+    .getByRole("button", { name: "View email" })
+    .click();
+  await expect(card).toBeVisible();
+  await expect(card).toHaveCSS("font-size", font);
+  expect(await card.evaluate((el) => el.clientWidth)).toBe(width);
+  await expect(
+    card.getByRole("img", { name: "Calpulli Tonalehqueh" }),
+  ).toBeVisible();
+  await expect(card.locator("em")).toHaveText("Saved team");
+  await expect(card.locator("strong").last()).toHaveText("Alex");
+  await expect(card).not.toContainText("Plain copy");
+  await expect(page.getByRole("group", { name: "Attachments" })).toContainText(
+    "guide.pdf",
+  );
+});
