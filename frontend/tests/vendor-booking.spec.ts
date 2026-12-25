@@ -511,3 +511,37 @@ test("countdown moves into the header after scrolling past it", async ({
     await expect(page.getByRole("timer")).toHaveCount(1);
   }
 });
+
+test("stacked notifications stay centered and fit each message", async ({
+  page,
+}) => {
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto("/vendor-spots/preview");
+    const show = async (name: string) => {
+      await page.getByText("Preview controls").click();
+      await page
+        .getByRole("navigation", { name: "Preview notifications" })
+        .getByRole("button", { name, exact: true })
+        .click();
+    };
+    await show("Reservation saved");
+    const short = page
+      .locator(".workspace-toast")
+      .filter({ hasText: "Reservation saved." });
+    const original = (await short.boundingBox())!;
+    await show("Too many attempts");
+    const long = page
+      .locator(".workspace-toast")
+      .filter({ hasText: "Please wait" });
+    await expect(long).toBeVisible();
+    const smaller = (await short.boundingBox())!;
+    const larger = (await long.boundingBox())!;
+    expect(smaller.width).toBe(original.width);
+    expect(smaller.width).toBeLessThan(larger.width);
+    for (const box of [smaller, larger]) {
+      expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0);
+      expect(box.width).toBeLessThanOrEqual(width - 24);
+    }
+  }
+});

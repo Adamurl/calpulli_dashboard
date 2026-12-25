@@ -6014,11 +6014,15 @@ input[type="checkbox"]:indeterminate::after {
   left: 50%;
   transform: translateX(-50%);
   display: grid;
+  justify-items: center;
+  width: max-content;
   gap: 8px;
   max-width: calc(100vw - 24px);
   z-index: 10000;
 }
 .workspace-toast {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   min-height: 44px;
 }
 .workspace-toast-error {
@@ -6026,6 +6030,7 @@ input[type="checkbox"]:indeterminate::after {
   border-color: #222;
 }
 .workspace-toast-icon {
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   width: 22px;
@@ -6040,6 +6045,7 @@ input[type="checkbox"]:indeterminate::after {
   transition: opacity 150ms ease;
 }
 .workspace-toast .icon-button {
+  flex-shrink: 0;
   color: white;
 }
 @keyframes vendor-toast-in {
