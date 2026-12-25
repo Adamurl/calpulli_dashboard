@@ -297,9 +297,6 @@ def test_email_code_expiry_and_revoked_session(booking_data, database_url, monke
             messages.append(message)
 
     monkeypatch.setattr(
-        "app.modules.mny.booking_access.ready_provider", lambda request: FakeProvider()
-    )
-    monkeypatch.setattr(
         "app.modules.mny.booking_access.ready_code_provider", lambda request: FakeProvider()
     )
     app = create_app(
@@ -406,9 +403,6 @@ def test_email_code_attempts_are_limited(booking_data, database_url, monkeypatch
             messages.append(message)
 
     monkeypatch.setattr(
-        "app.modules.mny.booking_access.ready_provider", lambda request: FakeProvider()
-    )
-    monkeypatch.setattr(
         "app.modules.mny.booking_access.ready_code_provider", lambda request: FakeProvider()
     )
     app = create_app(
@@ -439,13 +433,18 @@ def test_staff_invites_vendor_who_verifies_and_books(
     engine, year, ids, spots = booking_data
     messages = []
 
-    class FakeProvider:
+    codes = []
+
+    class FakeGmail:
+        provider_name = "gmail"
+
         def send_email(self, message):
             messages.append(message)
 
-    monkeypatch.setattr(
-        "app.modules.mny.booking_access.ready_provider", lambda request: FakeProvider()
-    )
+    class FakeProvider:
+        def send_email(self, message):
+            codes.append(message)
+
     monkeypatch.setattr(
         "app.modules.mny.booking_access.ready_code_provider", lambda request: FakeProvider()
     )
@@ -455,12 +454,14 @@ def test_staff_invites_vendor_who_verifies_and_books(
             database_url=database_url,
             app_env="test",
             email_test_mode=False,
+            gmail_sender_email="vendors@aztecadancers.com",
             booking_code_secret="fictional-secret-that-is-at-least-32-characters",
             booking_public_origin="https://vendors.example.org",
             **staff_auth("staff-token"),
         )
     )
     with TestClient(app) as client:
+        app.state.gmail_provider = FakeGmail()
         staff_headers = {"Authorization": "Bearer staff-token"}
         staff_url = f"{API}/staff/{ids[0]}"
         assert (
@@ -503,7 +504,8 @@ def test_staff_invites_vendor_who_verifies_and_books(
         )
         assert len(messages) == 1
         assert client.post(f"{API}/code", json={"token": token}).status_code == 200
-        code = re.search(r"\b\d{6}\b", messages[-1].body_text).group()
+        assert len(messages) == len(codes) == 1
+        code = re.search(r"\b\d{6}\b", codes[0].body_text).group()
         verified = client.post(f"{API}/verify", json={"token": token, "code": code})
         assert verified.status_code == 200
         headers = {"Authorization": f"Bearer {verified.json()['session_token']}"}
@@ -540,6 +542,8 @@ def test_staff_invites_vendor_who_verifies_and_books(
             ).status_code
             == 200
         )
+        assert len(messages) == 2 and len(codes) == 1
+        assert "Confirmation #" in messages[1].body_text
         with Session(engine) as session:
             assert session.get(VendorSpot, (year, spots[0], ids[0])) is not None
 
@@ -567,12 +571,11 @@ def test_test_mode_cannot_send_for_a_real_event(
         )
 
     class FakeProvider:
+        provider_name = "gmail"
+
         def send_email(self, message):
             pytest.fail("Test-mode request must not send for a real event")
 
-    monkeypatch.setattr(
-        "app.modules.mny.booking_access.ready_provider", lambda request: FakeProvider()
-    )
     monkeypatch.setattr(
         "app.modules.mny.booking_access.ready_code_provider", lambda request: FakeProvider()
     )
@@ -582,6 +585,7 @@ def test_test_mode_cannot_send_for_a_real_event(
             database_url=database_url,
             app_env="test",
             email_test_mode=True,
+            gmail_sender_email="vendors@aztecadancers.com",
             resend_booking_test_recipient="vendor@example.org",
             booking_code_secret="fictional-secret-that-is-at-least-32-characters",
             booking_public_origin="https://vendors.example.org",
@@ -589,6 +593,7 @@ def test_test_mode_cannot_send_for_a_real_event(
         )
     )
     with TestClient(app) as client:
+        app.state.gmail_provider = FakeProvider()
         assert client.post(f"{API}/code", json={"token": token}).status_code == 403
         assert (
             client.post(
@@ -623,9 +628,6 @@ def test_test_mode_sends_only_to_configured_test_vendor(
         def send_email(self, message):
             captured.append(message)
 
-    monkeypatch.setattr(
-        "app.modules.mny.booking_access.ready_provider", lambda request: FakeProvider()
-    )
     monkeypatch.setattr(
         "app.modules.mny.booking_access.ready_code_provider", lambda request: FakeProvider()
     )

@@ -13,7 +13,7 @@ from app.core.email_attachments import Attachment
 from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.integrations.resend import ResendVerificationProvider
 from app.main import create_app
-from app.modules.mny.booking_access import authorize_booking_delivery, ready_provider
+from app.modules.mny.booking_access import authorize_booking_delivery, ready_code_provider
 from app.modules.mny.vendor_branding import LOGO
 from tests.conftest import UNAVAILABLE_URL
 
@@ -67,7 +67,7 @@ def test_resend_sends_only_to_the_requested_recipient(monkeypatch):
     assert b64decode(attachment["content"]) == LOGO.data
 
 
-def test_booking_invitations_use_resend_without_a_gmail_provider():
+def test_verification_codes_use_resend_without_a_gmail_provider():
     settings = Settings(
         _env_file=None,
         database_url=UNAVAILABLE_URL,
@@ -77,7 +77,7 @@ def test_booking_invitations_use_resend_without_a_gmail_provider():
     )
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings)))
 
-    assert isinstance(ready_provider(request), ResendVerificationProvider)
+    assert isinstance(ready_code_provider(request), ResendVerificationProvider)
 
 
 @pytest.mark.parametrize(

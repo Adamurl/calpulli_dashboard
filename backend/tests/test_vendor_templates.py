@@ -111,13 +111,15 @@ def test_saved_vendor_templates_require_staff_and_render_current_revision(pg_ses
 
 
 @pytest.mark.integration
-def test_invitation_uses_reviewed_template(pg_session, staff_auth, monkeypatch):
+def test_invitation_uses_reviewed_template(pg_session, staff_auth):
     app = outreach_app(
         staff_auth,
         booking_public_origin="https://vendors.example.org",
         booking_code_secret="a" * 32,
         email_test_mode=True,
         resend_booking_test_recipient="test@example.org",
+        gmail_sender_email="vendors@aztecadancers.com",
+        email_test_recipient="test@example.org",
     )
     record = vendor(year=9999, email="test@example.org")
     record.source = "form_csv"
@@ -128,11 +130,10 @@ def test_invitation_uses_reviewed_template(pg_session, staff_auth, monkeypatch):
     pg_session.flush()
     factory = sessionmaker(bind=pg_session.connection(), join_transaction_mode="create_savepoint")
     captured = []
-    monkeypatch.setattr(
-        "app.modules.mny.booking_access.ready_provider",
-        lambda request: SimpleNamespace(send_email=captured.append),
-    )
     with TestClient(app, headers=HEADERS) as client:
+        app.state.gmail_provider = SimpleNamespace(
+            provider_name="gmail", send_email=captured.append
+        )
         app.state.session_factory = factory
         edit = {
             "revision": 0,
@@ -151,9 +152,16 @@ def test_invitation_uses_reviewed_template(pg_session, staff_auth, monkeypatch):
         assert "[Private selection link]" in preview["body_html"]
         invite = path + "/invite?event_year=9999"
         request = {"request_id": str(uuid4()), "template_revision": 0}
+        app.state.settings.gmail_sender_email = "other@example.org"
+        assert client.post(invite, json=request).status_code == 503
+        app.state.settings.gmail_sender_email = "vendors@aztecadancers.com"
         assert client.post(invite, json=request).status_code == 409
         assert not captured
         request["template_revision"] = preview["revision"]
+        app.state.settings.email_test_recipient = "other@example.org"
+        assert client.post(invite, json=request).status_code == 403
+        assert not captured
+        app.state.settings.email_test_recipient = "test@example.org"
         assert client.post(invite, json=request).json() == {"status": "sent"}
         (message,) = captured
         assert message.subject == "[TEST] Reserve a space"
@@ -187,16 +195,13 @@ def test_invitation_uses_reviewed_template(pg_session, staff_auth, monkeypatch):
         assert client.get(path + "?event_year=9999").json()["preview"] == preview
 
         def reject(message):
-            raise ProviderError("resend_auth", "private detail", False)
+            raise ProviderError("gmail_permission_denied", "private detail", False)
 
-        monkeypatch.setattr(
-            "app.modules.mny.booking_access.ready_provider",
-            lambda request: SimpleNamespace(send_email=reject),
-        )
+        app.state.gmail_provider.send_email = reject
         request["request_id"] = str(uuid4())
         assert client.post(invite, json=request).json() == {
             "status": "failed",
-            "error_code": "resend_auth",
+            "error_code": "gmail_permission_denied",
         }
 
 

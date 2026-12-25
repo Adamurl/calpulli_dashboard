@@ -99,8 +99,14 @@ def code_digest(request: Request, invitation_id: UUID, code: str) -> str:
     return hmac.new(secret(request), f"{invitation_id}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
-def ready_provider(request: Request):
-    return ready_code_provider(request)
+def booking_gmail(request: Request):
+    settings = request.app.state.settings
+    provider = request.app.state.gmail_provider
+    if (settings.gmail_sender_email or "").casefold() != "vendors@aztecadancers.com" or getattr(
+        provider, "provider_name", None
+    ) != "gmail":
+        raise HTTPException(503, "Vendor Gmail unavailable")
+    return provider
 
 
 def ready_code_provider(request: Request):
@@ -136,6 +142,16 @@ def authorize_booking_delivery(request: Request, event_year: int, email: str) ->
     ):
         raise HTTPException(403, "Booking test delivery unavailable")
     return True
+
+
+def check_gmail_recipient(request: Request, email: str) -> None:
+    settings = request.app.state.settings
+    if (
+        settings.email_test_mode
+        and not settings.email_allow_custom_test_recipients
+        and (settings.email_test_recipient or "").strip().casefold() != email.casefold()
+    ):
+        raise HTTPException(403, "Booking test delivery unavailable")
 
 
 def send(
@@ -404,7 +420,7 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
     try:
         base = origin(request)
         secret(request)
-        provider = ready_provider(request)
+        provider = booking_gmail(request)
     except HTTPException as exc:
         if exc.status_code != 503:
             raise
@@ -468,6 +484,7 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
         if vendor.authorized_spots <= 0 or not valid_recipient(email):
             raise HTTPException(409, "Vendor is not eligible")
         is_test = authorize_booking_delivery(request, event_year, email)
+        check_gmail_recipient(request, email)
         session.execute(
             update(BookingInvitation)
             .where(
@@ -541,11 +558,10 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
     except Exception:
         return {"status": "uncertain"}
     if status == "failed" and reason in (
-        "resend_auth",
-        "resend_limit",
-        "resend_sender",
-        "resend_forbidden",
-        "resend_request",
+        "gmail_permission_denied",
+        "gmail_rate_limited",
+        "gmail_unavailable",
+        "email_configuration",
     ):
         return {"status": status, "error_code": reason}
     return {"status": status}
@@ -733,41 +749,32 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
             template = read_template(session, "receipt")
             vendor_name = vendor.business_name or "Vendor"
             contact_name = vendor.contact_name
-        settings = request.app.state.settings
         status = "failed"
         try:
             is_test = authorize_booking_delivery(request, year, email)
+            check_gmail_recipient(request, email)
+            provider = booking_gmail(request)
         except HTTPException:
             pass
         else:
-            provider = request.app.state.gmail_provider
-            if (
-                (settings.gmail_sender_email or "").casefold() == "vendors@aztecadancers.com"
-                and getattr(provider, "provider_name", None) == "gmail"
-                and (
-                    not settings.email_test_mode
-                    or settings.email_allow_custom_test_recipients
-                    or (settings.email_test_recipient or "").strip().casefold() == email.casefold()
-                )
-            ):
-                subject = ("[TEST] " if is_test else "") + template.subject
-                event_name = "the test workspace" if is_test else f"Mexica New Year {year}"
-                status, _ = send(
-                    provider,
-                    email,
-                    "",
-                    subject,
-                    receipt_body(
-                        event_name,
-                        spots,
-                        template,
-                        confirmation_number=number,
-                        vendor_name=vendor_name,
-                        contact_name=contact_name,
-                    ),
-                    f"<{event_id.hex}@calpulli.invalid>",
+            subject = ("[TEST] " if is_test else "") + template.subject
+            event_name = "the test workspace" if is_test else f"Mexica New Year {year}"
+            status, _ = send(
+                provider,
+                email,
+                "",
+                subject,
+                receipt_body(
+                    event_name,
+                    spots,
                     template,
-                )
+                    confirmation_number=number,
+                    vendor_name=vendor_name,
+                    contact_name=contact_name,
+                ),
+                f"<{event_id.hex}@calpulli.invalid>",
+                template,
+            )
         with request.app.state.session_factory.begin() as session:
             event = session.get(VendorEvent, event_id)
             if event is not None:
