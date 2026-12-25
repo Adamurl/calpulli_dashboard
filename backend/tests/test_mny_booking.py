@@ -492,7 +492,9 @@ def test_staff_invites_vendor_who_verifies_and_books(
             )
             assert event is not None
             assert "[Private selection link omitted]" in event.details["body_text"]
-            assert token not in event.details["body_text"]
+            assert token not in str(event.details)
+            assert event.details["preview"]["signature"]["logo"] is True
+            assert "[Private selection link omitted]" in event.details["preview"]["body_html"]
         assert (
             client.post(
                 staff_url + "/invite",

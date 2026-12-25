@@ -19,6 +19,7 @@ from app.modules.mny.booking_email import read_template
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach_rendering import canonical_markup, plain_text
 from app.modules.mny.outreach_worker import live_provider_ready
+from app.modules.mny.sent_email import sent_preview
 from app.modules.mny.stage import VendorStage, vendor_stage
 from app.modules.mny.vendor_branding import Signature, vendor_body
 from app.modules.mny.vendor_events import add_vendor_event
@@ -209,6 +210,7 @@ def send_vendor_email(
                         {
                             "subject": payload.subject,
                             "body_text": body.text,
+                            "preview": sent_preview(payload.body_html, signature, attachments),
                             "recipient": payload.recipient,
                         }
                         if status == "sent"

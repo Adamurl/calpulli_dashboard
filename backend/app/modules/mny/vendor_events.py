@@ -12,6 +12,7 @@ from app.core.security import require_staff_access
 from app.db.session import get_session
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach_job_models import VendorEvent
+from app.modules.mny.sent_email import legacy_preview
 
 events_router = APIRouter(
     prefix="/mny/vendors", tags=["mny"], dependencies=[Depends(require_staff_access)]
@@ -61,6 +62,14 @@ class VendorEventRead(BaseModel):
     details: dict[str, Any]
 
 
+def _event_read(event: VendorEvent, vendor: VendorApplication) -> VendorEventRead:
+    item = VendorEventRead.model_validate(event)
+    text = item.details.get("body_text")
+    if item.kind == "email_sent" and isinstance(text, str) and "preview" not in item.details:
+        item.details["preview"] = legacy_preview(text, item.details.get("purpose"), vendor)
+    return item
+
+
 @events_router.get("/{vendor_id}/events")
 def list_vendor_events(
     vendor_id: UUID,
@@ -73,7 +82,11 @@ def list_vendor_events(
         vendor = session.get(VendorApplication, vendor_id)
         if vendor is None or vendor.event_year != event_year:
             raise HTTPException(404, "Vendor not found")
-        criteria = (VendorEvent.vendor_id == vendor_id, VendorEvent.event_year == event_year)
+        criteria = (
+            VendorEvent.vendor_id == vendor_id,
+            VendorEvent.event_year == event_year,
+            VendorEvent.details["archived_at"].astext.is_(None),
+        )
         total = session.scalar(select(func.count()).select_from(VendorEvent).where(*criteria))
         events = session.scalars(
             select(VendorEvent)
@@ -83,7 +96,7 @@ def list_vendor_events(
             .offset(offset)
         ).all()
         return {
-            "items": [VendorEventRead.model_validate(event) for event in events],
+            "items": [_event_read(event, vendor) for event in events],
             "total": total or 0,
             "limit": limit,
             "offset": offset,

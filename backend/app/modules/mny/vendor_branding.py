@@ -64,12 +64,14 @@ class VendorBody:
     text: str
     html: str
     logo: InlinePng | None
+    content_html: str
 
 
 def vendor_body(
     text: str, html: str, signature: Signature | None = DEFAULT_SIGNATURE
 ) -> VendorBody:
     """Wrap canonicalized message HTML and build plain text from the same fields."""
+    content_html = html
     logo = None
     if signature:
         lines = []
@@ -107,10 +109,11 @@ def vendor_body(
         '<div style="background:#fff;color:#171717;font:16px/1.5 Arial,sans-serif;'
         f'max-width:600px;padding:16px">{html}</div>',
         logo,
+        content_html,
     )
 
 
 def verification_message(text: str, html: str, signature: Signature | None) -> VendorBody:
     footer = signature.model_copy(update={"logo": False}) if signature else None
     body = vendor_body(text + "\n\n" + CONTACT["organization"], LOGO_HTML + html, footer)
-    return VendorBody(body.text, body.html, LOGO)
+    return VendorBody(body.text, body.html, LOGO, body.content_html)

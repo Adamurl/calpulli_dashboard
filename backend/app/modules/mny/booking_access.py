@@ -32,6 +32,7 @@ from app.modules.mny.booking_email import (
     verification_body,
 )
 from app.modules.mny.models import VendorApplication
+from app.modules.mny.sent_email import sent_preview
 from app.modules.mny.stage import VendorStage, vendor_stage
 from app.modules.mny.vendor_branding import VendorBody
 from app.modules.mny.vendor_events import add_vendor_event
@@ -512,6 +513,15 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
         name = vendor.contact_name or ""
     url = f"{base}/vendor-spots#{token}"
     subject, body = render_booking_invitation(name, url, is_test=is_test, template=template)
+    _, preview_html = draft(
+        template,
+        {
+            "contact_name": contact_label(name),
+            "selection_link": "[Private selection link omitted]",
+        },
+    )
+    if is_test:
+        preview_html = "<p>This is a test invitation.</p>" + preview_html
     status, reason = send(
         provider,
         email,
@@ -544,6 +554,9 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
                         **(
                             {
                                 "subject": subject,
+                                "preview": sent_preview(
+                                    preview_html, template.signature, template.attachments
+                                ),
                                 "body_text": body.text.replace(
                                     url, "[Private selection link omitted]"
                                 ),
@@ -759,19 +772,20 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
         else:
             subject = ("[TEST] " if is_test else "") + template.subject
             event_name = "the test workspace" if is_test else f"Mexica New Year {year}"
+            body = receipt_body(
+                event_name,
+                spots,
+                template,
+                confirmation_number=number,
+                vendor_name=vendor_name,
+                contact_name=contact_name,
+            )
             status, _ = send(
                 provider,
                 email,
                 "",
                 subject,
-                receipt_body(
-                    event_name,
-                    spots,
-                    template,
-                    confirmation_number=number,
-                    vendor_name=vendor_name,
-                    contact_name=contact_name,
-                ),
+                body,
                 f"<{event_id.hex}@calpulli.invalid>",
                 template,
             )
@@ -779,6 +793,16 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
             event = session.get(VendorEvent, event_id)
             if event is not None:
                 event.kind = f"email_{status}"
+                if status == "sent":
+                    event.details = {
+                        **event.details,
+                        "recipient": email,
+                        "subject": subject,
+                        "body_text": body.text,
+                        "preview": sent_preview(
+                            body.content_html, template.signature, template.attachments
+                        ),
+                    }
         return {"status": "confirmed", "email_status": status, "confirmation_number": number}
     except BookingError:
         raise HTTPException(409, "Unable to confirm selected spots") from None

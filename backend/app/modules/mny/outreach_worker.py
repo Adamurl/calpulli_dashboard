@@ -24,6 +24,7 @@ from app.modules.mny.outreach import (
 from app.modules.mny.outreach_job_models import OutreachDelivery, OutreachJob
 from app.modules.mny.outreach_jobs import campaign_lock
 from app.modules.mny.outreach_rendering import render_template
+from app.modules.mny.sent_email import sent_preview
 from app.modules.mny.vendor_events import add_vendor_event
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,7 @@ class ClaimedDelivery:
     id: UUID
     message: OutgoingEmail
     attempt: int
+    preview: dict
 
 
 def live_provider_ready(settings: Settings, provider: EmailProvider) -> bool:
@@ -84,7 +86,7 @@ def finish_delivery(
     *,
     error_code: str | None = None,
     provider_message_id: str | None = None,
-    message: OutgoingEmail | None = None,
+    claim: ClaimedDelivery | None = None,
 ) -> None:
     item.status = status
     item.updated_at = now
@@ -108,11 +110,12 @@ def finish_delivery(
                 **event_details(item, job),
                 **(
                     {
-                        "recipient": message.recipient_email,
-                        "subject": message.subject,
-                        "body_text": message.body_text,
+                        "recipient": claim.message.recipient_email,
+                        "subject": claim.message.subject,
+                        "body_text": claim.message.body_text,
+                        "preview": claim.preview,
                     }
-                    if status == "sent" and message
+                    if status == "sent" and claim
                     else {}
                 ),
             },
@@ -198,7 +201,12 @@ def claim_delivery(session: Session, now: datetime) -> ClaimedDelivery | None:
         body_html=message.body_html,
         message_id=item.message_id,
     )
-    return ClaimedDelivery(item.id, options.apply(outgoing), item.attempts)
+    return ClaimedDelivery(
+        item.id,
+        options.apply(outgoing),
+        item.attempts,
+        sent_preview(message.body_html, options.signature, options.attachments),
+    )
 
 
 def run_once(
@@ -257,7 +265,7 @@ def run_once(
                 datetime.now(UTC) if now is None else timestamp,
                 error_code=error_code,
                 provider_message_id=provider_message_id,
-                message=claim.message,
+                claim=claim,
             )
             if status == "queued":
                 item.next_attempt_at = timestamp + timedelta(seconds=30 * 2 ** (claim.attempt - 1))

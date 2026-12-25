@@ -257,3 +257,10 @@ def test_approval_files_are_reviewed_bounded_and_sent_once(pg_session, staff_aut
         assert [item.model_dump() for item in message.attachments] == [PDF, extra]
         removed = client.put(path, json=edit | {"revision": 1, "attachments": []}).json()
         assert removed["attachments"] == [] and removed["revision"] == 2
+        history = client.get(f"/api/v1/mny/vendors/{record.id}/events?event_year=2026").json()
+        preview = history["items"][0]["details"]["preview"]
+        assert preview == {
+            "body_html": draft["body_html"],
+            "signature": draft["signature"],
+            "attachment_names": [PDF["name"], extra["name"]],
+        }

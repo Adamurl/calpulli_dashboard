@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.core.config import Settings
 from app.db.session import get_session
 from app.main import create_app
+from app.modules.mny.booking_email import render_booking_invitation
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach_job_models import VendorEvent
 from app.modules.mny.vendor_events import add_vendor_event
@@ -164,3 +165,44 @@ def test_imported_application_event_has_explicit_actor_and_dedupes(pg_session):
     assert len(events) == 1
     assert events[0].actor_id is None
     assert events[0].actor_kind == "import"
+
+
+@pytest.mark.integration
+def test_history_restores_known_signature_and_excludes_archived_attempts(pg_session, event_client):
+    vendor = seed(pg_session)
+    _, body = render_booking_invitation(vendor.contact_name, "[Private selection link omitted]")
+    for kind in ("email_failed", "booking_invitation_issued"):
+        add_vendor_event(
+            pg_session,
+            vendor,
+            kind,
+            actor_id=STAFF_ID,
+            details={"archived_at": "2026-12-25T00:00:00Z"},
+        )
+    add_vendor_event(
+        pg_session,
+        vendor,
+        "email_sent",
+        actor_id=STAFF_ID,
+        details={
+            "purpose": "spot_selection",
+            "body_text": body.text,
+        },
+    )
+    add_vendor_event(
+        pg_session,
+        vendor,
+        "email_sent",
+        actor_id=STAFF_ID,
+        details={"body_text": "<script>bad</script>"},
+    )
+    pg_session.commit()
+    page = event_client.get(
+        f"/api/v1/mny/vendors/{vendor.id}/events?event_year=2027", headers=HEADERS
+    ).json()
+    assert page["total"] == len(page["items"]) == 2
+    custom, selection = [item["details"]["preview"] for item in page["items"]]
+    assert custom["signature"] is None and "&lt;script&gt;" in custom["body_html"]
+    assert selection["signature"]["logo"] is True
+    assert "<ol>" in selection["body_html"]
+    assert "Calpulli Tonalehqueh" not in selection["body_html"]
