@@ -20,7 +20,7 @@ from app.core.reporting import MAX_REPORTING_DAYS, REPORTING_ZONE
 from app.core.security import require_staff_access
 from app.db.session import get_session
 from app.modules.mny.booking_access_models import BookingInvitation
-from app.modules.mny.booking_models import BookingAllocation, BookingEntitlement
+from app.modules.mny.booking_models import BookingAllocation
 from app.modules.mny.categories import VENDOR_CATEGORIES, validate_category
 from app.modules.mny.legacy import LegacyVendorFacts, requested_spot_count
 from app.modules.mny.models import VendorApplication
@@ -585,7 +585,9 @@ def reset_test_vendor(
         if assigned is not None:
             raise HTTPException(409, "Clear existing spot assignments before resetting")
         session.execute(delete(BookingInvitation).where(BookingInvitation.vendor_id == vendor_id))
-        session.execute(delete(BookingEntitlement).where(BookingEntitlement.vendor_id == vendor_id))
+        record.authorized_spots = 0
+        record.spots_authorized_at = None
+        record.spots_authorized_by = None
         session.execute(delete(VendorEvent).where(VendorEvent.vendor_id == vendor_id))
         responses = dict(record.responses)
         responses.pop("individual_email_sends", None)

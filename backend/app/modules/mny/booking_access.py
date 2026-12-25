@@ -148,7 +148,10 @@ def _access(session, column, value: str, *, lock: bool = False, verified: bool =
     invitation = session.scalar(select(BookingInvitation).where(column == digest(value)))
     if invitation is None:
         raise HTTPException(401, "Invalid or expired access")
-    vendor_query = select(VendorApplication).where(VendorApplication.id == invitation.vendor_id)
+    vendor_query = select(VendorApplication).where(
+        VendorApplication.id == invitation.vendor_id,
+        VendorApplication.event_year == invitation.event_year,
+    )
     if lock:
         vendor_query = vendor_query.with_for_update()
     vendor = session.scalar(vendor_query)
@@ -178,11 +181,9 @@ def _access(session, column, value: str, *, lock: bool = False, verified: bool =
         )
     ):
         raise HTTPException(401, "Invalid or expired access")
-    from app.modules.mny.booking_models import BookingEntitlement
 
-    entitlement = session.get(BookingEntitlement, (invitation.event_year, vendor.id))
     stage = session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor.id))
-    if not entitlement or entitlement.quantity <= 0 or stage != VendorStage.ACCEPTED:
+    if vendor.authorized_spots <= 0 or stage != VendorStage.ACCEPTED:
         raise HTTPException(403, "Access unavailable")
     return invitation, vendor
 
@@ -292,7 +293,6 @@ class SpotsInput(Input):
 
 def staff_state(session, event_year: int, vendor_id: UUID):
 
-    from app.modules.mny.booking_models import BookingEntitlement
     from app.modules.mny.spot_inventory import VendorSpot
 
     vendor = session.scalar(
@@ -302,7 +302,6 @@ def staff_state(session, event_year: int, vendor_id: UUID):
     )
     if vendor is None:
         raise HTTPException(404)
-    entitlement = session.get(BookingEntitlement, (event_year, vendor_id))
     assigned = (
         session.scalar(
             select(func.count())
@@ -311,7 +310,7 @@ def staff_state(session, event_year: int, vendor_id: UUID):
         )
         or 0
     )
-    quantity = entitlement.quantity if entitlement else 0
+    quantity = vendor.authorized_spots
     template = read_template(session, "selection")
     name = (vendor.contact_name or "").strip()
     subject, html = draft(
@@ -380,7 +379,6 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
     provider = ready_provider(request)
     base = origin(request)
     secret(request)
-    from app.modules.mny.booking_models import BookingEntitlement
 
     token = secrets.token_urlsafe(32)
     now = datetime.now(UTC)
@@ -416,9 +414,8 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
         )
         if pending:
             raise HTTPException(409, "Previous delivery requires review")
-        entitlement = session.get(BookingEntitlement, (event_year, vendor_id))
         email = (vendor.email or "").strip().casefold()
-        if not entitlement or entitlement.quantity <= 0 or not valid_recipient(email):
+        if vendor.authorized_spots <= 0 or not valid_recipient(email):
             raise HTTPException(409, "Vendor is not eligible")
         is_test = authorize_booking_delivery(request, event_year, email)
         session.execute(
@@ -547,7 +544,6 @@ def selection_deadline(invitation):
 @router.get("/spots")
 def list_spots(request: Request, response: Response):
     from app.modules.mny.booking import BookingError, availability
-    from app.modules.mny.booking_models import BookingEntitlement
     from app.modules.mny.spot_inventory import SpotMap, SpotPosition
 
     response.headers["Cache-Control"] = "no-store"
@@ -565,7 +561,6 @@ def list_spots(request: Request, response: Response):
                     select(SpotPosition).where(SpotPosition.event_year == invitation.event_year)
                 )
             }
-            entitlement = session.get(BookingEntitlement, (invitation.event_year, vendor.id))
             status = {
                 "your_hold": "mine_held",
                 "your_reservation": "mine_reserved",
@@ -584,7 +579,7 @@ def list_spots(request: Request, response: Response):
                 "session_expires_at": invitation.session_expires_at,
                 "vendor_name": vendor.business_name or "Vendor",
                 "event_year": invitation.event_year,
-                "authorized_count": entitlement.quantity,
+                "authorized_count": vendor.authorized_spots,
                 "spots": [
                     {
                         "id": row["id"],

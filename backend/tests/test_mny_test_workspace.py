@@ -119,6 +119,10 @@ def test_only_test_vendor_history_can_be_reset(pg_session, database_url, staff_a
         )
     assert response.status_code == 200
     assert response.json()["stage"] == "hold"
+    pg_session.refresh(demo)
+    assert demo.authorized_spots == 0
+    assert demo.spots_authorized_at is None
+    assert demo.spots_authorized_by is None
     assert "individual_email_sends" not in response.json()["responses"]
     events = pg_session.scalars(select(VendorEvent).where(VendorEvent.vendor_id == demo_id)).all()
     assert len(events) == 1

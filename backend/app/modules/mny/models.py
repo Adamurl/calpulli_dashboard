@@ -16,6 +16,13 @@ class VendorApplication(Base):
         UniqueConstraint("event_year", "id", name="uq_mny_vendors_event_year_id"),
         CheckConstraint("event_year BETWEEN 2000 AND 9999", name="year_range"),
         CheckConstraint("source IN ('form_csv', 'legacy_vendor')", name="source_allowed"),
+        CheckConstraint("authorized_spots BETWEEN 0 AND 100", name="authorized_spots_range"),
+        CheckConstraint(
+            "(authorized_spots = 0 AND spots_authorized_at IS NULL "
+            "AND spots_authorized_by IS NULL) OR "
+            "(spots_authorized_at IS NOT NULL AND spots_authorized_by IS NOT NULL)",
+            name="spot_authorization_audit",
+        ),
         CheckConstraint("follower_count >= 0", name="nonnegative_followers"),
         Index("ix_mny_vendors_year_business", "event_year", "business_name", "id"),
     )
@@ -33,3 +40,6 @@ class VendorApplication(Base):
     follower_count: Mapped[int | None]
     follower_response: Mapped[str | None]
     responses: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    authorized_spots: Mapped[int] = mapped_column(server_default="0")
+    spots_authorized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    spots_authorized_by: Mapped[UUID | None]

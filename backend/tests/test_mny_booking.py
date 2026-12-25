@@ -19,7 +19,7 @@ from app.main import create_app
 from app.modules.mny.booking import BookingError, confirm_spots, hold_spots, set_entitlement
 from app.modules.mny.booking_access import digest
 from app.modules.mny.booking_access_models import BookingInvitation
-from app.modules.mny.booking_models import BookingAllocation, BookingEntitlement
+from app.modules.mny.booking_models import BookingAllocation
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach_job_models import VendorEvent
 from app.modules.mny.spot_inventory import Spot, VendorSpot
@@ -93,7 +93,6 @@ def booking_data(database_url):
             session.execute(delete(BookingInvitation).where(BookingInvitation.vendor_id.in_(ids)))
             session.execute(delete(VendorSpot).where(VendorSpot.vendor_id.in_(ids)))
             session.execute(delete(BookingAllocation).where(BookingAllocation.vendor_id.in_(ids)))
-            session.execute(delete(BookingEntitlement).where(BookingEntitlement.vendor_id.in_(ids)))
             session.execute(delete(VendorEvent).where(VendorEvent.vendor_id.in_(ids)))
             session.execute(delete(Spot).where(Spot.event_year == year, Spot.id.in_(spots)))
             session.execute(delete(VendorApplication).where(VendorApplication.id.in_(ids)))
@@ -207,15 +206,21 @@ def test_unchanged_entitlement_preserves_hold_and_audit(booking_data):
     with Session(engine) as session:
         expiry = hold_spots(session, year, ids[0], [spots[0]])
         session.commit()
-        entitlement = session.get(BookingEntitlement, (year, ids[0]))
-        original_paid_at, original_actor = entitlement.paid_at, entitlement.updated_by
+        vendor = session.get(VendorApplication, ids[0])
+        original_authorized_at, original_actor = (
+            vendor.spots_authorized_at,
+            vendor.spots_authorized_by,
+        )
         audit_ids = set(
             session.scalars(select(VendorEvent.id).where(VendorEvent.vendor_id == ids[0]))
         )
         set_entitlement(session, year, ids[0], 1, uuid4())
         session.commit()
-        entitlement = session.get(BookingEntitlement, (year, ids[0]))
-        assert (entitlement.paid_at, entitlement.updated_by) == (original_paid_at, original_actor)
+        vendor = session.get(VendorApplication, ids[0])
+        assert (vendor.spots_authorized_at, vendor.spots_authorized_by) == (
+            original_authorized_at,
+            original_actor,
+        )
         assert session.get(BookingAllocation, (year, spots[0])).expires_at == expiry
         assert (
             set(session.scalars(select(VendorEvent.id).where(VendorEvent.vendor_id == ids[0])))
@@ -702,7 +707,6 @@ def test_test_mode_sends_only_to_configured_test_vendor(
             session.execute(delete(BookingAllocation).where(BookingAllocation.vendor_id.in_(ids)))
             session.execute(delete(Spot).where(Spot.event_year == 9999, Spot.id == spot_id))
             session.execute(delete(BookingInvitation).where(BookingInvitation.vendor_id.in_(ids)))
-            session.execute(delete(BookingEntitlement).where(BookingEntitlement.vendor_id.in_(ids)))
             session.execute(delete(VendorEvent).where(VendorEvent.vendor_id.in_(ids)))
             session.execute(delete(VendorApplication).where(VendorApplication.id.in_(ids)))
 
@@ -749,3 +753,23 @@ def test_private_selection_deadline_and_ownership(booking_data, database_url):
         assert client.get(f"{API}/spots", headers=owner).status_code == 401
         with Session(engine) as session:
             assert session.scalar(select(VendorSpot).where(VendorSpot.spot_id == spots[0])) is None
+
+
+@pytest.mark.integration
+def test_spot_authorization_stays_with_application_and_year(booking_data):
+    engine, year, ids, spots = booking_data
+    actor = uuid4()
+    with Session(engine) as session, session.begin():
+        with pytest.raises(BookingError, match="vendor_not_found"):
+            set_entitlement(session, year + 1, ids[0], 2, actor)
+        set_entitlement(session, year, ids[0], 2, actor)
+        session.expire_all()
+        vendor = session.get(VendorApplication, ids[0])
+        assert vendor.authorized_spots == 2
+        assert vendor.spots_authorized_by == actor
+        assert vendor.spots_authorized_at is not None
+        hold_spots(session, year, ids[0], [spots[0]])
+        set_entitlement(session, year, ids[0], 0, actor)
+        assert session.get(BookingAllocation, (year, spots[0])) is None
+        with pytest.raises(BookingError, match="not_authorized"):
+            hold_spots(session, year, ids[0], [spots[0]])

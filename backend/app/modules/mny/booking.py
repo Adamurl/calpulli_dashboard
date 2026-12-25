@@ -9,7 +9,8 @@ from uuid import UUID
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.modules.mny.booking_models import BookingAllocation, BookingEntitlement
+from app.modules.mny.booking_models import BookingAllocation
+from app.modules.mny.models import VendorApplication
 from app.modules.mny.spot_inventory import Spot, VendorSpot
 
 
@@ -23,42 +24,30 @@ def _now(session: Session):
     return session.scalar(select(func.clock_timestamp()))
 
 
-def _entitlement(session: Session, event_year: int, vendor_id: UUID) -> BookingEntitlement:
-    entitlement = session.scalar(
-        select(BookingEntitlement)
-        .where(
-            BookingEntitlement.event_year == event_year,
-            BookingEntitlement.vendor_id == vendor_id,
-        )
+def _authorized_count(session: Session, event_year: int, vendor_id: UUID) -> int:
+    count = session.scalar(
+        select(VendorApplication.authorized_spots)
+        .where(VendorApplication.event_year == event_year, VendorApplication.id == vendor_id)
         .with_for_update()
     )
-    if entitlement is None or entitlement.quantity == 0:
+    if not count:
         raise BookingError("not_authorized")
-    return entitlement
+    return count
 
 
 def set_entitlement(
     session: Session, event_year: int, vendor_id: UUID, quantity: int, actor_id: UUID
-) -> BookingEntitlement:
+) -> None:
     if not 0 <= quantity <= 100:
         raise BookingError("invalid_quantity")
-    # Lock the vendor even when no entitlement exists, so simultaneous creations serialize.
-    from app.modules.mny.models import VendorApplication
-
     vendor = session.scalar(
         select(VendorApplication)
         .where(VendorApplication.event_year == event_year, VendorApplication.id == vendor_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if vendor is None:
         raise BookingError("vendor_not_found")
-    entitlement = session.scalar(
-        select(BookingEntitlement)
-        .where(
-            BookingEntitlement.event_year == event_year, BookingEntitlement.vendor_id == vendor_id
-        )
-        .with_for_update()
-    )
     confirmed = (
         session.scalar(
             select(func.count())
@@ -69,23 +58,13 @@ def set_entitlement(
     )
     if quantity < confirmed:
         raise BookingError("quantity_below_assignments")
-    if entitlement is not None and entitlement.quantity == quantity:
-        return entitlement
-    now = _now(session)
-    previous_quantity = entitlement.quantity if entitlement is not None else None
-    if entitlement is None:
-        entitlement = BookingEntitlement(
-            event_year=event_year,
-            vendor_id=vendor_id,
-            quantity=quantity,
-            paid_at=now,
-            updated_by=actor_id,
-        )
-        session.add(entitlement)
-    else:
-        entitlement.quantity = quantity
-        entitlement.paid_at = now
-        entitlement.updated_by = actor_id
+    previous_quantity = vendor.authorized_spots if vendor.spots_authorized_at else None
+    if previous_quantity == quantity:
+        return
+    vendor.authorized_spots = quantity
+    vendor.spots_authorized_at = _now(session)
+    vendor.spots_authorized_by = actor_id
+    if previous_quantity is not None:
         session.execute(
             delete(BookingAllocation).where(
                 BookingAllocation.event_year == event_year,
@@ -103,7 +82,6 @@ def set_entitlement(
         details={"previous_quantity": previous_quantity, "quantity": quantity},
     )
     session.flush()
-    return entitlement
 
 
 def _locked_spots(session: Session, event_year: int, spot_ids: list[str]) -> list[Spot]:
@@ -130,7 +108,7 @@ def hold_spots(
     *,
     deadline: datetime | None = None,
 ):
-    entitlement = _entitlement(session, event_year, vendor_id)
+    authorized_count = _authorized_count(session, event_year, vendor_id)
     spots = _locked_spots(session, event_year, spot_ids)
     now = _now(session)
     if deadline is not None and now >= deadline:
@@ -157,7 +135,7 @@ def hold_spots(
         )
         or 0
     )
-    if assigned + held + len(spots) > entitlement.quantity:
+    if assigned + held + len(spots) > authorized_count:
         raise BookingError("quantity_exceeded")
     existing_assignments = set(
         session.scalars(
@@ -226,7 +204,7 @@ def confirm_spots(
     *,
     deadline: datetime | None = None,
 ) -> None:
-    entitlement = _entitlement(session, event_year, vendor_id)
+    authorized_count = _authorized_count(session, event_year, vendor_id)
     spots = _locked_spots(session, event_year, spot_ids)
     now = _now(session)
     if deadline is not None and now >= deadline:
@@ -268,7 +246,7 @@ def confirm_spots(
         )
         or 0
     )
-    if count + len(new_allocations) > entitlement.quantity:
+    if count + len(new_allocations) > authorized_count:
         raise BookingError("quantity_exceeded")
     for allocation in new_allocations:
         allocation.state = "confirmed"
@@ -282,7 +260,7 @@ def confirm_spots(
 
 
 def availability(session: Session, event_year: int, vendor_id: UUID) -> list[dict]:
-    _entitlement(session, event_year, vendor_id)
+    _authorized_count(session, event_year, vendor_id)
     now = _now(session)
     assignment_rows = list(
         session.execute(

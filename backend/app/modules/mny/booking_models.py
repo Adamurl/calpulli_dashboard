@@ -7,29 +7,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 
-class BookingEntitlement(Base):
-    __tablename__ = "mny_booking_entitlements"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["event_year", "vendor_id"], ["mny_vendors.event_year", "mny_vendors.id"]
-        ),
-        CheckConstraint("quantity BETWEEN 0 AND 100", name="quantity_range"),
-    )
-
-    event_year: Mapped[int] = mapped_column(primary_key=True)
-    vendor_id: Mapped[UUID] = mapped_column(primary_key=True)
-    quantity: Mapped[int]
-    paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    updated_by: Mapped[UUID]
-
-
 class BookingAllocation(Base):
     __tablename__ = "mny_booking_allocations"
     __table_args__ = (
         ForeignKeyConstraint(["event_year", "spot_id"], ["mny_spots.event_year", "mny_spots.id"]),
         ForeignKeyConstraint(
             ["event_year", "vendor_id"],
-            ["mny_booking_entitlements.event_year", "mny_booking_entitlements.vendor_id"],
+            ["mny_vendors.event_year", "mny_vendors.id"],
         ),
         CheckConstraint("state IN ('held', 'confirmed')", name="state_allowed"),
         CheckConstraint(
