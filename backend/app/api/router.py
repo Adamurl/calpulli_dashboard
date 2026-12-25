@@ -10,6 +10,7 @@ from app.modules.mny.outreach_jobs import jobs_router
 from app.modules.mny.outreach_templates import router as outreach_templates_router
 from app.modules.mny.router import router as mny_router
 from app.modules.mny.spots import router as mny_spots_router
+from app.modules.mny.vendor_documents import router as vendor_documents_router
 from app.modules.mny.vendor_email import router as vendor_email_router
 from app.modules.mny.vendor_events import events_router
 from app.modules.mny.vendor_templates import router as vendor_templates_router
@@ -26,6 +27,7 @@ router.include_router(mny_outreach_router)
 router.include_router(outreach_templates_router)
 router.include_router(jobs_router)
 router.include_router(events_router)
+router.include_router(vendor_documents_router)
 router.include_router(vendor_email_router)
 router.include_router(vendor_templates_router)
 router.include_router(mny_spots_router)

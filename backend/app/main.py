@@ -37,7 +37,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             with (
                 httpx.Client(timeout=5, follow_redirects=False, trust_env=False) as auth_client,
                 httpx.Client(timeout=12, follow_redirects=False, trust_env=False) as graph_client,
+                httpx.Client(timeout=20, follow_redirects=False, trust_env=False) as storage_client,
             ):
+                app.state.storage_client = storage_client
                 app.state.auth_client = auth_client
                 app.state.gmail_oauth_client = graph_client
                 test_config = config.model_copy(
@@ -140,7 +142,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=config.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "PUT"],
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Email-Resend-Token"],
         expose_headers=["X-Request-ID"],
     )

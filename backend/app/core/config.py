@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     database_url: SecretStr
     supabase_url: AnyHttpUrl | None = None
     supabase_publishable_key: SecretStr | None = Field(default=None, min_length=1)
+    supabase_storage_key: SecretStr | None = Field(default=None, min_length=1)
     staff_user_ids: frozenset[UUID] = frozenset()
     wix_webhook_token: SecretStr | None = Field(default=None, min_length=32)
     wix_form_id: str | None = Field(default=None, min_length=1, max_length=200)
