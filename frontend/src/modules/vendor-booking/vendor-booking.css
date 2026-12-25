@@ -652,6 +652,14 @@
   padding-top: 12px;
   gap: 14px;
 }
+.booking-map-panel .spot-marker.unavailable rect {
+  fill: rgb(212 212 212 / 70%);
+  stroke: #737373;
+}
+.booking-map-panel .spot-map-legend i.unavailable {
+  background: rgb(212 212 212 / 70%);
+  border-color: #737373;
+}
 .booking-map-panel .spot-marker[aria-disabled="true"] {
   cursor: not-allowed;
 }
