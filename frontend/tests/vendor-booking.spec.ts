@@ -60,7 +60,11 @@ test("preview walks through verification and spot confirmation without sending r
   await page.getByRole("button", { name: "Spot 1", exact: true }).click();
   await page.getByRole("button", { name: "Spot 2", exact: true }).click();
   await page.getByRole("button", { name: /hold selected spots/i }).click();
-  await expect(page.getByText(/your hold expires in/i)).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: /confirm reservation/i })
+      .getByText(/hold expires in \d+:\d{2}/i),
+  ).toBeVisible();
   await page.getByRole("button", { name: /confirm reservation/i }).click();
   await expect(page.getByText("Reservation confirmed")).toBeVisible();
   await expect(page.getByText("MNY Vendor Spot Selection")).toBeVisible();
@@ -228,7 +232,11 @@ test("2027 preview map and booking scenarios use fictional local data", async ({
   ).toHaveAttribute("aria-pressed", "true");
   await page.getByText("Preview controls").click();
   await page.getByRole("button", { name: "Active hold" }).click();
-  await expect(page.getByText(/your hold expires in/i)).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: /confirm reservation/i })
+      .getByText(/hold expires in \d+:\d{2}/i),
+  ).toBeVisible();
   await page.getByText("Preview controls").click();
   await page.getByRole("button", { name: "Expired hold" }).click();
   await expect(page.getByText(/your hold has expired/i)).toBeVisible();
@@ -592,6 +600,44 @@ test("countdown moves into the header after scrolling past it", async ({
     await expect(page.getByRole("timer")).toHaveCount(1);
   }
 });
+
+for (const width of [1280, 375]) {
+  test(`selection count and map stay in place at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto("/vendor-spots/preview");
+    await page.getByText("Preview controls").click();
+    await page.getByRole("button", { name: "Spots", exact: true }).click();
+    await expect(page.getByText("Approved spots")).toHaveCount(0);
+    const count = page.getByText(/of 2 remaining selected/);
+    const map = page.getByRole("heading", { name: "Spot map" });
+    await expect(map).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const position = async () =>
+      Promise.all(
+        [count, map].map((item) =>
+          item.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return [box.right + window.scrollX, box.top + window.scrollY];
+          }),
+        ),
+      );
+    const initial = await position();
+    for (const n of [5, 6]) {
+      await page
+        .getByRole("button", { name: "Spot " + n, exact: true })
+        .click();
+      expect(await position()).toEqual(initial);
+    }
+    await expect(page.getByText("Selected spots: 5, 6")).toBeVisible();
+    await page.getByRole("button", { name: "Hold selected spots" }).click();
+    await expect(
+      page.getByRole("button", { name: /confirm reservation/i }),
+    ).toBeVisible();
+    expect(await position()).toEqual(initial);
+  });
+}
 
 test("the card keeps picks together across the grid and map", async ({
   page,

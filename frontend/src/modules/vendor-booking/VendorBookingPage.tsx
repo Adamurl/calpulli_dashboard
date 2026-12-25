@@ -1012,8 +1012,9 @@ export function VendorBookingPage() {
                   <div className="booking-grid-title">
                     <div>
                       <h2>{t("Available spots", "Espacios disponibles")}</h2>
-                      {!preview && !expires && (
+                      {!preview && (
                         <button
+                          style={{ visibility: expires ? "hidden" : "visible" }}
                           type="button"
                           className="booking-text-button"
                           disabled={busy}
@@ -1038,29 +1039,26 @@ export function VendorBookingPage() {
                             `${selected.length} de ${remaining} espacios restantes seleccionados`,
                           )}
                         </strong>
-                        {selected.length > 0 && (
-                          <div>
-                            {t("Selected spots", "Espacios seleccionados")}:{" "}
-                            {selected
-                              .map(
-                                (id) =>
-                                  booking.spots.find((spot) => spot.id === id)
-                                    ?.label ?? id,
-                              )
-                              .join(", ")}
-                          </div>
-                        )}
-                        {expires && (
-                          <p>
-                            {seconds > 0
-                              ? t(
-                                  `Your hold expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.`,
-                                  `Tu apartado vence en ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.`,
+                        <div>
+                          {selected.length > 0 && (
+                            <>
+                              {t("Selected spots", "Espacios seleccionados")}:{" "}
+                              {selected
+                                .map(
+                                  (id) =>
+                                    booking.spots.find((spot) => spot.id === id)
+                                      ?.label ?? id,
                                 )
-                              : t(
-                                  "Your hold has expired. Refresh availability and select again.",
-                                  "Tu apartado venció. Actualiza la disponibilidad y selecciona de nuevo.",
-                                )}
+                                .join(", ")}
+                            </>
+                          )}
+                        </div>
+                        {expires && seconds === 0 && (
+                          <p>
+                            {t(
+                              "Your hold has expired. Refresh availability and select again.",
+                              "Tu apartado venció. Actualiza la disponibilidad y selecciona de nuevo.",
+                            )}
                           </p>
                         )}
                       </div>
@@ -1107,9 +1105,16 @@ export function VendorBookingPage() {
                           }
                         >
                           <Check size={14} aria-hidden="true" />
-                          {busy
-                            ? t("Confirming…", "Confirmando…")
-                            : t("Confirm reservation", "Confirmar reserva")}
+                          <span>
+                            {busy
+                              ? t("Confirming…", "Confirmando…")
+                              : t("Confirm reservation", "Confirmar reserva")}
+                            <small>
+                              {t("Hold expires in", "Tu apartado vence en")}{" "}
+                              {Math.floor(seconds / 60)}:
+                              {String(seconds % 60).padStart(2, "0")}
+                            </small>
+                          </span>
                         </button>
                       ) : expires ? (
                         <button
