@@ -185,7 +185,7 @@ def submit(
                 recipient=recipient,
                 subject=payload.subject,
                 html=payload.html(),
-                attachments=[file.graph_value() for file in payload.attachments],
+                attachments=[file.model_dump() for file in payload.attachments],
                 reply_to=reply_to,
             )
         except ProviderError as error:

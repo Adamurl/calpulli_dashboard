@@ -35,6 +35,14 @@ class ResendVerificationProvider:
                         "content_type": "image/png",
                     }
                 ]
+        for file in message.attachments:
+            payload.setdefault("attachments", []).append(
+                {
+                    "content": file.content_base64,
+                    "filename": file.name,
+                    "content_type": file.content_type,
+                }
+            )
         try:
             with httpx.Client(timeout=12, follow_redirects=False, trust_env=False) as client:
                 response = client.post(

@@ -1,3 +1,4 @@
+from base64 import b64encode
 from html import escape
 
 from app.core.config import Settings
@@ -36,10 +37,20 @@ class OutlookDelivery:
 
     def _send(self, message: OutgoingEmail, reply_to: str | None) -> SendResult:
         recipient, reply_to = self.address(message.recipient_email, reply_to)
+        attachments = [file.model_dump() for file in message.attachments]
+        if message.body_html and (logo := message.inline_logo):
+            attachments.append(
+                {
+                    "content_id": logo.content_id,
+                    "content_type": "image/png",
+                    "name": "logo.png",
+                    "content_base64": b64encode(logo.data).decode("ascii"),
+                }
+            )
         return self.available_graph().send(
             recipient=recipient,
             subject=message.subject,
             html=message.body_html or escape(message.body_text).replace("\n", "<br>"),
-            attachments=[],
+            attachments=attachments,
             reply_to=reply_to,
         )

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.core.email_attachments import Attachment
 from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.integrations.resend import ResendVerificationProvider
 from app.main import create_app
@@ -51,11 +52,17 @@ def test_resend_sends_only_to_the_requested_recipient(monkeypatch):
     assert payload["text"] == "Your code is 123456"
     assert "attachments" not in payload
     html = f'<img src="cid:{LOGO.content_id}">'
-    branded = replace(message(), body_html=html, inline_logo=LOGO)
+    pdf = Attachment(name="map.pdf", content_type="application/pdf", content_base64="JVBERi0x")
+    branded = replace(message(), body_html=html, inline_logo=LOGO, attachments=(pdf,))
     ResendVerificationProvider("test-secret", "no-reply@vendors.example.org").send_email(branded)
     payload = json.loads(seen[1].content)
     assert payload["html"] == html
-    (attachment,) = payload["attachments"]
+    attachment, document = payload["attachments"]
+    assert document == {
+        "filename": "map.pdf",
+        "content": "JVBERi0x",
+        "content_type": "application/pdf",
+    }
     assert attachment["content_id"] == LOGO.content_id
     assert b64decode(attachment["content"]) == LOGO.data
 

@@ -16,6 +16,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from app.core.email_attachments import Attachment
+
 GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
@@ -42,6 +44,7 @@ class OutgoingEmail:
     original_recipient: str | None = None
     provider_reply_id: str | None = None
     inline_logo: InlinePng | None = None
+    attachments: tuple[Attachment, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -201,6 +204,14 @@ def build_mime(message: OutgoingEmail, sender_email: str, sender_name: str) -> b
                 disposition="inline",
                 filename="logo.png",
             )
+    for attachment in message.attachments:
+        maintype, subtype = attachment.content_type.split("/", 1)
+        mime.add_attachment(
+            base64.b64decode(attachment.content_base64, validate=True),
+            maintype=maintype,
+            subtype=subtype,
+            filename=attachment.name,
+        )
     return mime.as_bytes()
 
 

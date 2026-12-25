@@ -377,6 +377,11 @@ class MicrosoftGraph:
                     "name": attachment["name"],
                     "contentType": attachment["content_type"],
                     "contentBytes": attachment["content_base64"],
+                    **(
+                        {"isInline": True, "contentId": attachment["content_id"]}
+                        if "content_id" in attachment
+                        else {}
+                    ),
                 },
             )
         self._request("POST", f"{draft_url}/send", 202, submitting=True)
