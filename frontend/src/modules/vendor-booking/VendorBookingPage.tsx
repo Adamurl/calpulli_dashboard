@@ -7,7 +7,9 @@ import {
 } from "react";
 import { z } from "zod";
 import { Check, Clock, Minus, Plus, Printer, RotateCcw } from "lucide-react";
+import { ModalHeader } from "../../shared/components/WorkspacePrimitives";
 import { toast, Toaster } from "../../shared/ui/toast";
+import vendorContact from "../../../../backend/app/modules/mny/vendor_signature.json";
 import background from "../../assets/Calpulli_Login_Background.jpg";
 import icon from "../../assets/CT_logo.png";
 import "../vendors/map/spotAssignments.css";
@@ -16,6 +18,7 @@ import {
   MAP_BACKGROUND_BOUNDS,
   MAP_SPOT_LAYOUTS,
 } from "../vendors/map/spotLayout";
+import { PreviewControls, type Step } from "./PreviewControls";
 import { ReceiptMap } from "./ReceiptMap";
 import "./vendor-booking.css";
 
@@ -38,7 +41,9 @@ const spotSchema = z.object({
   position: boundsSchema.extend({ rotation: z.number() }).nullish(),
   hold_expires_at: z.string().nullable().optional(),
 });
+const confirmationNumber = z.string().regex(/^[A-Z2-7]{8}$/);
 const bookingSchema = z.object({
+  confirmation_number: confirmationNumber.nullish(),
   server_now: z.string(),
   selection_expires_at: z.string().nullable(),
   session_expires_at: z.string().optional(),
@@ -48,9 +53,12 @@ const bookingSchema = z.object({
   authorized_count: z.number().int().nonnegative(),
   spots: z.array(spotSchema),
 });
-type Booking = z.infer<typeof bookingSchema>;
-type Step = "link" | "code" | "details" | "spots" | "complete";
+type Booking = z.infer<typeof bookingSchema> & { receiptEmailSent?: boolean };
 const sample: Booking = {
+  confirmation_number: Array.from(
+    crypto.getRandomValues(new Uint8Array(8)),
+    (byte) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[byte % 32],
+  ).join(""),
   server_now: new Date().toISOString(),
   selection_expires_at: null,
   vendor_name: "Sample Vendor",
@@ -275,7 +283,7 @@ export function VendorBookingPage() {
           header &&
           timer.getBoundingClientRect().bottom <=
             header.getBoundingClientRect().bottom -
-              (timerInHeader && window.matchMedia("(max-width: 700px)").matches
+              (timerInHeader && window.matchMedia("(max-width: 900px)").matches
                 ? 28
                 : 0),
         ),
@@ -447,6 +455,10 @@ export function VendorBookingPage() {
     }
     setSelected(next);
   }
+  const adjacencyTitle = t(
+    "Choose spots next to each other",
+    "Elige espacios uno al lado del otro",
+  );
   return (
     <main
       className="booking-page"
@@ -456,6 +468,29 @@ export function VendorBookingPage() {
       }
     >
       <Toaster top={toastTop} />
+      <dialog
+        ref={adjacencyDialog}
+        className="booking-adjacency"
+        aria-label={adjacencyTitle}
+        aria-describedby="adjacency-help"
+      >
+        <ModalHeader
+          title={adjacencyTitle}
+          closeLabel={t("Close dialog", "Cerrar diálogo")}
+          close={() => adjacencyDialog.current?.close()}
+        />
+        <p id="adjacency-help">
+          {t(
+            "Keep your spots together in one row, with no gaps. You can add or remove a spot at either end.",
+            "Elige espacios seguidos en la misma fila, sin dejar huecos. Puedes agregar o quitar un espacio en cualquiera de los extremos.",
+          )}
+        </p>
+        <form method="dialog">
+          <button className="booking-primary">
+            {t("Got it", "Entendido")}
+          </button>
+        </form>
+      </dialog>
       <header
         ref={headerRef}
         className={`booking-header${timerInHeader && step === "spots" ? " has-timer" : ""}`}
@@ -472,174 +507,39 @@ export function VendorBookingPage() {
         )}
         <div className="booking-header-actions">
           {preview && (
-            <details
-              className="booking-preview-menu"
-              onClick={(event) => {
-                if ((event.target as HTMLElement).closest("button")) {
-                  event.currentTarget.open = false;
-                  setNow(Date.now());
-                  setDeadline(Date.now() + 600000);
-                  setNotice("");
-                }
+            <PreviewControls
+              step={step}
+              onScreen={(target) => {
+                setBooking(sample);
+                setCode("");
+                setSelected(target === "complete" ? ["1", "2"] : []);
+                setExpires(null);
+                setError("");
+                setNotice("");
+                setNow(Date.now());
+                setDeadline(target === "spots" ? Date.now() + 600000 : null);
+                setStep(target);
               }}
-            >
-              <summary>Preview controls</summary>
-              <div className="booking-preview" role="note">
-                Preview only. No email is sent and no spots are reserved.
-                <p>
-                  The map uses the existing 2027 reference layout with fictional
-                  availability.
-                </p>
-                <nav
-                  className="booking-preview-nav"
-                  aria-label="Preview screens"
-                >
-                  {(
-                    [
-                      ["link", "Email"],
-                      ["code", "Code"],
-                      ["details", "Details"],
-                      ["spots", "Spots"],
-                      ["complete", "Confirmation"],
-                    ] as const
-                  ).map(([target, label]) => (
-                    <button
-                      key={target}
-                      type="button"
-                      aria-current={step === target ? "step" : undefined}
-                      onClick={() => {
-                        setBooking(sample);
-                        setSelected(target === "complete" ? ["1", "2"] : []);
-                        setExpires(null);
-                        setError("");
-                        setNotice("");
-                        if (target !== "spots") setDeadline(null);
-                        setStep(target);
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </nav>
-                <nav
-                  className="booking-preview-nav"
-                  aria-label="Preview scenarios"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBooking(sample);
-                      setSelected(["1", "2"]);
-                      setExpires(new Date(Date.now() + 300000).toISOString());
-                      setError("");
-                      setStep("spots");
-                    }}
-                  >
-                    Active hold
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBooking(sample);
-                      setSelected(["1", "2"]);
-                      setExpires(new Date(Date.now() - 1000).toISOString());
-                      setError("");
-                      setStep("spots");
-                    }}
-                  >
-                    Expired hold
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBooking({
-                        ...sample,
-                        spots: sample.spots.map((spot) =>
-                          spot.id === "1"
-                            ? { ...spot, status: "mine_reserved" }
-                            : spot,
-                        ),
-                      });
-                      setSelected([]);
-                      setExpires(null);
-                      setError("");
-                      setStep("spots");
-                    }}
-                  >
-                    Already reserved
-                  </button>
-                </nav>
-                <nav
-                  className="booking-preview-nav"
-                  aria-label="Preview notifications"
-                >
-                  {(
-                    [
-                      [
-                        "Code sent",
-                        "success",
-                        "If this invitation is valid, a code has been sent.",
-                      ],
-                      [
-                        "Spots held",
-                        "success",
-                        "Spots held. Confirm before the timer expires.",
-                      ],
-                      ["Reservation saved", "success", "Reservation saved."],
-                      [
-                        "Session expired",
-                        "error",
-                        "Session expired. Request a new code to continue.",
-                      ],
-                      [
-                        "Spot unavailable",
-                        "error",
-                        "A spot is no longer available, or your hold has expired. Please refresh and try again.",
-                      ],
-                      [
-                        "Too many attempts",
-                        "error",
-                        "Please wait before trying again. If access remains unavailable, contact the event team for a new link.",
-                      ],
-                      [
-                        "Request failed",
-                        "error",
-                        "We couldn't complete that request. Please try again or contact the event team.",
-                      ],
-                      [
-                        "Invalid invitation",
-                        "error",
-                        "This link is unavailable. Contact the event team for a new invitation.",
-                      ],
-                      [
-                        "Unexpected error",
-                        "error",
-                        "Something went wrong. Please try again.",
-                      ],
-                    ] as const
-                  ).map(([label, type, text]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      onClick={() => {
-                        toast.add({
-                          type,
-                          title: (
-                            <span role={type === "error" ? "alert" : "status"}>
-                              {translatedMessage(text)}
-                            </span>
-                          ),
-                          timeout: type === "error" ? 8000 : 4500,
-                        });
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </nav>
-              </div>
-            </details>
+              onPopup={(type, text) => {
+                if (type === "dialog") {
+                  adjacencyDialog.current?.showModal();
+                  return;
+                }
+                toast.add({
+                  type,
+                  title: (
+                    <span role={type === "error" ? "alert" : "status"}>
+                      {translatedMessage(text)}
+                    </span>
+                  ),
+                  timeout: type === "error" ? 8000 : 4500,
+                });
+              }}
+            />
           )}
+          <a className="booking-contact" href={`mailto:${vendorContact.email}`}>
+            {t("Contact", "Contacto")}
+          </a>
           <button
             type="button"
             className="booking-language"
@@ -893,7 +793,7 @@ export function VendorBookingPage() {
                     : selectionTitle}
                 </div>
                 <h1>
-                  <Check size={22} aria-hidden="true" />
+                  <Check size={34} aria-hidden="true" />
                   {booking.event_year === 9999
                     ? t(
                         "Test reservation confirmed",
@@ -901,21 +801,68 @@ export function VendorBookingPage() {
                       )
                     : t("Reservation confirmed", "Reserva confirmada")}
                 </h1>
-                {preview && (
-                  <p>
-                    {t(
-                      "Preview only. No spots were reserved.",
-                      "Vista previa. No se reservó ningún espacio.",
-                    )}
+                {booking.confirmation_number && (
+                  <p className="booking-reference">
+                    {t("Confirmation #", "N.º de confirmación")}{" "}
+                    {booking.confirmation_number}
                   </p>
                 )}
+                <div className="booking-receipt-message">
+                  <p>
+                    {receiptSpots.length === 1
+                      ? t(
+                          "Your spot is confirmed.",
+                          "Tu espacio está confirmado.",
+                        )
+                      : t(
+                          "Your spots are confirmed.",
+                          "Tus espacios están confirmados.",
+                        )}{" "}
+                    {preview || booking.receiptEmailSent
+                      ? t(
+                          "Look for a confirmation email from",
+                          "Busca el correo de confirmación de",
+                        )
+                      : t(
+                          "If you haven’t received a confirmation email, contact us at",
+                          "Si no has recibido el correo de confirmación, escríbenos a",
+                        )}{" "}
+                    <a href={`mailto:${vendorContact.email}`}>
+                      {vendorContact.email}
+                    </a>
+                    .{" "}
+                    {t(
+                      "We’ll email you with any event updates.",
+                      "Te enviaremos por correo cualquier novedad sobre el evento.",
+                    )}
+                  </p>
+                  <p>
+                    <strong lang="nah">Tlazocamati</strong>{" "}
+                    {t(
+                      "(thank you) for sharing your work and helping us create a welcoming space for our community to celebrate Mexica New Year.",
+                      "(gracias) por compartir tu trabajo y ayudarnos a crear un espacio acogedor para que nuestra comunidad celebre el Año Nuevo Mexica.",
+                    )}
+                  </p>
+                </div>
                 <dl className="booking-details">
+                  <div>
+                    <dt>{t("Event", "Evento")}</dt>
+                    <dd>{t("Mexica New Year", "Año Nuevo Mexica")}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("Year", "Año")}</dt>
+                    <dd>
+                      {booking.event_year === 9999
+                        ? t("Test workspace", "Espacio de prueba")
+                        : booking.event_year}
+                    </dd>
+                  </div>
                   <div>
                     <dt>{t("Vendor name", "Nombre del vendedor")}</dt>
                     <dd>{booking.vendor_name}</dd>
                   </div>
                   <div>
-                    <dt>{t("Reserved spots", "Espacios reservados")}</dt>
+                    <dt>{t("Spot numbers", "Números de espacio")}</dt>
                     <dd>{receiptLabels}</dd>
                   </div>
                 </dl>
@@ -923,7 +870,8 @@ export function VendorBookingPage() {
                 receiptMarkers.length === receiptSpots.length ? (
                   <ReceiptMap
                     bounds={bounds}
-                    markers={receiptMarkers}
+                    markers={markers}
+                    confirmedIds={new Set(receiptSpots.map((spot) => spot.id))}
                     label={t(
                       `Map of reserved spots ${receiptLabels}`,
                       `Mapa de espacios reservados ${receiptLabels}`,
@@ -984,30 +932,7 @@ export function VendorBookingPage() {
                     </p>
                   </div>
                 )}
-                <dialog
-                  ref={adjacencyDialog}
-                  className="booking-adjacency"
-                  aria-labelledby="adjacency-title"
-                  aria-describedby="adjacency-help"
-                >
-                  <h2 id="adjacency-title">
-                    {t(
-                      "Choose spots next to each other",
-                      "Elige espacios uno al lado del otro",
-                    )}
-                  </h2>
-                  <p id="adjacency-help">
-                    {t(
-                      "Keep your spots together in one row, with no gaps. You can add or remove a spot at either end.",
-                      "Elige espacios seguidos en la misma fila, sin dejar huecos. Puedes agregar o quitar un espacio en cualquiera de los extremos.",
-                    )}
-                  </p>
-                  <form method="dialog">
-                    <button className="booking-primary">
-                      {t("Got it", "Entendido")}
-                    </button>
-                  </form>
-                </dialog>
+
                 <div className="booking-grid-card">
                   <div className="booking-grid-title">
                     <div>
@@ -1076,6 +1001,15 @@ export function VendorBookingPage() {
                                     { spot_ids: selected },
                                     session,
                                   );
+                                  const number = confirmationNumber.parse(
+                                    result?.confirmation_number,
+                                  );
+                                  setBooking({
+                                    ...booking,
+                                    confirmation_number: number,
+                                    receiptEmailSent:
+                                      result.email_status === "sent",
+                                  });
                                   receiptNotice =
                                     result?.email_status === "sent"
                                       ? "Reservation saved. Confirmation email sent."
@@ -1391,16 +1325,19 @@ export function VendorBookingPage() {
             </div>
           )}
         </div>
-        <footer className="booking-footer">
-          CALPULLI TONALEHQUEH{" "}
-          <span>
-            {t(
-              "Questions? Contact the event team.",
-              "¿Preguntas? Comunícate con el equipo del evento.",
-            )}
-          </span>
-        </footer>
       </div>
+      {step === "complete" && (
+        <time
+          className="booking-print-time"
+          dateTime={new Date(now).toISOString()}
+        >
+          {t("Printed", "Impreso")}{" "}
+          {new Date(now).toLocaleString(language === "es" ? "es-MX" : "en-US", {
+            dateStyle: "long",
+            timeStyle: "short",
+          })}
+        </time>
+      )}
     </main>
   );
 }

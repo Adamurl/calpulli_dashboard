@@ -1,4 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function previewItem(page: Page, name: string, group?: string) {
+  await page.getByRole("button", { name: "Preview controls" }).click();
+  if (group)
+    await page.getByRole("menuitem", { name: group, exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
 
 test("vendors can switch languages throughout the booking flow", async ({
   page,
@@ -69,24 +76,68 @@ test("preview walks through verification and spot confirmation without sending r
   await expect(page.getByText("Reservation confirmed")).toBeVisible();
   await expect(page.getByText("MNY Vendor Spot Selection")).toBeVisible();
   await expect(page.locator(".booking-receipt dd")).toHaveText([
+    "Mexica New Year",
+    "2027",
     "Sample Vendor",
     "1, 2",
   ]);
   await expect(page.getByText("Approved spots")).toHaveCount(0);
+  await expect(page.locator("footer")).toHaveCount(0);
+  const contact = page.getByRole("link", { name: "Contact", exact: true });
+  await expect(contact).toHaveAttribute(
+    "href",
+    "mailto:vendors@aztecadancers.com",
+  );
+  await expect(contact).toBeVisible();
   const receiptMap = page.getByRole("img", {
     name: "Map of reserved spots 1, 2",
   });
-  await expect(receiptMap.locator("rect")).toHaveCount(2);
+  await expect(page.locator(".booking-reference")).toHaveText(
+    /^Confirmation # [A-Z2-7]{8}$/,
+  );
+  const message = page.locator(".booking-receipt-message");
+  await expect(message).toContainText("Your spots are confirmed.");
+  await expect(message).toContainText("Tlazocamati");
+  await expect(message.getByRole("link")).toHaveAttribute(
+    "href",
+    "mailto:vendors@aztecadancers.com",
+  );
+  await expect(receiptMap.locator("text")).toHaveText(["1", "2"]);
+  expect(
+    await receiptMap.evaluate(
+      (map: SVGSVGElement) => map.viewBox.baseVal.width,
+    ),
+  ).toBeCloseTo(821.52);
+  await expect(
+    receiptMap.locator('rect[fill="#000"][stroke="none"]'),
+  ).toHaveCount(2);
+  await expect(
+    receiptMap.locator('rect[fill="none"][stroke="#fff"]').first(),
+  ).toBeAttached();
+  await expect(receiptMap.locator("path")).toHaveCount(0);
   const print = page.getByRole("button", { name: "Print or save as PDF" });
   await page.evaluate(() => {
     window.print = () => (document.body.dataset.printed = "yes");
   });
   await print.click();
   await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+  await expect(page.locator(".booking-print-time")).toBeHidden();
   await page.emulateMedia({ media: "print" });
   await expect(receiptMap).toBeVisible();
   await expect(print).toBeHidden();
-  await expect(page.locator(".booking-header")).toBeHidden();
+  await expect(contact).toBeHidden();
+  await expect(page.locator(".booking-header")).toHaveCSS(
+    "background-color",
+    "rgb(0, 0, 0)",
+  );
+  await expect(page.locator(".booking-brand img")).toBeVisible();
+  await expect(page.locator(".booking-brand")).toHaveText(
+    "Calpulli Tonalehqueh",
+  );
+  await expect(page.locator(".booking-print-time")).toBeVisible();
+  await expect(page.locator(".booking-print-time")).toHaveText(
+    /Printed .*\d+:\d{2}/,
+  );
   await expect(page.locator(".workspace-toast-viewport")).toBeHidden();
   expect(calls).toEqual([]);
 });
@@ -154,7 +205,7 @@ test("preview can open each screen directly without sending requests", async ({
       calls.push(request.url());
   });
   await page.goto("/vendor-spots/preview");
-  const nav = page.getByRole("navigation", { name: "Preview screens" });
+
   for (const [button, heading] of [
     ["Code", "Check your email"],
     ["Details", "Check your details"],
@@ -162,8 +213,7 @@ test("preview can open each screen directly without sending requests", async ({
     ["Confirmation", "Reservation confirmed"],
     ["Email", "Choose your vendor spots"],
   ]) {
-    await page.getByText("Preview controls").click();
-    await nav.getByRole("button", { name: button, exact: true }).click();
+    await previewItem(page, button);
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
   expect(calls).toEqual([]);
@@ -178,11 +228,8 @@ test("2027 preview map and booking scenarios use fictional local data", async ({
       calls.push(request.url());
   });
   await page.goto("/vendor-spots/preview");
-  await page.getByText("Preview controls").click();
-  await page
-    .getByRole("navigation", { name: "Preview screens" })
-    .getByRole("button", { name: "Spots", exact: true })
-    .click();
+  await page.clock.install();
+  await previewItem(page, "Spots");
   await expect(page.getByRole("img", { name: /2027 park map/ })).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Map spot f1", exact: true }),
@@ -230,26 +277,15 @@ test("2027 preview map and booking scenarios use fictional local data", async ({
   await expect(
     page.getByRole("button", { name: "Spot 1", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await page.getByText("Preview controls").click();
-  await page.getByRole("button", { name: "Active hold" }).click();
+  await page.getByRole("button", { name: "Hold selected spots" }).click();
   await expect(
     page
       .getByRole("button", { name: /confirm reservation/i })
       .getByText(/hold expires in \d+:\d{2}/i),
   ).toBeVisible();
-  await page.getByText("Preview controls").click();
-  await page.getByRole("button", { name: "Expired hold" }).click();
+  await page.clock.fastForward(301000);
   await expect(page.getByText(/your hold has expired/i)).toBeVisible();
-  await page.getByText("Preview controls").click();
-  await page
-    .getByRole("button", { name: "Already reserved", exact: true })
-    .click();
-  await expect(page.getByText("Spots 1")).toBeVisible();
-  await page.getByText("Preview controls").click();
-  await page
-    .getByRole("navigation", { name: "Preview notifications" })
-    .getByRole("button", { name: "Spot unavailable", exact: true })
-    .click();
+  await previewItem(page, "Spot unavailable", "Spot selection");
   await expect(page.getByRole("alert")).toContainText("no longer available");
   expect(calls).toEqual([]);
 });
@@ -374,8 +410,9 @@ test("the timer clears a held selection and private details", async ({
 }) => {
   await page.clock.install();
   await page.goto("/vendor-spots/preview");
-  await page.getByText("Preview controls").click();
-  await page.getByRole("button", { name: "Active hold" }).click();
+  await previewItem(page, "Spots");
+  await page.getByRole("button", { name: "Spot 1", exact: true }).click();
+  await page.getByRole("button", { name: "Hold selected spots" }).click();
   await expect(page.getByRole("timer")).toBeVisible();
   await page.clock.fastForward(601000);
   await expect(page.getByRole("alert")).toContainText("Session expired");
@@ -413,6 +450,7 @@ test("saved map uses the event spot ID and recovers a lost confirmation response
             event_year: 2027,
             vendor_name: "Example",
             authorized_count: 1,
+            confirmation_number: status === "mine_reserved" ? "VJ7T4Y3W" : null,
             bounds: geometry,
             spots: [
               {
@@ -449,7 +487,15 @@ test("saved map uses the event spot ID and recovers a lost confirmation response
   await expect(
     page.getByRole("img", { name: "Map of reserved spots 42" }),
   ).toBeVisible();
+  await expect(page.locator(".booking-reference")).toHaveText(
+    "Confirmation # VJ7T4Y3W",
+  );
+  await expect(page.locator(".booking-receipt-message")).toContainText(
+    "Your spot is confirmed. If you haven’t received a confirmation email",
+  );
   await expect(page.locator(".booking-receipt dd")).toHaveText([
+    "Mexica New Year",
+    "2027",
     "Example",
     "42",
   ]);
@@ -481,16 +527,8 @@ test("booking uses the dashboard split layout, map sidebar and notification pill
     image!.y + image!.height / 2,
     0,
   );
-  await page.getByText("Preview controls").click();
-  await page
-    .getByRole("navigation", { name: "Preview screens" })
-    .getByRole("button", { name: "Spots", exact: true })
-    .click();
-  await page.getByText("Preview controls").click();
-  await page
-    .getByRole("navigation", { name: "Preview notifications" })
-    .getByRole("button", { name: "Spot unavailable" })
-    .click();
+  await previewItem(page, "Spots");
+  await previewItem(page, "Spot unavailable", "Spot selection");
   await expect(page.locator(".workspace-toast-error")).toContainText(
     "no longer available",
   );
@@ -518,22 +556,19 @@ test("preview notifications appear beneath the header", async ({ page }) => {
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 850 });
     await page.goto("/vendor-spots/preview");
-    for (const [label, message] of [
-      ["Code sent", "a code has been sent"],
-      ["Spots held", "Spots held"],
-      ["Reservation saved", "Reservation saved"],
-      ["Session expired", "Session expired"],
-      ["Spot unavailable", "no longer available"],
-      ["Too many attempts", "Please wait"],
-      ["Request failed", "couldn't complete"],
-      ["Invalid invitation", "link is unavailable"],
-      ["Unexpected error", "Something went wrong"],
+    for (const [group, label, message] of [
+      ["Invitation", "Code sent", "a code has been sent"],
+      ["Spot selection", "Spots held", "Spots held"],
+      ["Receipt", "Reservation saved", "Reservation saved"],
+      ["Spot selection", "Session expired", "Session expired"],
+      ["Spot selection", "Spot unavailable", "no longer available"],
+      ["Verification", "Too many attempts", "Please wait"],
+      ["Verification", "Request failed", "couldn't complete"],
+      ["Invitation", "Invalid invitation", "link is unavailable"],
+      ["Receipt", "Email sent", "Confirmation email sent"],
+      ["Receipt", "Print receipt", "print your receipt"],
     ]) {
-      await page.getByText("Preview controls").click();
-      await page
-        .getByRole("navigation", { name: "Preview notifications" })
-        .getByRole("button", { name: label, exact: true })
-        .click();
+      await previewItem(page, label, group);
       const pill = page
         .locator(".workspace-toast")
         .filter({ hasText: message });
@@ -544,6 +579,9 @@ test("preview notifications appear beneath the header", async ({ page }) => {
       await pill.hover();
       await pill.getByRole("button", { name: "Dismiss notification" }).click();
     }
+    await previewItem(page, "Adjacent spots", "Spot selection");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.locator(".booking-brand span")).toHaveText(
       "Calpulli Tonalehqueh",
     );
@@ -557,17 +595,12 @@ test("header and notifications remain visible while scrolling", async ({
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 600 });
     await page.goto("/vendor-spots/preview");
-    await page.getByText("Preview controls").click();
-    await page.getByRole("button", { name: "Spots", exact: true }).click();
+    await previewItem(page, "Spots");
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const header = page.locator(".booking-header");
     await expect(header).toBeInViewport();
     expect((await header.boundingBox())!.y).toBeCloseTo(0, 0);
-    await page.getByText("Preview controls").click();
-    await page
-      .getByRole("navigation", { name: "Preview notifications" })
-      .getByRole("button", { name: "Session expired" })
-      .click();
+    await previewItem(page, "Session expired", "Spot selection");
     const pill = page.locator(".workspace-toast-error");
     await expect(pill).toBeInViewport();
     expect((await pill.boundingBox())!.y).toBeGreaterThanOrEqual(
@@ -582,8 +615,7 @@ test("countdown moves into the header after scrolling past it", async ({
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 600 });
     await page.goto("/vendor-spots/preview");
-    await page.getByText("Preview controls").click();
-    await page.getByRole("button", { name: "Spots", exact: true }).click();
+    await previewItem(page, "Spots");
     await expect(page.locator(".booking-timer")).toBeVisible();
     await expect(page.locator(".booking-header-timer")).toHaveCount(0);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -607,8 +639,7 @@ for (const width of [1280, 375]) {
   }) => {
     await page.setViewportSize({ width, height: 850 });
     await page.goto("/vendor-spots/preview");
-    await page.getByText("Preview controls").click();
-    await page.getByRole("button", { name: "Spots", exact: true }).click();
+    await previewItem(page, "Spots");
     await expect(page.getByText("Approved spots")).toHaveCount(0);
     const count = page.getByText(/of 2 remaining selected/);
     const map = page.getByRole("heading", { name: "Spot map" });
@@ -643,8 +674,7 @@ test("the card keeps picks together across the grid and map", async ({
   page,
 }) => {
   await page.goto("/vendor-spots/preview");
-  await page.getByText("Preview controls").click();
-  await page.getByRole("button", { name: "Spots", exact: true }).click();
+  await previewItem(page, "Spots");
   const spot = (n: number) =>
     page.getByRole("button", { name: "Spot " + n, exact: true });
   const header = page.locator(".booking-grid-title");
@@ -663,6 +693,9 @@ test("the card keeps picks together across the grid and map", async ({
   await expect(spot(12)).toHaveAttribute("aria-pressed", "false");
   await expect(spot(11)).toHaveAttribute("aria-pressed", "true");
   await spot(13).click();
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await expect(dialog).toBeHidden();
+  await spot(13).click();
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await spot(10).click();
@@ -679,19 +712,12 @@ test("stacked notifications stay centered and fit each message", async ({
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 850 });
     await page.goto("/vendor-spots/preview");
-    const show = async (name: string) => {
-      await page.getByText("Preview controls").click();
-      await page
-        .getByRole("navigation", { name: "Preview notifications" })
-        .getByRole("button", { name, exact: true })
-        .click();
-    };
-    await show("Reservation saved");
+    await previewItem(page, "Reservation saved", "Receipt");
     const short = page
       .locator(".workspace-toast")
       .filter({ hasText: "Reservation saved." });
     const original = (await short.boundingBox())!;
-    await show("Too many attempts");
+    await previewItem(page, "Too many attempts", "Verification");
     const long = page
       .locator(".workspace-toast")
       .filter({ hasText: "Please wait" });
@@ -704,5 +730,47 @@ test("stacked notifications stay centered and fit each message", async ({
       expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0);
       expect(box.width).toBeLessThanOrEqual(width - 24);
     }
+  }
+});
+
+test("preview submenus leave a gap on either side of the main menu", async ({
+  page,
+}) => {
+  for (const width of [1280, 620, 560, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/vendor-spots/preview");
+    await page.getByRole("button", { name: "Preview controls" }).click();
+    const verification = page.getByRole("menuitem", { name: "Verification" });
+    await verification.hover();
+    await expect(verification).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
+    await expect(
+      page.getByRole("menu", { name: "Preview controls" }),
+    ).toHaveCSS("box-shadow", "none");
+    await expect(page.getByRole("menu", { name: "Verification" })).toHaveCSS(
+      "box-shadow",
+      "none",
+    );
+    const main = (await page
+      .getByRole("menu", { name: "Preview controls" })
+      .boundingBox())!;
+    const header = (await page.locator(".booking-header").boundingBox())!;
+    expect(Math.abs(main.y - header.y - header.height - 9)).toBeLessThanOrEqual(
+      1,
+    );
+    const sub = (await page
+      .getByRole("menu", { name: "Verification" })
+      .boundingBox())!;
+    const gap = Math.max(
+      main.x - sub.x - sub.width,
+      sub.x - main.x - main.width,
+    );
+    expect(Math.abs(gap - 9)).toBeLessThanOrEqual(1);
+    expect(sub.x).toBeGreaterThanOrEqual(0);
+    expect(sub.x + sub.width).toBeLessThanOrEqual(width);
+    await page.getByRole("menuitem", { name: "Request failed" }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
   }
 });
