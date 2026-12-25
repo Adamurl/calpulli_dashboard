@@ -20,6 +20,8 @@ class OutreachTemplate(Base):
     audience: Mapped[str] = mapped_column(Text)
     subject: Mapped[str] = mapped_column(Text)
     body_html: Mapped[str] = mapped_column(Text)
+    signature: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    attachments: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")
     fields: Mapped[list[str]] = mapped_column(JSONB)
     revision: Mapped[int] = mapped_column(default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -35,6 +37,7 @@ class VendorEmailTemplate(Base):
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     subject: Mapped[str] = mapped_column(Text)
     body_html: Mapped[str] = mapped_column(Text)
+    attachments: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")
     signature: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     revision: Mapped[int]
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

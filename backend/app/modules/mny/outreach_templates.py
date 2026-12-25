@@ -6,14 +6,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
+from app.core.email_attachments import Attachments
 from app.core.security import require_staff_access
 from app.db.session import get_session
 from app.modules.mny.models import VendorApplication
-from app.modules.mny.outreach import OutreachTest, send_test
+from app.modules.mny.outreach import VendorOutreachTest, send_test
 from app.modules.mny.outreach_rendering import render_template, validate_template
 from app.modules.mny.outreach_template_models import OutreachTemplate
+from app.modules.mny.vendor_branding import Signature
 
 router = APIRouter(
     prefix="/mny/outreach", tags=["mny"], dependencies=[Depends(require_staff_access)]
@@ -24,7 +26,7 @@ TemplateField = Literal[
 ]
 
 
-class TemplateContent(BaseModel):
+class TemplateFields(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     name: str = Field(min_length=1, max_length=200)
@@ -32,6 +34,7 @@ class TemplateContent(BaseModel):
     subject: str = Field(min_length=1, max_length=500)
     body_html: str = Field(min_length=1, max_length=60000)
     fields: list[TemplateField] = Field(max_length=5)
+    signature: Signature | None = None
 
     @field_validator("subject", mode="before")
     @classmethod
@@ -55,16 +58,20 @@ class TemplateContent(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def canonical_body(self) -> "TemplateContent":
+    def canonical_body(self) -> "TemplateFields":
         self.body_html = validate_template(self.subject, self.body_html)
         return self
+
+
+class TemplateContent(TemplateFields):
+    attachments: Attachments = Field(default_factory=list)
 
 
 class TemplateUpdate(TemplateContent):
     revision: int = Field(strict=True, ge=1)
 
 
-class TemplateRead(TemplateContent):
+class TemplateSummary(TemplateFields):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -80,8 +87,12 @@ class TemplateRead(TemplateContent):
         return value.astimezone(UTC)
 
 
+class TemplateRead(TemplateSummary):
+    attachments: Attachments
+
+
 class TemplatePage(BaseModel):
-    items: list[TemplateRead]
+    items: list[TemplateSummary]
     total: int
     limit: int
     offset: int
@@ -133,6 +144,7 @@ def list_templates(
         items = list(
             session.scalars(
                 select(OutreachTemplate)
+                .options(defer(OutreachTemplate.attachments))
                 .order_by(OutreachTemplate.updated_at.desc(), OutreachTemplate.id)
                 .limit(limit)
                 .offset(offset)
@@ -140,7 +152,7 @@ def list_templates(
         )
         total = session.scalar(select(func.count()).select_from(OutreachTemplate)) or 0
         return TemplatePage(
-            items=[TemplateRead.model_validate(item) for item in items],
+            items=[TemplateSummary.model_validate(item) for item in items],
             total=total,
             limit=limit,
             offset=offset,
@@ -178,7 +190,7 @@ def update_template(template_id: UUID, payload: TemplateUpdate, request: Request
         record = _template(session, template_id, lock=True)
         if record.revision != payload.revision:
             raise HTTPException(409, "Template changed. Reload the saved template before retrying")
-        changed = payload.model_dump(exclude={"revision"})
+        changed = payload.model_dump(include=payload.model_fields_set - {"revision"})
         if any(getattr(record, name) != value for name, value in changed.items()):
             for name, value in changed.items():
                 setattr(record, name, value)
@@ -230,11 +242,13 @@ def test_saved_template(
             session=session,
             event_year=payload.event_year,
         )
-        test = OutreachTest(
+        test = VendorOutreachTest(
             subject=rendered.subject,
             body_html=rendered.body_html,
             body_text=rendered.body_text,
             recipient=payload.recipient,
+            signature=template.signature,
+            attachments=template.attachments,
         )
         session.rollback()
         return send_test(test, request)

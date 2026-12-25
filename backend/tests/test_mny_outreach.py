@@ -12,6 +12,11 @@ from tests.conftest import UNAVAILABLE_URL
 
 API = "/api/v1/mny/outreach"
 HEADERS = {"Authorization": "Bearer staff-token"}
+PDF = {
+    "name": "packet.pdf",
+    "content_type": "application/pdf",
+    "content_base64": "JVBERi0xLjQKJSVFT0YK",
+}
 GMAIL_CONFIG = {
     "email_provider": "gmail",
     "email_test_mode": False,
@@ -303,3 +308,24 @@ def test_test_email_rejects_non_editor_html(staff_auth, html):
         )
         assert response.status_code == 422
         assert not app.state.email_provider.messages
+
+
+def test_outreach_test_includes_signature_and_attachment_after_validation(staff_auth):
+    app = outreach_app(staff_auth, email_test_recipient="review@example.org")
+    payload = {
+        "subject": "Invitation",
+        "body_text": "A < B",
+        "signature": {"name": "Team & Friends"},
+        "attachments": [PDF],
+    }
+    with TestClient(app) as client:
+        invalid = payload | {"attachments": [PDF | {"content_base64": "!!!!"}]}
+        assert client.post(API + "/test", headers=HEADERS, json=invalid).status_code == 422
+        assert not app.state.email_provider.messages
+        assert client.post(API + "/test", headers=HEADERS, json=payload).status_code == 200
+        message = app.state.email_provider.messages[0]
+        assert "Team & Friends" in message.body_text
+        assert "A &lt; B" in message.body_html
+        assert "Team &amp; Friends" in message.body_html
+        assert message.inline_logo is not None
+        assert [item.model_dump() for item in message.attachments] == [PDF]

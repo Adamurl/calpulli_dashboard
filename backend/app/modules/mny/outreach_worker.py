@@ -8,13 +8,19 @@ from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.core.config import Settings
 from app.core.email_address import valid_recipient
 from app.integrations.gmail import EmailProvider, OutgoingEmail, ProviderError
 from app.modules.mny.models import VendorApplication
-from app.modules.mny.outreach import candidates, normalized_email, read_records, remember
+from app.modules.mny.outreach import (
+    OutreachOptions,
+    candidates,
+    normalized_email,
+    read_records,
+    remember,
+)
 from app.modules.mny.outreach_job_models import OutreachDelivery, OutreachJob
 from app.modules.mny.outreach_jobs import campaign_lock
 from app.modules.mny.outreach_rendering import render_template
@@ -85,7 +91,7 @@ def finish_delivery(
     item.error_code = error_code
     item.provider_message_id = provider_message_id
     vendor = session.get(VendorApplication, item.vendor_id, with_for_update=True)
-    job = session.get(OutreachJob, item.job_id)
+    job = session.get(OutreachJob, item.job_id, options=[defer(OutreachJob.attachments)])
     if vendor is None or job is None:
         raise RuntimeError("Delivery reference unavailable")
     legacy_status = {"uncertain": "delivery_unknown", "queued": "sending"}.get(status, status)
@@ -172,6 +178,7 @@ def claim_delivery(session: Session, now: datetime) -> ClaimedDelivery | None:
         return None
     job = session.get(OutreachJob, item.job_id)
     try:
+        options = OutreachOptions.model_validate(job, from_attributes=True)
         message = render_template(
             job.subject, job.body_html, vendor, session=session, event_year=job.event_year
         )
@@ -183,18 +190,15 @@ def claim_delivery(session: Session, now: datetime) -> ClaimedDelivery | None:
     item.updated_at = now
     item.attempts += 1
     remember(vendor, item.event_year, "sending", message_id=item.message_id)
-    return ClaimedDelivery(
-        item.id,
-        OutgoingEmail(
-            recipient_email=item.normalized_email,
-            recipient_name=vendor.contact_name or "",
-            subject=message.subject,
-            body_text=message.body_text,
-            body_html=message.body_html,
-            message_id=item.message_id,
-        ),
-        item.attempts,
+    outgoing = OutgoingEmail(
+        recipient_email=item.normalized_email,
+        recipient_name=vendor.contact_name or "",
+        subject=message.subject,
+        body_text=message.body_text,
+        body_html=message.body_html,
+        message_id=item.message_id,
     )
+    return ClaimedDelivery(item.id, options.apply(outgoing), item.attempts)
 
 
 def run_once(

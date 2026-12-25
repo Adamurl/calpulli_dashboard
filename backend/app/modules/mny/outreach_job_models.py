@@ -33,6 +33,8 @@ class OutreachJob(Base):
     event_year: Mapped[int]
     subject: Mapped[str]
     body_html: Mapped[str] = mapped_column(Text)
+    signature: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    attachments: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")
     approved_by: Mapped[UUID]
     approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     intended_count: Mapped[int]

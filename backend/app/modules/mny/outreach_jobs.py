@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.core.security import require_staff_access
 from app.db.session import get_session
@@ -189,6 +189,8 @@ def approve_job(session: Session, payload: JobApproval, actor_id: UUID) -> Outre
         event_year=payload.event_year,
         subject=template.subject,
         body_html=template.body_html,
+        signature=template.signature,
+        attachments=template.attachments,
         approved_by=actor_id,
         approved_at=now,
         intended_count=len(payload.vendor_ids),
@@ -243,7 +245,7 @@ def create_job(payload: JobApproval, request: Request, session: Db) -> JobRead:
 @jobs_router.get("/{job_id}")
 def get_job(job_id: UUID, session: Db) -> JobRead:
     try:
-        job = session.get(OutreachJob, job_id)
+        job = session.get(OutreachJob, job_id, options=[defer(OutreachJob.attachments)])
         if job is None:
             raise HTTPException(404, "Job not found")
         return job_read(session, job)
@@ -259,7 +261,7 @@ def list_job_items(
     offset: Annotated[int, Query(ge=0, le=100000)] = 0,
 ):
     try:
-        if session.get(OutreachJob, job_id) is None:
+        if session.scalar(select(OutreachJob.id).where(OutreachJob.id == job_id)) is None:
             raise HTTPException(404, "Job not found")
         total = session.scalar(
             select(func.count())

@@ -1,5 +1,7 @@
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
+from html import escape
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -10,12 +12,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.email_address import valid_recipient
+from app.core.email_attachments import Attachments
 from app.core.security import require_staff_access
 from app.db.session import get_session
 from app.integrations.gmail import EmailProvider, OutgoingEmail, ProviderError
 from app.modules.mny.email_preview import test_email_markup
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach_rendering import plain_text
+from app.modules.mny.vendor_branding import Signature, vendor_body
 
 router = APIRouter(
     prefix="/mny/outreach", tags=["mny"], dependencies=[Depends(require_staff_access)]
@@ -86,6 +90,28 @@ class OutreachTest(OutreachContent):
             if not self.body_text or len(self.body_text) > 30000:
                 raise ValueError("Rendered message exceeds the delivery size limit")
         return self
+
+
+class OutreachOptions(BaseModel):
+    signature: Signature | None = None
+    attachments: Attachments = Field(default_factory=list)
+
+    def apply(self, message: OutgoingEmail) -> OutgoingEmail:
+        if self.signature is None:
+            return replace(message, attachments=tuple(self.attachments))
+        markup = message.body_html or escape(message.body_text).replace("\n", "<br>")
+        body = vendor_body(message.body_text, markup, self.signature)
+        return replace(
+            message,
+            body_text=body.text,
+            body_html=body.html,
+            inline_logo=body.logo,
+            attachments=tuple(self.attachments),
+        )
+
+
+class VendorOutreachTest(OutreachTest, OutreachOptions):
+    pass
 
 
 def normalized_email(record: VendorApplication) -> str:
@@ -229,7 +255,7 @@ def list_outreach(event_year: EventYear, request: Request, session: Db):
 
 
 @router.post("/test")
-def send_test(payload: OutreachTest, request: Request):
+def send_test(payload: VendorOutreachTest, request: Request):
     available = capabilities(request)
     if not available["can_test"]:
         raise HTTPException(503)
@@ -240,16 +266,15 @@ def send_test(payload: OutreachTest, request: Request):
     if not available["can_choose_test_recipient"] and recipient != configured:
         raise HTTPException(409, "Test mode restricts delivery to the configured test address")
     try:
-        test_provider(request).send_email(
-            OutgoingEmail(
-                recipient_email=recipient,
-                recipient_name="Email test recipient",
-                subject=f"[TEST] {payload.subject}",
-                body_text=payload.body_text,
-                body_html=payload.body_html,
-                message_id=f"<{uuid4()}@calpulli.invalid>",
-            )
+        message = OutgoingEmail(
+            recipient_email=recipient,
+            recipient_name="Email test recipient",
+            subject=f"[TEST] {payload.subject}",
+            body_text=payload.body_text,
+            body_html=payload.body_html,
+            message_id=f"<{uuid4()}@calpulli.invalid>",
         )
+        test_provider(request).send_email(payload.apply(message))
     except ProviderError:
         raise HTTPException(503) from None
     return {

@@ -14,7 +14,7 @@ from app.modules.mny.outreach_template_models import OutreachTemplate
 from app.modules.mny.outreach_templates import TemplateContent
 from app.modules.mny.spot_inventory import Spot, VendorSpot
 from tests.conftest import STAFF_ID
-from tests.test_mny_outreach import HEADERS, outreach_app, vendor
+from tests.test_mny_outreach import HEADERS, PDF, outreach_app, vendor
 from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
 
 API = "/api/v1/mny/outreach"
@@ -236,3 +236,42 @@ def test_operational_spots_are_year_scoped_and_private_table_uses_rls(pg_session
             )
         """)
     )
+
+
+@pytest.mark.integration
+def test_signature_and_files_save_reload_test_and_clear(pg_session, staff_auth):
+    record = vendor(email=f"{uuid4()}@example.org")
+    pg_session.add(record)
+    pg_session.flush()
+    app = outreach_app(staff_auth, email_test_recipient="review@example.org")
+    app.dependency_overrides[get_session] = lambda: pg_session
+    with TestClient(app) as client:
+        created = client.post(API + "/templates", headers=HEADERS, json=CONTENT).json()
+        route = API + "/templates/" + created["id"]
+        changes = CONTENT | {
+            "signature": {"name": "Team", "logo": False},
+            "attachments": [PDF],
+            "revision": 1,
+        }
+        saved = client.put(route, headers=HEADERS, json=changes).json()
+        assert saved["revision"] == 2
+        assert saved["attachments"] == [PDF]
+        assert saved["signature"]["name"] == "Team"
+        assert client.get(route, headers=HEADERS).json() == saved
+        assert client.put(route, headers=HEADERS, json=CONTENT | {"revision": 2}).json() == saved
+        page = client.get(API + "/templates", headers=HEADERS).json()
+        summary = next(item for item in page["items"] if item["id"] == created["id"])
+        assert "attachments" not in summary
+        payload = {"revision": 2, "vendor_id": str(record.id), "event_year": 2027}
+        sent = client.post(route + "/test", headers=HEADERS, json=payload)
+        assert sent.status_code == 200
+        message = app.state.email_provider.messages[0]
+        assert message.body_text.endswith("Team")
+        assert "<strong>Team</strong>" in message.body_html
+        assert message.inline_logo is None
+        assert [item.model_dump() for item in message.attachments] == [PDF]
+        clear = CONTENT | {"revision": 2, "attachments": [], "signature": None}
+        result = client.put(route, headers=HEADERS, json=clear).json()
+        assert result["revision"] == 3
+        assert result["attachments"] == []
+        assert result["signature"] is None

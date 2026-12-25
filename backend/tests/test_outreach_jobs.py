@@ -20,6 +20,7 @@ from app.modules.mny.outreach_jobs import JobApproval, approve_job
 from app.modules.mny.outreach_template_models import OutreachTemplate
 from app.modules.mny.outreach_worker import CLAIM_LIFETIME, claim_delivery, run_once
 from tests.conftest import STAFF_ID, UNAVAILABLE_URL
+from tests.test_mny_outreach import PDF
 from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
 
 HEADERS = {"Authorization": "Bearer staff-token"}
@@ -463,3 +464,27 @@ def test_concurrent_approvals_cannot_claim_the_same_campaign_address(job_setup):
             )
         ).all()
         assert len(queued) == 1
+
+
+@pytest.mark.integration
+def test_worker_sends_approved_signature_and_files_after_template_changes(job_setup):
+    factory, settings, seed = job_setup
+    _, template, payload = seed()
+    with factory() as session, session.begin():
+        saved = session.get(OutreachTemplate, template.id)
+        saved.attachments = [PDF]
+        saved.signature = {"name": "Approved team"}
+    job_id = approve(factory, payload)
+    with factory() as session, session.begin():
+        edited = session.get(OutreachTemplate, template.id)
+        edited.signature = None
+        edited.attachments = []
+        edited.revision = 2
+    provider = Provider()
+    assert run_once(factory, provider, settings)
+    assert outcome(factory, job_id).status == "sent"
+    message = provider.messages[0]
+    assert message.body_text.endswith("Approved team")
+    assert "<strong>Approved team</strong>" in message.body_html
+    assert message.inline_logo is not None
+    assert [item.model_dump() for item in message.attachments] == [PDF]
