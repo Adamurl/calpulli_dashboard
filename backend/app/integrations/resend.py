@@ -1,5 +1,6 @@
 """Resend delivery for vendor booking messages."""
 
+from base64 import b64encode
 from email.headerregistry import Address
 
 import httpx
@@ -17,6 +18,23 @@ class ResendVerificationProvider:
         if not valid_recipient(self._sender) or not valid_recipient(message.recipient_email):
             raise ProviderError("invalid_recipient", "Email delivery unavailable", False)
         sender = str(Address(display_name="Calpulli Vendor Team", addr_spec=self._sender))
+        payload = {
+            "from": sender,
+            "to": [message.recipient_email],
+            "subject": message.subject,
+            "text": message.body_text,
+        }
+        if message.body_html:
+            payload["html"] = message.body_html
+            if logo := message.inline_logo:
+                payload["attachments"] = [
+                    {
+                        "content": b64encode(logo.data).decode("ascii"),
+                        "filename": "logo.png",
+                        "content_id": logo.content_id,
+                        "content_type": "image/png",
+                    }
+                ]
         try:
             with httpx.Client(timeout=12, follow_redirects=False, trust_env=False) as client:
                 response = client.post(
@@ -25,12 +43,7 @@ class ResendVerificationProvider:
                         "Authorization": f"Bearer {self._api_key}",
                         "Idempotency-Key": message.message_id,
                     },
-                    json={
-                        "from": sender,
-                        "to": [message.recipient_email],
-                        "subject": message.subject,
-                        "text": message.body_text,
-                    },
+                    json=payload,
                 )
         except httpx.HTTPError:
             raise ProviderError(

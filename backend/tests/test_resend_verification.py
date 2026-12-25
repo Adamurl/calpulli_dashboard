@@ -1,4 +1,6 @@
 import json
+from base64 import b64decode
+from dataclasses import replace
 from types import SimpleNamespace
 
 import httpx
@@ -11,6 +13,7 @@ from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.integrations.resend import ResendVerificationProvider
 from app.main import create_app
 from app.modules.mny.booking_access import authorize_booking_delivery, ready_provider
+from app.modules.mny.vendor_branding import LOGO
 from tests.conftest import UNAVAILABLE_URL
 
 
@@ -46,6 +49,15 @@ def test_resend_sends_only_to_the_requested_recipient(monkeypatch):
     assert payload["to"] == ["vendor@example.org"]
     assert payload["from"] == "Calpulli Vendor Team <no-reply@vendors.example.org>"
     assert payload["text"] == "Your code is 123456"
+    assert "attachments" not in payload
+    html = f'<img src="cid:{LOGO.content_id}">'
+    branded = replace(message(), body_html=html, inline_logo=LOGO)
+    ResendVerificationProvider("test-secret", "no-reply@vendors.example.org").send_email(branded)
+    payload = json.loads(seen[1].content)
+    assert payload["html"] == html
+    (attachment,) = payload["attachments"]
+    assert attachment["content_id"] == LOGO.content_id
+    assert b64decode(attachment["content"]) == LOGO.data
 
 
 def test_booking_invitations_use_resend_without_a_gmail_provider():

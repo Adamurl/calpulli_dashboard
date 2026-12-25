@@ -23,6 +23,12 @@ MESSAGE_ID = re.compile(r"<[^<>\s@]+@[^<>\s@]+>")
 
 
 @dataclass(frozen=True)
+class InlinePng:
+    content_id: str
+    data: bytes
+
+
+@dataclass(frozen=True)
 class OutgoingEmail:
     recipient_email: str
     recipient_name: str
@@ -35,6 +41,7 @@ class OutgoingEmail:
     references: str | None = None
     original_recipient: str | None = None
     provider_reply_id: str | None = None
+    inline_logo: InlinePng | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +191,16 @@ def build_mime(message: OutgoingEmail, sender_email: str, sender_name: str) -> b
     mime.set_content(message.body_text)
     if message.body_html is not None:
         mime.add_alternative(message.body_html, subtype="html")
+        if logo := message.inline_logo:
+            html = mime.get_body(preferencelist=("html",))
+            html.add_related(
+                logo.data,
+                maintype="image",
+                subtype="png",
+                cid=f"<{logo.content_id}>",
+                disposition="inline",
+                filename="logo.png",
+            )
     return mime.as_bytes()
 
 
