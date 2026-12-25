@@ -6,7 +6,7 @@ import {
   type CSSProperties,
 } from "react";
 import { z } from "zod";
-import { Check, Clock, Minus, Plus, RotateCcw } from "lucide-react";
+import { Check, Clock, Minus, Plus, Printer, RotateCcw } from "lucide-react";
 import { toast, Toaster } from "../../shared/ui/toast";
 import background from "../../assets/Calpulli_Login_Background.jpg";
 import icon from "../../assets/CT_logo.png";
@@ -16,6 +16,7 @@ import {
   MAP_BACKGROUND_BOUNDS,
   MAP_SPOT_LAYOUTS,
 } from "../vendors/map/spotLayout";
+import { ReceiptMap } from "./ReceiptMap";
 import "./vendor-booking.css";
 
 const initialMapZoom = 1.5;
@@ -170,8 +171,8 @@ export function VendorBookingPage() {
         "Espacios apartados. Confirma antes de que venza el tiempo.",
       "Reservation saved. Confirmation email sent.":
         "Reserva guardada. Correo de confirmación enviado.",
-      "Reservation saved. Contact the event team if you need a receipt.":
-        "Reserva guardada. Contacta al equipo del evento si necesitas un comprobante.",
+      "Reservation saved. You can print your receipt below.":
+        "Reserva guardada. Puedes imprimir tu comprobante a continuación.",
       "Reservation saved.": "Reserva guardada.",
       "Session expired. Request a new code to continue.":
         "La sesión venció. Solicita otro código para continuar.",
@@ -420,6 +421,9 @@ export function VendorBookingPage() {
   const receiptLabels = receiptSpots
     .map((spot) => spot.label ?? spot.id)
     .join(", ");
+  const receiptMarkers = markers.filter((marker) =>
+    receiptSpots.includes(marker.item),
+  );
   function toggle(id: string) {
     if (locked || !booking) return;
     const removing = selected.includes(id);
@@ -917,6 +921,32 @@ export function VendorBookingPage() {
                     <dd>{receiptLabels}</dd>
                   </div>
                 </dl>
+                {receiptMarkers.length > 0 &&
+                receiptMarkers.length === receiptSpots.length ? (
+                  <ReceiptMap
+                    bounds={bounds}
+                    markers={receiptMarkers}
+                    label={t(
+                      `Map of reserved spots ${receiptLabels}`,
+                      `Mapa de espacios reservados ${receiptLabels}`,
+                    )}
+                  />
+                ) : (
+                  <p>
+                    {t(
+                      "A map is unavailable for these spots.",
+                      "No hay un mapa disponible para estos espacios.",
+                    )}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="booking-primary"
+                  onClick={() => window.print()}
+                >
+                  <Printer size={16} aria-hidden="true" />
+                  {t("Print or save as PDF", "Imprimir o guardar como PDF")}
+                </button>
               </section>
             )}
             {step === "spots" && booking && (
@@ -1073,7 +1103,7 @@ export function VendorBookingPage() {
                                   receiptNotice =
                                     result?.email_status === "sent"
                                       ? "Reservation saved. Confirmation email sent."
-                                      : "Reservation saved. Contact the event team if you need a receipt.";
+                                      : "Reservation saved. You can print your receipt below.";
                                 } catch (err) {
                                   if (
                                     err instanceof Error &&

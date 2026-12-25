@@ -873,3 +873,37 @@
 .booking-receipt dd {
   overflow-wrap: anywhere;
 }
+.booking-receipt-map {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+}
+.booking-receipt .booking-primary {
+  width: 100%;
+  justify-content: center;
+  margin-top: 20px;
+}
+@media print {
+  :root:has(.booking-receipt),
+  .booking-page:has(.booking-receipt) {
+    background: white;
+  }
+  .booking-page:has(.booking-receipt),
+  .booking-page:has(.booking-receipt) .booking-surface {
+    display: block;
+    min-height: 0;
+    overflow: visible;
+    padding: 0;
+  }
+  .booking-page:has(.booking-receipt) .booking-header,
+  .booking-page:has(.booking-receipt) .booking-footer,
+  body:has(.booking-receipt) .workspace-toast-viewport,
+  .booking-receipt button {
+    display: none;
+  }
+  .booking-receipt {
+    margin: 0 auto;
+    break-inside: avoid;
+    print-color-adjust: exact;
+  }
+}

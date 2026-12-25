@@ -62,6 +62,21 @@ test("preview walks through verification and spot confirmation without sending r
     "1, 2",
   ]);
   await expect(page.getByText("Approved spots")).toHaveCount(0);
+  const receiptMap = page.getByRole("img", {
+    name: "Map of reserved spots 1, 2",
+  });
+  await expect(receiptMap.locator("rect")).toHaveCount(2);
+  const print = page.getByRole("button", { name: "Print or save as PDF" });
+  await page.evaluate(() => {
+    window.print = () => (document.body.dataset.printed = "yes");
+  });
+  await print.click();
+  await expect(page.locator("body")).toHaveAttribute("data-printed", "yes");
+  await page.emulateMedia({ media: "print" });
+  await expect(receiptMap).toBeVisible();
+  await expect(print).toBeHidden();
+  await expect(page.locator(".booking-header")).toBeHidden();
+  await expect(page.locator(".workspace-toast-viewport")).toBeHidden();
   expect(calls).toEqual([]);
 });
 
@@ -416,6 +431,9 @@ test("saved map uses the event spot ID and recovers a lost confirmation response
   await page.getByRole("button", { name: "Map spot 42" }).click();
   await page.getByRole("button", { name: /hold selected spots/i }).click();
   await page.getByRole("button", { name: /confirm reservation/i }).click();
+  await expect(
+    page.getByRole("img", { name: "Map of reserved spots 42" }),
+  ).toBeVisible();
   await expect(page.locator(".booking-receipt dd")).toHaveText([
     "Example",
     "42",
