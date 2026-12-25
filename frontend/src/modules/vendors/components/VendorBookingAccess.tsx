@@ -1,9 +1,21 @@
+import {
+  VendorSignature,
+  signatureOption,
+  vendorDraftSchema,
+} from "./VendorEmailBranding";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { ApiError, apiFetch } from "../../../shared/api/apiClient";
 import { Mail, MoreHorizontal } from "lucide-react";
-import { Modal } from "../../../shared/components/WorkspacePrimitives";
-import { finishEmailToast, startEmailToast } from "../../../shared/ui/toast";
+import {
+  ErrorPopup,
+  Modal,
+} from "../../../shared/components/WorkspacePrimitives";
+import {
+  finishEmailToast,
+  startEmailToast,
+  toast,
+} from "../../../shared/ui/toast";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,6 +27,7 @@ const bookingAccessSchema = z.object({
   quantity: z.number().int().nonnegative(),
   paid: z.boolean(),
   assigned_count: z.number().int().nonnegative(),
+  preview: vendorDraftSchema,
 });
 
 type BookingAccess = z.infer<typeof bookingAccessSchema>;
@@ -24,33 +37,36 @@ export function VendorBookingAccess({
   eventYear,
   email,
   requestedCount,
-  contactName,
 }: {
   vendorId: string;
   eventYear: number;
   email: string | null;
   requestedCount: number | null;
-  contactName: string | null;
 }) {
   const [access, setAccess] = useState<BookingAccess | null>(null);
   const [quantity, setQuantity] = useState("");
-  const [paid, setPaid] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [uncertain, setUncertain] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"edit" | "send" | null>(null);
+  const count = Number(quantity);
+  const validCount =
+    Number.isInteger(count) &&
+    count >= 1 &&
+    count <= 100 &&
+    count >= (access?.assigned_count ?? 0);
   const path =
     `/api/v1/mny/booking/staff/${vendorId}?event_year=${eventYear}` as const;
 
   useEffect(() => {
+    if (!mode) return;
     const controller = new AbortController();
     async function load() {
       try {
         const response = await apiFetch(path, { signal: controller.signal });
         const result = bookingAccessSchema.parse(await response.json());
         setAccess(result);
-        setPaid(result.paid);
         setQuantity(String(result.quantity || requestedCount || 1));
       } catch {
         if (!controller.signal.aborted)
@@ -61,35 +77,53 @@ export function VendorBookingAccess({
     }
     void load();
     return () => controller.abort();
-  }, [path, requestedCount]);
+  }, [path, requestedCount, mode]);
 
-  async function save() {
-    const count = Number(quantity);
-    if (paid && (!Number.isSafeInteger(count) || count < 1)) {
-      setError("Enter a whole number of paid spots greater than zero.");
+  function openDialog(next: "edit" | "send") {
+    if (next === "send" && uncertain) {
+      setError("Check the sent mailbox before sending another invitation.");
       return;
     }
-    if (access && (paid ? count : 0) < access.assigned_count) {
-      setError(
-        "Authorized spots cannot be fewer than existing assignments. Resolve assignments first. To suspend link access, use Revoke selection access.",
-      );
+    setAccess(null);
+    setError("");
+    setNotice("");
+    setMode(next);
+  }
+
+  async function submit() {
+    if (
+      !access ||
+      !validCount ||
+      pending ||
+      (mode === "send" && (!email || uncertain))
+    )
       return;
-    }
     setPending(true);
     setError("");
     setNotice("");
     try {
-      const response = await apiFetch(path, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quantity: paid ? count : 0, paid }),
-      });
-      const result = bookingAccessSchema.parse(await response.json());
-      setAccess(result);
-      setPaid(result.paid);
-      setQuantity(String(result.quantity || requestedCount || 1));
-      setNotice("Spot selection access saved.");
-      window.dispatchEvent(new Event("vendor-events-changed"));
+      if (!access.paid || count !== access.quantity) {
+        const response = await apiFetch(path, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ quantity: count, paid: true }),
+        });
+        const result = bookingAccessSchema.parse(await response.json());
+        if (!result.paid || result.quantity !== count) {
+          setError(
+            "The spot count could not be confirmed. Reopen the dialog and try again.",
+          );
+          return;
+        }
+        setAccess(result);
+        window.dispatchEvent(new Event("vendor-events-changed"));
+      }
+      if (mode === "send") {
+        await invite(access.preview.revision);
+      } else {
+        setMode(null);
+        setNotice("Spot selection access saved.");
+      }
     } catch (failure) {
       setError(
         failure instanceof ApiError && failure.status === 409
@@ -128,13 +162,8 @@ export function VendorBookingAccess({
     }
   }
 
-  async function invite() {
-    if (!email || !access?.paid || access.quantity < 1 || pending || uncertain)
-      return;
-    setPending(true);
-    setError("");
-    setNotice("");
-    setOpen(false);
+  async function invite(revision: number) {
+    setMode(null);
     const toastId = startEmailToast();
     try {
       const response = await apiFetch(
@@ -142,7 +171,10 @@ export function VendorBookingAccess({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ request_id: crypto.randomUUID() }),
+          body: JSON.stringify({
+            request_id: crypto.randomUUID(),
+            template_revision: revision,
+          }),
         },
       );
       const result = z
@@ -153,29 +185,29 @@ export function VendorBookingAccess({
         finishEmailToast(toastId, true);
         setNotice("Selection email sent.");
       } else if (result.status === "failed") {
-        finishEmailToast(toastId, false);
+        toast.close(toastId);
         setError(
           "The email was not accepted. Check the email settings and try again.",
         );
       } else {
-        finishEmailToast(
-          toastId,
-          false,
-          "Delivery uncertain; check the sent mailbox",
-        );
+        toast.close(toastId);
         setUncertain(true);
         setError(
           "Delivery could not be confirmed. Check the sent mailbox before taking further action.",
         );
       }
-    } catch {
-      finishEmailToast(toastId, false);
+    } catch (failure) {
+      toast.close(toastId);
+      if (failure instanceof ApiError && failure.status === 409) {
+        setError(
+          "Invitation blocked. Reopen the preview and check for a pending delivery.",
+        );
+        return;
+      }
       setUncertain(true);
       setError(
         "Delivery could not be confirmed. Check the sent mailbox before taking further action.",
       );
-    } finally {
-      setPending(false);
     }
   }
 
@@ -192,7 +224,7 @@ export function VendorBookingAccess({
         <DropdownMenuContent aria-label="Selection actions">
           <DropdownMenuItem
             className="dropdown-menu-item"
-            onClick={() => setOpen(true)}
+            onClick={() => openDialog("edit")}
           >
             Authorized spots
           </DropdownMenuItem>
@@ -208,120 +240,99 @@ export function VendorBookingAccess({
         type="button"
         className="button primary vendor-letter-button"
         disabled={!email || pending}
-        onClick={() => setOpen(true)}
+        onClick={() => openDialog("send")}
       >
         <Mail size={14} aria-hidden="true" /> Send selection email
       </button>
-      {notice && !open && <span role="status">{notice}</span>}
-      {open && (
+      <ErrorPopup
+        title={mode ? "Spot selection access" : "Email delivery"}
+        message={error}
+        close={() => {
+          setError("");
+          if (!access) setMode(null);
+        }}
+      />
+      {notice && !mode && <span role="status">{notice}</span>}
+      {mode && (
         <Modal
-          title="Send selection email"
-          close={() => setOpen(false)}
+          title={mode === "send" ? "Send selection email" : "Authorized spots"}
+          close={() => setMode(null)}
           busy={pending}
           wide
         >
           <section
-            className="detail-facts vendor-access-form"
+            className="vendor-access-form"
             aria-label="Spot selection access"
           >
-            <h3>Confirm spot access</h3>
-            <p>
-              Confirm payment and the number of spots, then review the email.
-            </p>
             {access && (
               <>
-                <p>
-                  Requested: {requestedCount ?? "Not recorded"} · Assigned:{" "}
-                  {access.assigned_count}
-                </p>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={paid}
-                    disabled={pending}
-                    onChange={(event) => setPaid(event.target.checked)}
-                  />{" "}
-                  Zelle payment verified
-                </label>
-                <label style={{ display: "block", marginTop: "0.75rem" }}>
-                  Authorized spots{" "}
-                  <input
-                    type="number"
-                    min="1"
-                    step="1"
-                    value={quantity}
-                    disabled={!paid || pending}
-                    onChange={(event) => setQuantity(event.target.value)}
-                  />
-                </label>
-                {!email && (
-                  <p>Add a vendor email before sending an invitation.</p>
-                )}
-                <div className="vendor-selection-preview">
-                  <h3>Email preview</h3>
-                  <p>
-                    <strong>To:</strong> {email ?? "No email on record"}
-                  </p>
-                  <p>
-                    <strong>Subject:</strong> Choose your vendor spots
-                  </p>
-                  <p>Hello {contactName?.trim() || "vendor"},</p>
-                  <p>
-                    Choose your Mexica New Year vendor spots using your private
-                    link.
-                  </p>
-                  <p>[Private link generated when sent]</p>
-                  <p>
-                    Open the link and request a verification code. Please keep
-                    this link private.
-                  </p>
-                  <p>
-                    Thank you,
-                    <br />
-                    Calpulli Tonalehqueh
-                  </p>
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "0.5rem",
-                    flexWrap: "wrap",
-                    marginTop: "0.75rem",
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="button"
-                    disabled={pending}
-                    onClick={() => void save()}
-                  >
-                    Save access
-                  </button>
+                <div className="vendor-spot-count">
+                  <label>
+                    Spots
+                    <input
+                      type="number"
+                      aria-label="Authorized spots"
+                      min={Math.max(1, access.assigned_count)}
+                      max="100"
+                      step="1"
+                      aria-invalid={!validCount}
+                      onBlur={(event) => {
+                        if (
+                          !validCount &&
+                          event.relatedTarget?.getAttribute("aria-label") !==
+                            "Close dialog"
+                        )
+                          setError(
+                            `Enter a whole number from ${Math.max(1, access.assigned_count)} to 100.`,
+                          );
+                      }}
+                      value={quantity}
+                      disabled={pending}
+                      onChange={(event) => setQuantity(event.target.value)}
+                    />
+                  </label>
+                  <span>
+                    Requested: {requestedCount ?? "—"} · Assigned:{" "}
+                    {access.assigned_count}
+                  </span>
                   <button
                     type="button"
                     className="button primary"
                     disabled={
                       pending ||
-                      uncertain ||
-                      !access.paid ||
-                      access.quantity < 1 ||
-                      !email ||
-                      paid !== access.paid ||
-                      Number(quantity) !== access.quantity
+                      !access ||
+                      !validCount ||
+                      (mode === "send" && (!email || uncertain))
                     }
-                    onClick={() => void invite()}
+                    onClick={() => void submit()}
                   >
-                    Confirm and send email
+                    {mode === "send" ? "Confirm and send email" : "Save access"}
                   </button>
                 </div>
+                {mode === "send" && (
+                  <div className="vendor-selection-preview">
+                    <div className="vendor-preview-heading">
+                      <h3>Email preview</h3>
+                    </div>
+                    <p>
+                      <strong>To:</strong> {email ?? "No email on record"}
+                    </p>
+                    <p>
+                      <strong>Subject:</strong> {access.preview.subject}
+                    </p>
+                    <div
+                      className="outreach-message-preview"
+                      dangerouslySetInnerHTML={{
+                        __html: access.preview.body_html,
+                      }}
+                    />
+                    <VendorSignature
+                      signature={signatureOption(access.preview.signature)}
+                    />
+                  </div>
+                )}
               </>
             )}
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-            {notice && <p role="status">{notice}</p>}
           </section>
         </Modal>
       )}

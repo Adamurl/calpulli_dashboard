@@ -845,7 +845,6 @@ export function VendorRecord({
                   vendorId={vendor.id}
                   eventYear={vendor.event_year}
                   email={vendor.email}
-                  contactName={vendor.contact_name}
                   requestedCount={requestedCount}
                 />
               )}
