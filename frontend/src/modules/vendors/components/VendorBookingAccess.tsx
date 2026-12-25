@@ -31,6 +31,9 @@ import {
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
 
+const uncertainMessage =
+  "Delivery unconfirmed. Check Resend before trying again.";
+
 const bookingAccessSchema = z.object({
   quantity: z.number().int().nonnegative(),
   paid: z.boolean(),
@@ -42,6 +45,17 @@ const bookingAccessSchema = z.object({
 });
 
 type BookingAccess = z.infer<typeof bookingAccessSchema>;
+
+const deliveryErrors = new Map([
+  ["resend_auth", "Check the Resend API key in Vercel."],
+  ["resend_sender", "Check the sender domain in Resend."],
+  ["resend_forbidden", "Check Resend sending permissions and account status."],
+  ["resend_limit", "Resend reached a sending limit."],
+  [
+    "resend_request",
+    "Resend rejected the request. Check the sender, recipient and attachments.",
+  ],
+]);
 
 export function VendorBookingAccess({
   vendorId,
@@ -115,7 +129,7 @@ export function VendorBookingAccess({
 
   function openDialog(next: "edit" | "send") {
     if (next === "send" && uncertain) {
-      setError("Check the sent mailbox before sending another invitation.");
+      toast.add({ type: "error", title: uncertainMessage });
       return;
     }
     setEditing(false);
@@ -139,6 +153,13 @@ export function VendorBookingAccess({
     setPending(true);
     setError("");
     setNotice("");
+    const toastId = mode === "send" ? startEmailToast() : null;
+    if (toastId !== null) setMode(null);
+    function saveError(message: string) {
+      if (toastId !== null)
+        finishEmailToast(toastId, false, "Email not sent. " + message);
+      else setError(message);
+    }
     try {
       if (!access.paid || count !== access.quantity) {
         const response = await apiFetch(path, {
@@ -148,7 +169,7 @@ export function VendorBookingAccess({
         });
         const result = bookingAccessSchema.parse(await response.json());
         if (!result.paid || result.quantity !== count) {
-          setError(
+          saveError(
             "The spot count could not be confirmed. Reopen the dialog and try again.",
           );
           return;
@@ -156,14 +177,14 @@ export function VendorBookingAccess({
         setAccess({ ...result, preview: access.preview });
         window.dispatchEvent(new Event("vendor-events-changed"));
       }
-      if (mode === "send") {
-        await invite(access.preview.revision);
+      if (toastId !== null) {
+        await invite(access.preview.revision, toastId);
       } else {
         setMode(null);
         setNotice("Spot selection access saved.");
       }
     } catch (failure) {
-      setError(
+      saveError(
         failure instanceof ApiError && failure.status === 409
           ? "This change conflicts with current reservations. Resolve assignments first. To suspend link access, use Revoke selection access."
           : "Unable to save spot selection access. Try again.",
@@ -200,8 +221,7 @@ export function VendorBookingAccess({
     }
   }
 
-  async function invite(revision: number) {
-    const toastId = startEmailToast();
+  async function invite(revision: number, toastId: string) {
     try {
       const response = await apiFetch(
         `/api/v1/mny/booking/staff/${vendorId}/invite?event_year=${eventYear}`,
@@ -223,45 +243,48 @@ export function VendorBookingAccess({
         },
       );
       const result = z
-        .object({ status: z.enum(["sent", "failed", "uncertain"]) })
+        .object({
+          status: z.enum(["sent", "failed", "uncertain"]),
+          error_code: z.string().optional(),
+        })
         .parse(await response.json());
       window.dispatchEvent(new Event("vendor-events-changed"));
-      setMode(null);
       if (result.status === "sent") {
         finishEmailToast(toastId, true);
-        setNotice("Selection email sent.");
-      } else if (result.status === "failed") {
-        toast.close(toastId);
-        setError(
-          "The email was not accepted. Check the email settings and try again.",
+        return;
+      }
+      if (result.status === "failed") {
+        finishEmailToast(
+          toastId,
+          false,
+          "Email not sent. " +
+            (deliveryErrors.get(result.error_code ?? "") ??
+              "Resend rejected the invitation."),
         );
-      } else {
-        toast.close(toastId);
-        setUncertain(true);
-        setError(
-          "Delivery could not be confirmed. Check the sent mailbox before taking further action.",
-        );
+        return;
       }
     } catch (failure) {
-      toast.close(toastId);
-      if (failure instanceof ApiError && failure.status === 422) {
-        setError(
-          "Check the subject, formatting and attachments. Keep {selection_link} exactly once outside any other link.",
-        );
-        return;
+      if (failure instanceof ApiError) {
+        const reason =
+          failure.code === "booking_not_configured"
+            ? "Booking email is not configured. Check the server settings."
+            : (
+                {
+                  401: "Please sign in again.",
+                  403: "Check staff permissions and booking test mode.",
+                  404: "Vendor not found. Refresh the page.",
+                  409: "Check for a pending invitation or a changed template.",
+                  422: "Check the message and include {selection_link} exactly once.",
+                } as Record<number, string>
+              )[failure.status];
+        if (reason) {
+          finishEmailToast(toastId, false, "Email not sent. " + reason);
+          return;
+        }
       }
-      setMode(null);
-      if (failure instanceof ApiError && failure.status === 409) {
-        setError(
-          "Invitation blocked. Reopen the preview and check for a pending delivery.",
-        );
-        return;
-      }
-      setUncertain(true);
-      setError(
-        "Delivery could not be confirmed. Check the sent mailbox before taking further action.",
-      );
     }
+    setUncertain(true);
+    finishEmailToast(toastId, false, uncertainMessage);
   }
 
   return (

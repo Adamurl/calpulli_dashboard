@@ -1,7 +1,10 @@
 import { supabase } from "../../modules/auth/api/authClient";
 
 export class ApiError extends Error {
-  constructor(public readonly status: number) {
+  constructor(
+    public readonly status: number,
+    public readonly code?: string,
+  ) {
     super(
       status === 401
         ? "Your session has expired. Please log in again."
@@ -47,6 +50,14 @@ export async function apiFetch(
     credentials: url.pathname === "/api/gmail/connect" ? "same-origin" : "omit",
     cache: "no-store",
   });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    const detail =
+      response.status === 503 ? await response.json().catch(() => null) : null;
+    const code = detail?.error?.code;
+    throw new ApiError(
+      response.status,
+      typeof code === "string" ? code : undefined,
+    );
+  }
   return response;
 }

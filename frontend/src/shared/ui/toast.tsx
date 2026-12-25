@@ -47,6 +47,7 @@ function ToastList({ top }: { top?: number }) {
             <Toast.Close
               className="icon-button"
               aria-label="Dismiss notification"
+              aria-hidden={false}
             >
               <X size={14} />
             </Toast.Close>

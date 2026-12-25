@@ -107,20 +107,29 @@ export function VendorActivityPanel({
     payment_changed: "Payment changed",
     payment_marked: "Payment marked",
     payment_cleared: "Payment cleared",
+    booking_entitlement_changed: "Authorized spot count updated",
+    booking_invitation_issued: "Private spot selection link created",
+    booking_invitation_revoked: "Spot selection access revoked",
     spot_assignment_changed: "Spot assignment changed",
   };
   const entries = [
     ...events.map((event) => ({
       id: event.id,
       title:
-        event.kind === "stage_changed" && event.details.reset === true
-          ? `Application ${String(event.details.after)}`
-          : event.kind === "email_sent" && event.details.purpose === "approval"
-            ? "Approval email sent"
+        event.kind === "booking_entitlement_changed" &&
+        typeof event.details.quantity === "number"
+          ? typeof event.details.previous_quantity === "number"
+            ? `Authorized spots changed from ${event.details.previous_quantity} to ${event.details.quantity}`
+            : `Authorized ${event.details.quantity} ${event.details.quantity === 1 ? "spot" : "spots"} for selection`
+          : event.kind === "stage_changed" && event.details.reset === true
+            ? `Application ${String(event.details.after)}`
             : event.kind === "email_sent" &&
-                event.details.purpose === "spot_selection"
-              ? "Spot selection email sent"
-              : titles[event.kind] || event.kind.replaceAll("_", " "),
+                event.details.purpose === "approval"
+              ? "Approval email sent"
+              : event.kind === "email_sent" &&
+                  event.details.purpose === "spot_selection"
+                ? "Spot selection email sent"
+                : titles[event.kind] || event.kind.replaceAll("_", " "),
       at: new Date(event.occurred_at),
       kind: event.kind,
       body: [

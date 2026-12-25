@@ -55,10 +55,16 @@ test("staff can authorize spots and send in one action", async ({ page }) => {
   expect(dialog!.y + dialog!.height - action!.y - action!.height).toBeLessThan(
     30,
   );
-  await email.click();
-  await expect(page.getByRole("status").last()).toHaveText(
-    "Selection email sent.",
+  await page.evaluate(() =>
+    Object.assign(window.fixture, { inviteDelay: 800 }),
   );
+  await email.click();
+  await expect(access).toHaveCount(0);
+  await expect(page.locator(".workspace-toast-loading")).toContainText(
+    "Sending",
+  );
+  await expect(page.locator(".workspace-toast-success")).toContainText("Sent");
+  await expect(page.getByText("Selection email sent.")).toHaveCount(0);
   const requests = await page.evaluate(() =>
     (
       window as unknown as {
@@ -232,8 +238,8 @@ test("MNY owns all six vendor templates and saves required fields, files and sig
   await expect(page.getByText("Alex", { exact: true })).toBeVisible();
 });
 
-for (const status of ["failed", "uncertain"]) {
-  test(`selection email ${status} opens a dismissible error without an inline warning`, async ({
+for (const status of ["failed", "uncertain", "unconfigured", "invalid_key"]) {
+  test(`selection email ${status} shows the delivery outcome in the top notification`, async ({
     page,
   }) => {
     await openVendor(page);
@@ -244,14 +250,25 @@ for (const status of ["failed", "uncertain"]) {
     const open = page.getByRole("button", { name: "Send selection email" });
     await open.click();
     await page.getByRole("button", { name: "Send email", exact: true }).click();
-    const popup = page.getByRole("dialog", { name: "Email delivery" });
+    const popup = page.locator(".workspace-toast-error");
     const message =
-      status === "failed" ? /not accepted/ : /Check the sent mailbox/;
-    await expect(popup).toContainText(message, { timeout: 2500 });
-    await popup.getByRole("button", { name: "Dismiss", exact: true }).click();
-    await expect(page.getByText(message)).toHaveCount(0);
+      status === "failed"
+        ? /Resend rejected/
+        : status === "invalid_key"
+          ? /Resend API key/
+          : status === "unconfigured"
+            ? /Booking email is not configured/
+            : /Check Resend/;
+    await expect(popup).toContainText(message);
+    await expect(
+      page.getByRole("dialog", {
+        name: /^(Send selection email|Email delivery|Spot selection access)$/,
+      }),
+    ).toHaveCount(0);
+    await popup.getByRole("button", { name: "Dismiss notification" }).click();
+    await expect(popup).toHaveCount(0);
     await open.click();
-    if (status === "uncertain") await expect(popup).toBeVisible();
+    if (status === "uncertain") await expect(popup).toContainText(message);
     else
       await expect(
         page.getByRole("button", { name: "Send email", exact: true }),
@@ -404,4 +421,38 @@ test("approval and denial use the same preview and send the reviewed message", a
       body_html: "<p>Hello Example,</p>",
     });
   }
+});
+
+test("booking authorization is separate from email delivery in vendor activity", async ({
+  page,
+}) => {
+  await openVendor(page);
+  await page.route("**/mny/vendors/*/events?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            vendor_id: "44444444-4444-4444-8444-444444444444",
+            event_year: 2026,
+            occurred_at: "2026-12-24T23:15:48Z",
+            actor_id: null,
+            actor_kind: "staff",
+            kind: "booking_entitlement_changed",
+            details: { previous_quantity: null, quantity: 2 },
+          },
+        ],
+        total: 1,
+        offset: 0,
+        limit: 50,
+      },
+    }),
+  );
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("vendor-events-changed")),
+  );
+  await expect(
+    page.getByText("Authorized 2 spots for selection"),
+  ).toBeVisible();
+  await expect(page.getByText("Spot selection email sent")).toHaveCount(0);
 });
