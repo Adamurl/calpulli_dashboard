@@ -6,6 +6,7 @@
   font-size: 13px;
   --muted: #7a7a7a;
   --line: #e9e9e9;
+  --modal-space: 20px;
   --accent: #515151;
   --radius: 12px;
   --shadow: 0 1px 2px #20202005, 0 3px 12px #20202004;
@@ -1827,11 +1828,12 @@ tbody tr:hover {
   backdrop-filter: blur(3px);
 }
 .modal-head {
-  padding: 17px 22px;
+  min-height: 58px;
+  padding: 0 var(--modal-space);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid var(--line);
+  gap: 12px;
   position: sticky;
   top: 0;
   background: #ffffff;
@@ -1839,6 +1841,23 @@ tbody tr:hover {
 }
 .modal-head h2 {
   font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.modal-head .icon-button {
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px #00000009;
+}
+@media (max-width: 580px) {
+  :root {
+    --modal-space: 12px;
+  }
+}
+@media (max-height: 480px) {
+  .modal-head {
+    min-height: 42px;
+  }
 }
 .composer-body {
   padding: 23px;
@@ -2587,9 +2606,6 @@ a:focus-visible {
   }
   .modal.wide {
     width: calc(100vw - 20px);
-  }
-  .modal-head {
-    padding: 14px 17px;
   }
   .composer-body {
     padding: 18px;
@@ -5460,9 +5476,6 @@ input[type="checkbox"]:indeterminate::after {
 
 .vendor-edit-fields + .modal-footer > div {
   margin-left: auto;
-}
-.modal:has(.vendor-edit-fields) .modal-head {
-  border-bottom: 0;
 }
 .vendor-edit-fields + .modal-footer {
   padding: 10px 22px 18px;

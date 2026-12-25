@@ -45,6 +45,33 @@ export function Empty({
     </div>
   );
 }
+export function ModalHeader({
+  title,
+  close,
+  busy,
+  closeLabel = "Close dialog",
+}: {
+  title: string;
+  close: () => void;
+  busy?: boolean;
+  closeLabel?: string;
+}) {
+  return (
+    <div className="modal-head">
+      <h2>{title}</h2>
+      <button
+        type="button"
+        className="icon-button"
+        onClick={close}
+        disabled={busy}
+        aria-label={closeLabel}
+      >
+        <X size={18} />
+      </button>
+    </div>
+  );
+}
+
 export function Modal({
   title,
   children,
@@ -77,17 +104,7 @@ export function Modal({
         if (!busy && e.target === e.currentTarget) close();
       }}
     >
-      <div className="modal-head">
-        <h2>{title}</h2>
-        <button
-          className="icon-button"
-          onClick={close}
-          disabled={busy}
-          aria-label="Close dialog"
-        >
-          <X size={18} />
-        </button>
-      </div>
+      <ModalHeader title={title} close={close} busy={busy} />
       {children}
     </dialog>
   );

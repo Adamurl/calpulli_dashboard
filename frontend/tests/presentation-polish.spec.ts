@@ -369,7 +369,9 @@ test("template heading fits desktop and mobile without a header search button", 
     ).toBeLessThanOrEqual(width);
   }
   await page.keyboard.press("Control+k");
-  await expect(
-    page.getByRole("dialog", { name: "Search your workspace" }),
-  ).toBeVisible();
+  const search = page.getByRole("dialog", { name: "Search your workspace" });
+  const close = search.getByRole("button", { name: "Close dialog" });
+  await expect(close).toHaveCSS("border-radius", "50%");
+  await close.click();
+  await expect(search).toBeHidden();
 });
