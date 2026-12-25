@@ -26,3 +26,16 @@ class OutreachTemplate(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     created_by: Mapped[UUID]
     updated_by: Mapped[UUID]
+
+
+class VendorEmailTemplate(Base):
+    __tablename__ = "mny_vendor_email_templates"
+    __table_args__ = (CheckConstraint("revision >= 1", name="positive_revision"),)
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    subject: Mapped[str] = mapped_column(Text)
+    body_html: Mapped[str] = mapped_column(Text)
+    signature: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    revision: Mapped[int]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[UUID]

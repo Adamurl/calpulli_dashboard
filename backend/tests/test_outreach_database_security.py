@@ -6,6 +6,7 @@ from tests.test_presentations_database import pg_session as pg_session  # noqa: 
 
 TABLES = (
     "mny_outreach_templates",
+    "mny_vendor_email_templates",
     "mny_outreach_jobs",
     "mny_outreach_deliveries",
     "mny_vendor_events",
