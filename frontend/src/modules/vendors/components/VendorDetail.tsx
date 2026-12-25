@@ -1,3 +1,8 @@
+import {
+  VendorSignature,
+  signatureOption,
+  vendorDraftSchema,
+} from "./VendorEmailBranding";
 import { useVendorPayment } from "../hooks/useVendorPayment";
 import { VendorActivityPanel } from "./VendorActivityPanel";
 import { VendorBookingAccess } from "./VendorBookingAccess";
@@ -10,19 +15,12 @@ import {
 import type { Profile, VendorPatch } from "../types/vendorProfile";
 import { formatClientPhone, optionalText } from "../../../shared/utils/display";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEmailEditor } from "../../outreach/useEmailEditor";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   ChevronDown,
   ChevronUp,
-  Bold,
-  Italic,
-  Underline,
-  List,
-  ListOrdered,
-  IndentDecrease,
-  IndentIncrease,
-  Paperclip,
   Check,
   Circle,
   ClipboardList,
@@ -64,7 +62,10 @@ import {
 
 import { EditConfirmationBar } from "../../../shared/components/EditConfirmationBar";
 import { beforeWorkspaceNavigation } from "../../../app/navigationGuard";
-import { Modal } from "../../../shared/components/WorkspacePrimitives";
+import {
+  ErrorPopup,
+  Modal,
+} from "../../../shared/components/WorkspacePrimitives";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -195,12 +196,27 @@ export function VendorRecord({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [letterOpen, setLetterOpen] = useState(false);
-  const letterEditor = useRef<HTMLDivElement>(null);
+  const [letterKey, setLetterKey] = useState<
+    "approval" | "individual" | "hold" | "declined"
+  >("individual");
+  const approvalDraft = letterKey === "approval";
+  const [draft, setDraft] = useState<z.infer<typeof vendorDraftSchema> | null>(
+    null,
+  );
   const [letterSubject, setLetterSubject] = useState("");
   const [letterBody, setLetterBody] = useState("");
   const [letterSending, setLetterSending] = useState(false);
   const [letterResult, setLetterResult] = useState("");
   const [letterBlocked, setLetterBlocked] = useState(false);
+  const {
+    editor: letterEditor,
+    resetEditor,
+    editorContent,
+  } = useEmailEditor(
+    "vendor-email-body-label",
+    (input) => setLetterBody(input.innerText),
+    letterSending || letterBlocked,
+  );
   const decision = record(vendor.responses.decision);
   const legacy = record(vendor.responses.legacy_vendor);
   const staff = record(vendor.responses.staff_details);
@@ -432,6 +448,16 @@ export function VendorRecord({
             </DropdownMenu>
           )}
         <button
+          className="button vendor-compose-button"
+          aria-label="Email vendor"
+          title="Email vendor"
+          type="button"
+          onClick={composeEmail}
+          disabled={!contactEmail || letterSending || saving || categoryChanged}
+        >
+          <Mail size={14} /> <span>Email vendor</span>
+        </button>
+        <button
           className="button"
           onClick={openEditor}
           disabled={saving || categoryChanged}
@@ -463,6 +489,8 @@ export function VendorRecord({
     return () => setHeaderActions(null);
   }, [
     setHeaderActions,
+    contactEmail,
+    letterSending,
     saving,
     categoryChanged,
     vendor.previous_id,
@@ -594,34 +622,63 @@ export function VendorRecord({
     }
   }
 
+  function composeEmail() {
+    openLetter("individual");
+  }
   function openDecisionDraft() {
-    setLetterResult("");
+    openLetter(
+      vendor.stage === "accepted"
+        ? "approval"
+        : vendor.stage === "hold"
+          ? "hold"
+          : "declined",
+    );
+  }
+  function openLetter(key: typeof letterKey) {
+    resetEditor();
+    setLetterKey(key);
+    setDraft(null);
+    setLetterSubject("");
+    setLetterBody("");
     setLetterBlocked(false);
-    const year = vendor.event_year;
-    const name = contactName ?? "Vendor";
-    const business = optionalText(vendor.business_name) ?? "your business";
-    const accepted = vendor.stage === "accepted";
-    setLetterSubject(
-      accepted
-        ? `Application accepted for Mexica New Year ${year}`
-        : `Mexica New Year ${year} application update`,
-    );
-    setLetterBody(
-      accepted
-        ? `Hello ${name},\n\nWe are pleased to let you know that ${business} has been accepted as a vendor for Mexica New Year ${year}.\n\nWe will follow up with additional event details.\n\nBest,\nMexica New Year team`
-        : `Hello ${name},\n\nWe are writing about your application for Mexica New Year ${year}.\n\nBest,\nMexica New Year team`,
-    );
+    setLetterResult("");
     setLetterOpen(true);
   }
 
   useEffect(() => {
-    if (letterOpen && letterEditor.current)
-      letterEditor.current.innerText = letterBody;
-  }, [letterOpen]);
+    if (!letterOpen) return;
+    const controller = new AbortController();
+    async function loadDraft() {
+      try {
+        const response = await apiFetch(
+          `/api/v1/mny/vendor-templates/${letterKey}/draft?vendor_id=${vendor.id}&event_year=${vendor.event_year}`,
+          { signal: controller.signal },
+        );
+        const data = vendorDraftSchema.parse(await response.json());
+        if (controller.signal.aborted) return;
+        setLetterSubject(data.subject);
+        setDraft(data);
+      } catch {
+        if (!controller.signal.aborted)
+          setLetterResult(
+            "Unable to load the email template. Close and try again.",
+          );
+      }
+    }
+    void loadDraft();
+    return () => controller.abort();
+  }, [letterOpen, letterKey, vendor.id, vendor.event_year]);
+  useEffect(() => {
+    if (draft && letterEditor.current) {
+      letterEditor.current.innerHTML = draft.body_html;
+      setLetterBody(letterEditor.current.innerText);
+    }
+  }, [draft, letterEditor]);
 
   async function sendVendorEmail() {
     if (
       !contactEmail ||
+      !draft ||
       !letterSubject.trim() ||
       !letterBody.trim() ||
       letterSending ||
@@ -631,10 +688,7 @@ export function VendorRecord({
     const bodyHtml = letterEditor.current?.innerHTML || "";
     setLetterSending(true);
     setLetterResult("");
-    setLetterOpen(false);
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => resolve()),
-    );
+
     const toastId = startEmailToast();
     try {
       const response = await apiFetch(
@@ -644,7 +698,9 @@ export function VendorRecord({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             request_id: crypto.randomUUID(),
-            purpose: vendor.stage === "accepted" ? "approval" : "individual",
+            purpose: approvalDraft ? "approval" : "individual",
+            template_key: letterKey,
+            template_revision: draft.revision,
             recipient: contactEmail,
             subject: letterSubject,
             body_html: bodyHtml,
@@ -656,32 +712,34 @@ export function VendorRecord({
         .parse(await response.json());
       window.dispatchEvent(new Event("vendor-events-changed"));
       if (result.status === "sent") {
-        if (vendor.stage === "accepted") setApprovalSentNow(true);
+        if (approvalDraft) setApprovalSentNow(true);
+        setLetterOpen(false);
         setLetterBlocked(true);
         finishEmailToast(toastId, true);
         onSaved();
       } else if (result.status === "failed") {
-        finishEmailToast(toastId, false);
+        toast.close(toastId);
         setLetterResult(
           "Gmail did not accept the message. Review the settings and try again.",
         );
       } else {
-        finishEmailToast(
-          toastId,
-          false,
-          "Delivery uncertain; check the sent mailbox",
-        );
+        toast.close(toastId);
         setLetterResult(
           "Delivery could not be confirmed. Check the Gmail sent folder before taking further action.",
         );
         setLetterBlocked(true);
       }
     } catch (error) {
-      finishEmailToast(toastId, false);
+      toast.close(toastId);
       if (error instanceof ApiError && error.status === 503) {
         setLetterResult(
           "Live Gmail sending is unavailable. Check Gmail settings and test mode.",
         );
+      } else if (error instanceof ApiError && error.status === 409) {
+        setLetterResult(
+          "The vendor, template or delivery status changed. Review the record and reopen the draft.",
+        );
+        setLetterBlocked(true);
       } else if (error instanceof ApiError && error.status === 422) {
         setLetterResult(
           "Check the recipient, subject, and message formatting before sending.",
@@ -695,18 +753,6 @@ export function VendorRecord({
     } finally {
       setLetterSending(false);
     }
-  }
-
-  function formatLetter(command: string) {
-    letterEditor.current?.focus();
-    document.execCommand(command);
-    letterEditor.current
-      ?.querySelectorAll("[style], [class]")
-      .forEach((element) => {
-        element.removeAttribute("style");
-        element.removeAttribute("class");
-      });
-    setLetterBody(letterEditor.current?.innerText ?? "");
   }
 
   return (
@@ -862,11 +908,19 @@ export function VendorRecord({
                 )}
             </div>
           </section>
-          {!editOpen && !sectionEdit && !categoryChanged && error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
+          <ErrorPopup
+            title="Vendor update"
+            message={error}
+            close={() => setError("")}
+          />
+          <ErrorPopup
+            title="Vendor email"
+            message={letterResult}
+            close={() => {
+              setLetterResult("");
+              if (!draft) setLetterOpen(false);
+            }}
+          />
           {notice && !categoryChanged && (
             <p className="vendor-save-notice" role="status">
               {notice}
@@ -1215,7 +1269,6 @@ export function VendorRecord({
           close={() => setEditOpen(false)}
           save={(changes) => void save(changes)}
           saving={saving}
-          error={error}
         />
       )}
       {paymentEdit && (
@@ -1265,11 +1318,6 @@ export function VendorRecord({
                   />
                 </label>
               )}
-              {error && (
-                <p className="error" role="alert">
-                  {error}
-                </p>
-              )}
             </div>
             <div className="modal-footer">
               <button
@@ -1298,12 +1346,11 @@ export function VendorRecord({
           close={() => setSectionEdit(null)}
           save={(changes) => void save(changes)}
           saving={saving}
-          error={error}
         />
       )}
       {letterOpen && (
         <Modal
-          title="Review email"
+          title={approvalDraft ? "Review approval email" : "Email vendor"}
           close={() => setLetterOpen(false)}
           busy={letterSending}
           wide
@@ -1313,119 +1360,38 @@ export function VendorRecord({
               <span>To</span>
               <div>{contactEmail}</div>
             </div>
-            <label className="vendor-email-field">
-              <span>Subject</span>
-              <div className="vendor-email-editor">
-                <input
-                  value={letterSubject}
-                  readOnly={vendor.stage === "accepted"}
-                  onChange={(event) => setLetterSubject(event.target.value)}
-                />
-              </div>
-            </label>
-            <div className="vendor-email-field">
-              <span id="vendor-email-body-label">Body</span>
-              <div className="vendor-email-editor">
-                {vendor.stage !== "accepted" && (
-                  <div
-                    className="vendor-email-toolbar"
-                    role="toolbar"
-                    aria-label="Body formatting"
-                  >
-                    {[
-                      { command: "bold", label: "Bold", Icon: Bold },
-                      { command: "italic", label: "Italic", Icon: Italic },
-                      {
-                        command: "underline",
-                        label: "Underline",
-                        Icon: Underline,
-                      },
-                      {
-                        command: "insertUnorderedList",
-                        label: "Bulleted list",
-                        Icon: List,
-                      },
-                      {
-                        command: "insertOrderedList",
-                        label: "Numbered list",
-                        Icon: ListOrdered,
-                      },
-                      {
-                        command: "outdent",
-                        label: "Decrease indent",
-                        Icon: IndentDecrease,
-                      },
-                      {
-                        command: "indent",
-                        label: "Increase indent",
-                        Icon: IndentIncrease,
-                      },
-                    ].map(({ command, label, Icon }, index) => (
-                      <Fragment key={command}>
-                        {index === 3 && (
-                          <span
-                            className="vendor-email-separator"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <button
-                          type="button"
-                          className="icon-button"
-                          aria-label={label}
-                          title={label}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => formatLetter(command)}
-                        >
-                          <Icon size={16} aria-hidden="true" />
-                        </button>
-                      </Fragment>
-                    ))}
-                    <span
-                      className="vendor-email-separator"
-                      aria-hidden="true"
+            {!draft && !letterResult && <p role="status">Loading email…</p>}
+            {draft && (
+              <>
+                <label className="vendor-email-field">
+                  <span>Subject</span>
+                  <div className="vendor-email-editor">
+                    <input
+                      value={letterSubject}
+                      readOnly={approvalDraft || letterSending || letterBlocked}
+                      onChange={(event) => setLetterSubject(event.target.value)}
                     />
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label="Attachments unavailable"
-                      title="Attachments are not supported in this draft"
-                      disabled
-                    >
-                      <Paperclip size={16} aria-hidden="true" />
-                    </button>
                   </div>
-                )}
-                <div
-                  ref={letterEditor}
-                  className="vendor-email-body"
-                  role="textbox"
-                  aria-multiline="true"
-                  aria-labelledby="vendor-email-body-label"
-                  contentEditable={
-                    vendor.stage !== "accepted" &&
-                    !letterSending &&
-                    !letterBlocked
-                  }
-                  suppressContentEditableWarning
-                  onInput={(event) =>
-                    setLetterBody(event.currentTarget.innerText)
-                  }
-                  onPaste={(event) => {
-                    event.preventDefault();
-                    document.execCommand(
-                      "insertText",
-                      false,
-                      event.clipboardData.getData("text/plain"),
-                    );
-                    setLetterBody(event.currentTarget.innerText);
-                  }}
-                  onDrop={(event) => event.preventDefault()}
-                />
-              </div>
-            </div>
-            {letterResult && <p role="status">{letterResult}</p>}
+                </label>
+                <div className="vendor-email-field">
+                  <span id="vendor-email-body-label">Body</span>
+                  <div className="outreach-detail vendor-message">
+                    <div className="outreach-body-card">
+                      {approvalDraft ? (
+                        <div ref={letterEditor} className="vendor-email-body" />
+                      ) : (
+                        editorContent
+                      )}
+                      <VendorSignature
+                        signature={signatureOption(draft.signature)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
-          <div className="modal-footer">
+          <div className="modal-footer vendor-compose-actions">
             <button
               className="button vendor-email-action"
               disabled={letterSending}
@@ -1444,14 +1410,18 @@ export function VendorRecord({
               }
               onClick={() => void sendVendorEmail()}
             >
-              {letterSending ? "Sending…" : "Send email"}
+              {letterSending
+                ? "Sending…"
+                : approvalDraft
+                  ? "Send approval email"
+                  : "Send email"}
             </button>
           </div>
         </Modal>
       )}
       {categoryChanged && (
         <EditConfirmationBar
-          message={error || "Unsaved changes"}
+          message="Unsaved changes"
           saving={saving}
           onCancel={() => {
             setCategoryDraft(undefined);
@@ -1462,10 +1432,7 @@ export function VendorRecord({
       )}
       {stageDraft && (
         <EditConfirmationBar
-          message={
-            error ||
-            `Change application status to ${stageDraft === "declined" ? "denied" : stageDraft}?`
-          }
+          message={`Change application status to ${stageDraft === "declined" ? "denied" : stageDraft}?`}
           cancelLabel="Cancel"
           saving={saving}
           onCancel={() => {
@@ -1477,10 +1444,7 @@ export function VendorRecord({
       )}
       {paymentDraft && (
         <EditConfirmationBar
-          message={
-            error ||
-            `Confirm payment of ${displayCents(paymentDraft.payment_paid_cents ?? null)}?`
-          }
+          message={`Confirm payment of ${displayCents(paymentDraft.payment_paid_cents ?? null)}?`}
           saving={saving}
           onCancel={() => {
             setPaymentDraft(null);

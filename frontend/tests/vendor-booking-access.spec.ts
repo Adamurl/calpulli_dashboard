@@ -100,6 +100,33 @@ test("staff can save authorized spots separately without sending", async ({
   expect(calls.map((call) => call.method)).toEqual(["GET", "PUT", "GET"]);
 });
 
+test("vendor mail uses a saved draft without signature controls or approval", async ({
+  page,
+}) => {
+  await openVendor(page);
+  await page.getByRole("button", { name: "Email vendor" }).click();
+  const dialog = page.getByRole("dialog", { name: "Email vendor" });
+  await expect(dialog.getByLabel("Subject")).toHaveValue(
+    "Mexica New Year 2026",
+  );
+  await expect(dialog.getByRole("textbox", { name: "Body" })).toHaveText(
+    "Hello Example,",
+  );
+  await expect(dialog.getByRole("button", { name: /Signature:/ })).toHaveCount(
+    0,
+  );
+  await dialog.getByRole("button", { name: "Send email" }).click();
+  await expect(dialog).toHaveCount(0);
+  const sent = await page.evaluate(() =>
+    window.fixture.calls.filter((call) => call.path.endsWith("/email")),
+  );
+  expect(JSON.parse(sent[0].body)).toMatchObject({
+    purpose: "individual",
+    template_key: "individual",
+    template_revision: 0,
+  });
+});
+
 test("Templates lists tagged vendor messages and saves copy and signature", async ({
   page,
 }) => {
@@ -170,3 +197,23 @@ for (const status of ["failed", "uncertain"]) {
       ).toBeEnabled();
   });
 }
+
+test("a failed vendor email keeps the draft open after dismissal", async ({
+  page,
+}) => {
+  await openVendor(page);
+  await page.evaluate(() =>
+    Object.assign(window.fixture, { vendorEmailStatus: "failed" }),
+  );
+  await page.getByRole("button", { name: "Email vendor" }).click();
+  const draft = page.getByRole("dialog", { name: "Email vendor" });
+  const body = draft.getByRole("textbox", { name: "Body" });
+  await body.fill("Keep this message");
+  await draft.getByRole("button", { name: "Send email" }).click();
+  const popup = page.getByRole("dialog", { name: "Vendor email" });
+  await expect(popup).toContainText("Gmail did not accept");
+  await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
+  await expect(body).toHaveText("Keep this message");
+  await expect(page.getByText(/Gmail did not accept/)).toHaveCount(0);
+});

@@ -14,7 +14,6 @@ export function VendorProfileEditor({
   close,
   save,
   saving,
-  error,
 }: {
   title: string;
   fields: ProfileFieldList;
@@ -22,7 +21,6 @@ export function VendorProfileEditor({
   close: () => void;
   save: (changes: VendorPatch) => void;
   saving: boolean;
-  error: string;
 }) {
   const { draft, setDraft, changed, getChanges } = useVendorProfileForm(
     profile,
@@ -109,11 +107,6 @@ export function VendorProfileEditor({
           ))}
         </fieldset>
         <div className="modal-footer">
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
           <div>
             <button
               className="button vendor-modal-cancel"

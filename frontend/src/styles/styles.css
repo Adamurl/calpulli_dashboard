@@ -3857,10 +3857,12 @@ input[type="checkbox"]:indeterminate::after {
 .topbar .detail-actions .vendor-testing-button {
   color: #171717;
 }
-.topbar .detail-actions .icon-button:nth-child(2) {
+.topbar .detail-actions:not(:has(.vendor-compose-button)) .icon-button:nth-child(2),
+.topbar .detail-actions:has(.vendor-compose-button) .icon-button:nth-last-child(2) {
   border-radius: 18px 0 0 18px;
 }
-.topbar .detail-actions .icon-button:nth-child(3) {
+.topbar .detail-actions:not(:has(.vendor-compose-button)) .icon-button:nth-child(3),
+.topbar .detail-actions:has(.vendor-compose-button) .icon-button:last-child {
   border-radius: 0 18px 18px 0;
 }
 .activity-pane .timeline-section {
@@ -5736,26 +5738,6 @@ input[type="checkbox"]:indeterminate::after {
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
-}
-.vendor-email-toolbar {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  flex-wrap: wrap;
-  background: #f5f5f5;
-  padding: 6px 12px;
-}
-.vendor-email-separator {
-  width: 1px;
-  height: 20px;
-  margin: 0 5px;
-  background: #dedede;
-}
-.vendor-email-toolbar button:not(:disabled) {
-  color: #333;
-}
-.vendor-email-toolbar button svg {
-  stroke-width: 2;
 }
 .vendor-email-editor input {
   border: 0;
