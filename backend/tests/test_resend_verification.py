@@ -161,3 +161,38 @@ def test_code_sending_disabled_when_configuration_is_missing(test_mode, key, sen
     with TestClient(app) as client:
         response = client.post("/api/v1/mny/booking/code", json={"token": "x" * 32})
     assert response.status_code == 503
+
+
+@pytest.mark.parametrize(
+    "status,detail,code",
+    [
+        (400, "API key is invalid", "resend_auth"),
+        (403, "The example.org domain is not verified.", "resend_sender"),
+        (403, "Access denied", "resend_forbidden"),
+        (422, "Invalid field", "resend_request"),
+        (429, "Limit", "resend_limit"),
+        (503, "Unavailable", "resend_server"),
+    ],
+)
+def test_resend_reports_only_safe_categories(monkeypatch, caplog, status, detail, code):
+    real_client = httpx.Client
+
+    def handler(request):
+        return httpx.Response(
+            status, json={"name": "private-value", "message": detail + " private-value"}
+        )
+
+    monkeypatch.setattr(
+        "app.integrations.resend.httpx.Client",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    with pytest.raises(ProviderError) as exc:
+        ResendVerificationProvider("test-secret", "no-reply@vendors.example.org").send_email(
+            message()
+        )
+    assert exc.value.code == code
+    assert exc.value.delivery_unknown == (status >= 500)
+    record = caplog.records[-1]
+    assert (record.status_code, record.error_code) == (status, code)
+    assert "private-value" not in str(vars(record))
+    assert "test-secret" not in str(vars(record))

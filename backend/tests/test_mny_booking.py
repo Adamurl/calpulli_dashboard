@@ -28,6 +28,20 @@ from tests.conftest import UNAVAILABLE_URL
 API = "/api/v1/mny/booking"
 
 
+def test_missing_booking_configuration_blocks_invite_before_delivery(staff_auth):
+    app = create_app(
+        Settings(_env_file=None, database_url=UNAVAILABLE_URL, **staff_auth("staff-token"))
+    )
+    with TestClient(app) as client:
+        response = client.post(
+            f"{API}/staff/{uuid4()}/invite?event_year=2027",
+            headers={"Authorization": "Bearer staff-token"},
+            json={"request_id": str(uuid4())},
+        )
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "booking_not_configured"
+
+
 @pytest.mark.parametrize("method,suffix", [("get", ""), ("put", ""), ("post", "/invite")])
 def test_booking_staff_actions_reject_anonymous(staff_auth, method, suffix):
     app = create_app(

@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from app.db.session import get_session
+from app.integrations.gmail import ProviderError
 from app.modules.mny.booking import set_entitlement
 from app.modules.mny.booking_email import (
     DEFAULTS,
@@ -184,6 +185,19 @@ def test_invitation_uses_reviewed_template(pg_session, staff_auth, monkeypatch):
         assert "Example team" not in edited.body_text
         assert [file.name for file in edited.attachments] == ["map.pdf"]
         assert client.get(path + "?event_year=9999").json()["preview"] == preview
+
+        def reject(message):
+            raise ProviderError("resend_auth", "private detail", False)
+
+        monkeypatch.setattr(
+            "app.modules.mny.booking_access.ready_provider",
+            lambda request: SimpleNamespace(send_email=reject),
+        )
+        request["request_id"] = str(uuid4())
+        assert client.post(invite, json=request).json() == {
+            "status": "failed",
+            "error_code": "resend_auth",
+        }
 
 
 @pytest.mark.integration

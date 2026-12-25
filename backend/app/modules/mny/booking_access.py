@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select, update
 
 from app.core.email_address import valid_recipient
+from app.core.errors import error_response
 from app.core.security import require_staff_access
 from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.integrations.resend import ResendVerificationProvider
@@ -145,7 +146,7 @@ def send(
     body: VendorBody,
     message_id: str,
     template: Template,
-) -> str:
+) -> tuple[str, str | None]:
     try:
         provider.send_email(
             OutgoingEmail(
@@ -159,11 +160,11 @@ def send(
                 message_id=message_id,
             )
         )
-        return "sent"
+        return "sent", None
     except ProviderError as exc:
-        return "uncertain" if exc.delivery_unknown else "failed"
+        return ("uncertain" if exc.delivery_unknown else "failed"), exc.code
     except Exception:
-        return "uncertain"
+        return "uncertain", None
 
 
 def _access(session, column, value: str, *, lock: bool = False, verified: bool = False):
@@ -252,7 +253,7 @@ def request_code(payload: CodeRequest, request: Request, response: Response):
         invitation.last_code_at = now
         invitation.code_sends += 1
         email, name = invitation.email, vendor.contact_name or ""
-    status = send(
+    status, _ = send(
         provider,
         email,
         name,
@@ -400,9 +401,19 @@ def put_staff(vendor_id: UUID, event_year: int, payload: EntitlementInput, reque
 
 @router.post("/staff/{vendor_id}/invite", dependencies=[Depends(require_staff_access)])
 def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Request):
-    provider = ready_provider(request)
-    base = origin(request)
-    secret(request)
+    try:
+        base = origin(request)
+        secret(request)
+        provider = ready_provider(request)
+    except HTTPException as exc:
+        if exc.status_code != 503:
+            raise
+        return error_response(
+            503,
+            "booking_not_configured",
+            "Booking email is not configured. No invitation was sent.",
+            request.state.request_id,
+        )
 
     token = secrets.token_urlsafe(32)
     now = datetime.now(UTC)
@@ -484,7 +495,7 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
         name = vendor.contact_name or ""
     url = f"{base}/vendor-spots#{token}"
     subject, body = render_booking_invitation(name, url, is_test=is_test, template=template)
-    status = send(
+    status, reason = send(
         provider,
         email,
         name,
@@ -529,6 +540,14 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
                 )
     except Exception:
         return {"status": "uncertain"}
+    if status == "failed" and reason in (
+        "resend_auth",
+        "resend_limit",
+        "resend_sender",
+        "resend_forbidden",
+        "resend_request",
+    ):
+        return {"status": status, "error_code": reason}
     return {"status": status}
 
 
@@ -733,7 +752,7 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
             ):
                 subject = ("[TEST] " if is_test else "") + template.subject
                 event_name = "the test workspace" if is_test else f"Mexica New Year {year}"
-                status = send(
+                status, _ = send(
                     provider,
                     email,
                     "",

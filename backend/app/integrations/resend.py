@@ -1,5 +1,6 @@
 """Resend delivery for vendor booking messages."""
 
+import logging
 from base64 import b64encode
 from email.headerregistry import Address
 
@@ -7,6 +8,33 @@ import httpx
 
 from app.core.email_address import valid_recipient
 from app.integrations.gmail import OutgoingEmail, ProviderError
+
+
+def _failure_code(response: httpx.Response) -> str:
+    if response.status_code >= 500:
+        return "resend_server"
+    if response.status_code == 429:
+        return "resend_limit"
+    try:
+        data = response.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        data = {}
+    message = data.get("message")
+    detail = message.lower() if isinstance(message, str) else ""
+    if (
+        response.status_code == 401
+        or data.get("name")
+        in ("missing_api_key", "invalid_api_key", "restricted_api_key", "suspended_api_key")
+        or "api key is invalid" in detail
+    ):
+        return "resend_auth"
+    if "domain is not verified" in detail or "domain is not yet verified" in detail:
+        return "resend_sender"
+    if response.status_code == 403:
+        return "resend_forbidden"
+    return "resend_request"
 
 
 class ResendVerificationProvider:
@@ -58,8 +86,13 @@ class ResendVerificationProvider:
                 "delivery_unknown", "Email delivery unavailable", False, True
             ) from None
         if not 200 <= response.status_code < 300:
+            code = _failure_code(response)
+            logging.getLogger(__name__).warning(
+                "resend_delivery_failed",
+                extra={"status_code": response.status_code, "error_code": code},
+            )
             raise ProviderError(
-                "delivery_failed", "Email delivery unavailable", False, response.status_code >= 500
+                code, "Email delivery unavailable", False, response.status_code >= 500
             )
         try:
             result = response.json()
