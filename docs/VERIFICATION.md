@@ -1,5 +1,19 @@
 # Verification record
 
+## 2026-12-24 spot authorization on vendor applications
+
+A fresh local PostgreSQL database upgraded to 0023, then 0024 with synthetic active and zero authorizations, an application without authorization and a hold. Downgrade restored both authorization records exactly and preserved the hold. Re-upgrade and Alembic check passed. Locked sync, Ruff checks and 634 backend tests passed on a dedicated test database. The configured Supabase database upgraded to 0024. The migration verified the copied fields before removing the old table. A separate query verified one authorization, 180 assignments, the validated allocation foreign key and vendor row-level security. No hosted deployment or CI run was performed.
+
+## 2026-12-24 shared migration and vendor error dialogs
+
+After confirming the configured Supabase project and checking existing records for constraint violations, Alembic upgraded the shared database from 0020 to 0023. A separate query confirmed both test workspace constraints were validated, the invitation deadline column exists and row-level security is enabled on the vendor template table. Neither anon nor authenticated has direct read or write access.
+
+The production frontend build and eight focused browser tests passed. They covered failed and uncertain invitations, template validation, and preserving a vendor draft after dismissing a delivery error. The tests used simulated delivery. No application deployment or email send occurred.
+
+## 2026-12-24 vendor email templates
+
+A fresh local PostgreSQL test database migrated to 0023, rolled back to 0022 and migrated again. Alembic check found no drift. Ruff and 633 backend tests passed, including a captured invitation and rejection of a stale preview. After the hold and denial wording changed, 13 focused email tests passed. The frontend build and six focused browser checks passed with fixture data. No live email, shared migration, deployment or CI run was performed. Docker was unavailable for Compose validation.
+
 ## 2026-12-21 vendor checkout
 
 A fresh local PostgreSQL database migrated through 0022 and passed Alembic check. Locked sync, Ruff and the backend suite passed (623 tests). After adding the rehearsal fixture and extending captured-mail checkout, 28 focused booking and workspace tests passed. The setup command ran twice on isolated fictional data. The frontend production build, focused Prettier check and ten Chrome tests passed. Browser tests used preview data and mocked API responses. PostgreSQL tests used captured email. No live send, shared migration, deployment or CI run was performed. Docker was unavailable for Compose validation.

@@ -92,6 +92,28 @@ Self-service acceptance: authorized staff can record and correct externally veri
 
 Acceptance: transaction-safe assignment changes, stable audit events, conflict tests, and no carryover of decisions or spots between years. References: [vendors](mny/vendors.md), [database](DATABASE.md).
 
+### B07.1 Vendor selection email signature
+
+Status: done locally. The [vendor email design](mny/vendor-spot-booking.md#vendor-email-design) uses the default Calpulli signature for individual letters, invitations and receipts. Verification codes use the header alone.
+
+Acceptance: preview the header and signature, capture both provider formats, and verify plain text, contact links and private link redaction. The logo ships inline with the message.
+
+### B07.2 Custom vendor signatures
+
+Status: done locally. Staff can create, edit, remove and choose signatures in Templates. Saved vendor templates share the selected signature details. Calpulli is the default. Custom signatures are saved per staff account in the current browser.
+
+Acceptance: preview the chosen signature before sending, omit blank fields, preserve previously sent messages and show the selected signature in both HTML and plain text.
+
+Dependencies: B05 staff permissions and the [vendor email design](mny/vendor-spot-booking.md#vendor-email-design).
+
+### B07.3 Editable vendor emails
+
+Status: done locally. [Templates](mny/vendor-spot-booking.md#editing-vendor-templates) lists seven vendor messages and links to existing campaigns under the Vendors tag.
+
+Acceptance: staff can edit subjects and formatted messages, preserve required fields and see saved changes in future emails. Stale revisions are rejected. Saving sends no email.
+
+Dependencies: B07.2 and Alembic revision 0023. The configured Supabase database is at 0024. Application rollout is pending.
+
 ## B08 Event workspace and map
 
 Status: open; the legacy spot map and rolling 30-day year-over-year signup trends are implemented locally. Layout confirmation and a year-to-date view remain open.
