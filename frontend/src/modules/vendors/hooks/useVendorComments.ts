@@ -30,5 +30,13 @@ export function useVendorComments(commentPath: `/api/v1/${string}`) {
     }
   }
 
-  return { posted, draft, setDraft, posting, error, post };
+  return {
+    posted,
+    draft,
+    setDraft,
+    posting,
+    error,
+    clearError: () => setError(""),
+    post,
+  };
 }

@@ -6,7 +6,10 @@ import { CommentComposer } from "../../../shared/components/CommentComposer";
 import type { VendorComment } from "../api/vendorApi";
 import { useVendorComments } from "../hooks/useVendorComments";
 import { supabase } from "../../auth/api/authClient";
-import { Modal } from "../../../shared/components/WorkspacePrimitives";
+import {
+  ErrorPopup,
+  Modal,
+} from "../../../shared/components/WorkspacePrimitives";
 export function VendorActivityPanel({
   vendorId,
   eventYear,
@@ -30,7 +33,7 @@ export function VendorActivityPanel({
   staffName: string;
   commentPath: `/api/v1/${string}`;
 }) {
-  const { posted, draft, setDraft, posting, error, post } =
+  const { posted, draft, setDraft, posting, error, clearError, post } =
     useVendorComments(commentPath);
   const [events, setEvents] = useState<VendorEvent[]>([]);
   const [selectedEmail, setSelectedEmail] = useState<VendorEvent | null>(null);
@@ -199,15 +202,14 @@ export function VendorActivityPanel({
           onPost={(comment) => void post(comment)}
           saving={posting}
         />
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
+        <ErrorPopup title="Vendor comment" message={error} close={clearError} />
         {loadingEvents && <p role="status">Loading process events…</p>}
-        {eventError && (
-          <p role="alert">Process events could not be loaded. {eventError}</p>
-        )}
+        <ErrorPopup
+          title="Could not load vendor activity"
+          message={eventError}
+          close={() => setEventError("")}
+          retry={() => setRefresh((value) => value + 1)}
+        />
         {events.length < total && (
           <button
             className="button"

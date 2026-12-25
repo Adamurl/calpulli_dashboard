@@ -100,3 +100,38 @@ export function SelectLabel({ children }: { children: ReactNode }) {
     </span>
   );
 }
+
+export function ErrorPopup({
+  title,
+  message,
+  close,
+  retry,
+}: {
+  title: string;
+  message: string;
+  close: () => void;
+  retry?: () => void;
+}) {
+  if (!message) return null;
+  return (
+    <Modal title={title} close={close}>
+      <div className="composer-body">
+        <p role="alert">{message}</p>
+      </div>
+      <div className="modal-footer">
+        <button
+          type="button"
+          className={retry ? "button" : "button primary"}
+          onClick={close}
+        >
+          Dismiss
+        </button>
+        {retry && (
+          <button type="button" className="button primary" onClick={retry}>
+            Try again
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}
