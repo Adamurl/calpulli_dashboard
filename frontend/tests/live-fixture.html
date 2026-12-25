@@ -368,8 +368,8 @@
       if (url.pathname.startsWith("/api/v1/mny/booking/staff/")) {
         if (url.pathname.endsWith("/invite")) {
           await delay(window.fixture.inviteDelay, options.signal, calls.at(-1));
-          if (window.fixture.bookingEmailStatus === "invalid_key")
-            return reply(200, { status: "failed", error_code: "resend_auth" });
+          if (window.fixture.bookingEmailStatus === "gmail_denied")
+            return reply(200, { status: "failed", error_code: "gmail_permission_denied" });
           if (window.fixture.bookingEmailStatus === "unconfigured")
             return reply(503, { error: { code: "booking_not_configured" } });
           return reply(200, {

@@ -238,7 +238,7 @@ test("MNY owns all six vendor templates and saves required fields, files and sig
   await expect(page.getByText("Alex", { exact: true })).toBeVisible();
 });
 
-for (const status of ["failed", "uncertain", "unconfigured", "invalid_key"]) {
+for (const status of ["failed", "uncertain", "unconfigured", "gmail_denied"]) {
   test(`selection email ${status} shows the delivery outcome in the top notification`, async ({
     page,
   }) => {
@@ -253,12 +253,12 @@ for (const status of ["failed", "uncertain", "unconfigured", "invalid_key"]) {
     const popup = page.locator(".workspace-toast-error");
     const message =
       status === "failed"
-        ? /Resend rejected/
-        : status === "invalid_key"
-          ? /Resend API key/
+        ? /Gmail could not send/
+        : status === "gmail_denied"
+          ? /vendor Gmail connection/
           : status === "unconfigured"
             ? /Booking email is not configured/
-            : /Check Resend/;
+            : /Check Gmail Sent/;
     await expect(popup).toContainText(message);
     await expect(
       page.getByRole("dialog", {
@@ -364,6 +364,7 @@ test("selection edits apply to one invitation and keep the private link required
   await body.fill("Choose here {selection_link}");
   await send.click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".workspace-toast-success")).toContainText("Sent");
   const request = await page.evaluate(
     () => window.fixture.calls.find((c) => c.path.endsWith("/invite"))?.body,
   );

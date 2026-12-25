@@ -32,7 +32,7 @@ import {
 } from "../../../shared/ui/dropdown-menu";
 
 const uncertainMessage =
-  "Delivery unconfirmed. Check Resend before trying again.";
+  "Delivery unconfirmed. Check Gmail Sent before trying again.";
 
 const bookingAccessSchema = z.object({
   quantity: z.number().int().nonnegative(),
@@ -47,14 +47,13 @@ const bookingAccessSchema = z.object({
 type BookingAccess = z.infer<typeof bookingAccessSchema>;
 
 const deliveryErrors = new Map([
-  ["resend_auth", "Check the Resend API key in Vercel."],
-  ["resend_sender", "Check the sender domain in Resend."],
-  ["resend_forbidden", "Check Resend sending permissions and account status."],
-  ["resend_limit", "Resend reached a sending limit."],
   [
-    "resend_request",
-    "Resend rejected the request. Check the sender, recipient and attachments.",
+    "gmail_permission_denied",
+    "Check the vendor Gmail connection and sending permissions.",
   ],
+  ["gmail_rate_limited", "Gmail reached a sending limit."],
+  ["gmail_unavailable", "Gmail is temporarily unavailable."],
+  ["email_configuration", "Check the vendor Gmail connection."],
 ]);
 
 export function VendorBookingAccess({
@@ -259,7 +258,7 @@ export function VendorBookingAccess({
           false,
           "Email not sent. " +
             (deliveryErrors.get(result.error_code ?? "") ??
-              "Resend rejected the invitation."),
+              "Gmail could not send the invitation."),
         );
         return;
       }
