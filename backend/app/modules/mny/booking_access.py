@@ -543,7 +543,7 @@ def selection_deadline(invitation):
 
 @router.get("/spots")
 def list_spots(request: Request, response: Response):
-    from app.modules.mny.booking import BookingError, availability
+    from app.modules.mny.booking import BookingError, availability, spot_neighbors
     from app.modules.mny.spot_inventory import SpotMap, SpotPosition
 
     response.headers["Cache-Control"] = "no-store"
@@ -551,6 +551,7 @@ def list_spots(request: Request, response: Response):
         with request.app.state.session_factory.begin() as session:
             invitation, vendor = session_vendor(session, request, lock=True)
             rows = availability(session, invitation.event_year, vendor.id)
+            neighbors = spot_neighbors(session, invitation.event_year)
             layout = session.get(SpotMap, invitation.event_year)
             positions = {
                 position.spot_id: {
@@ -584,6 +585,7 @@ def list_spots(request: Request, response: Response):
                     {
                         "id": row["id"],
                         "label": row["label"],
+                        "next_spot_id": neighbors.get(row["id"]),
                         "position": positions.get(row["id"]),
                         "status": status[row["state"]],
                         "hold_expires_at": row["expires_at"],

@@ -756,6 +756,57 @@ def test_private_selection_deadline_and_ownership(booking_data, database_url):
 
 
 @pytest.mark.integration
+def test_vendor_picks_must_stay_together_across_holds_and_confirmations(booking_data):
+    engine, year, ids, spots = booking_data
+    with Session(engine) as session:
+        vendor_id = ids[0]
+        set_entitlement(session, year, vendor_id, 3, uuid4())
+        for number, spot_id in enumerate(spots, start=1):
+            session.get(Spot, (year, spot_id)).label = str(number)
+        session.flush()
+        with pytest.raises(BookingError, match="spots_not_adjacent"):
+            hold_spots(session, year, vendor_id, spots[::2])
+        hold_spots(session, year, vendor_id, spots[:1])
+        with pytest.raises(BookingError, match="spots_not_adjacent"):
+            hold_spots(session, year, vendor_id, spots[2:])
+        hold_spots(session, year, vendor_id, spots[::-1])
+        with pytest.raises(BookingError, match="spots_not_adjacent"):
+            confirm_spots(session, year, vendor_id, spots[::2])
+        confirm_spots(session, year, vendor_id, spots[:1])
+        with pytest.raises(BookingError, match="spots_not_adjacent"):
+            confirm_spots(session, year, vendor_id, spots[2:])
+        confirm_spots(session, year, vendor_id, spots[1:])
+
+
+@pytest.mark.integration
+def test_consecutive_numbers_across_a_map_gap_are_separate(booking_data):
+    from app.modules.mny.spot_inventory import SpotMap, SpotPosition
+
+    engine, year, ids, spots = booking_data
+    with Session(engine) as session:
+        set_entitlement(session, year, ids[0], 2, uuid4())
+        session.add(SpotMap(event_year=year, left=0, top=0, width=100, height=100))
+        session.flush()
+        for number, (spot_id, left) in enumerate(zip(spots, [0, 20, 76], strict=True), start=10):
+            session.get(Spot, (year, spot_id)).label = str(number)
+            session.add(
+                SpotPosition(
+                    event_year=year,
+                    spot_id=spot_id,
+                    left=left,
+                    top=0,
+                    width=17,
+                    height=17,
+                    rotation=0,
+                )
+            )
+        session.flush()
+        with pytest.raises(BookingError, match="spots_not_adjacent"):
+            hold_spots(session, year, ids[0], spots[1:])
+        hold_spots(session, year, ids[0], spots[:2])
+
+
+@pytest.mark.integration
 def test_spot_authorization_stays_with_application_and_year(booking_data):
     engine, year, ids, spots = booking_data
     actor = uuid4()

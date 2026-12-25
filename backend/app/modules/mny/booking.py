@@ -3,7 +3,9 @@
 Callers own the transaction and must commit or roll it back after every operation.
 """
 
+import re
 from datetime import datetime, timedelta
+from math import hypot
 from uuid import UUID
 
 from sqlalchemy import delete, func, select
@@ -11,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.mny.booking_models import BookingAllocation
 from app.modules.mny.models import VendorApplication
-from app.modules.mny.spot_inventory import Spot, VendorSpot
+from app.modules.mny.spot_inventory import Spot, SpotPosition, VendorSpot
 
 
 class BookingError(Exception):
@@ -100,6 +102,94 @@ def _locked_spots(session: Session, event_year: int, spot_ids: list[str]) -> lis
     return spots
 
 
+def spot_neighbors(session: Session, event_year: int) -> dict[str, str]:
+    """Link consecutive labels within the same uninterrupted booth row."""
+    numbered: dict[tuple[str, int], str | None] = {}
+    positions = {}
+    for spot_id, label, position in session.execute(
+        select(Spot.id, Spot.label, SpotPosition)
+        .outerjoin(
+            SpotPosition,
+            (SpotPosition.event_year == Spot.event_year) & (SpotPosition.spot_id == Spot.id),
+        )
+        .where(Spot.event_year == event_year)
+    ):
+        name = (label or spot_id).strip().lower()
+        if event_year == 9999:
+            name = name.removeprefix("test ").removeprefix("test:")
+        match = re.fullmatch(r"([^0-9]*)([0-9]{1,9})", name)
+        if not match:
+            continue
+        key = (match[1], int(match[2]))
+        numbered[key] = None if key in numbered else spot_id
+        positions[spot_id] = position
+
+    neighbors = {}
+    for (prefix, number), first in numbered.items():
+        second = numbered.get((prefix, number + 1))
+        if not first or not second:
+            continue
+        a, b = positions[first], positions[second]
+        if a and b:
+            # The park map spaces booths up to 1.42 widths apart, with aisles over 1.5.
+            if hypot(a.left - b.left, a.top - b.top) > 1.5 * max(a.width, b.width):
+                continue
+        elif a or b:
+            continue
+        elif event_year == 9999 and not prefix and number in PARK_ROW_ENDS:
+            continue
+        neighbors[first] = second
+    return neighbors
+
+
+# The test workspace renders numbered booths from the bundled park map without DB positions.
+PARK_ROW_ENDS = {
+    11,
+    15,
+    22,
+    42,
+    46,
+    72,
+    88,
+    95,
+    98,
+    101,
+    104,
+    107,
+    110,
+    113,
+    120,
+    127,
+    134,
+    141,
+    148,
+    155,
+    162,
+    169,
+    173,
+    176,
+}
+
+
+def _require_adjacent(session: Session, event_year: int, ids: set[str]) -> None:
+    if len(ids) < 2:
+        return
+    neighbors = spot_neighbors(session, event_year)
+    # Each consecutive run has exactly one spot without a successor in the set.
+    if sum(neighbors.get(key) not in ids for key in ids) != 1:
+        raise BookingError("spots_not_adjacent")
+
+
+def _assigned_ids(session: Session, event_year: int, vendor_id: UUID) -> set[str]:
+    return set(
+        session.scalars(
+            select(VendorSpot.spot_id).where(
+                VendorSpot.event_year == event_year, VendorSpot.vendor_id == vendor_id
+            )
+        )
+    )
+
+
 def hold_spots(
     session: Session,
     event_year: int,
@@ -113,19 +203,10 @@ def hold_spots(
     now = _now(session)
     if deadline is not None and now >= deadline:
         raise BookingError("selection_expired")
-    assigned = (
-        session.scalar(
-            select(func.count())
-            .select_from(VendorSpot)
-            .where(VendorSpot.event_year == event_year, VendorSpot.vendor_id == vendor_id)
-        )
-        or 0
-    )
-    held = (
-        session.scalar(
-            select(func.count())
-            .select_from(BookingAllocation)
-            .where(
+    assigned = _assigned_ids(session, event_year, vendor_id)
+    held = set(
+        session.scalars(
+            select(BookingAllocation.spot_id).where(
                 BookingAllocation.event_year == event_year,
                 BookingAllocation.vendor_id == vendor_id,
                 BookingAllocation.state == "held",
@@ -133,10 +214,10 @@ def hold_spots(
                 BookingAllocation.spot_id.not_in(spot_ids),
             )
         )
-        or 0
     )
-    if assigned + held + len(spots) > authorized_count:
+    if len(assigned) + len(held) + len(spots) > authorized_count:
         raise BookingError("quantity_exceeded")
+    _require_adjacent(session, event_year, assigned | held | set(spot_ids))
     existing_assignments = set(
         session.scalars(
             select(VendorSpot.spot_id).where(
@@ -238,16 +319,11 @@ def confirm_spots(
     existing_ids = {a.spot_id for a in assignments if a.vendor_id == vendor_id}
     if any(a.spot_id not in existing_ids for a in allocations if a.state == "confirmed"):
         raise BookingError("spot_unavailable")
-    count = (
-        session.scalar(
-            select(func.count())
-            .select_from(VendorSpot)
-            .where(VendorSpot.event_year == event_year, VendorSpot.vendor_id == vendor_id)
-        )
-        or 0
-    )
-    if count + len(new_allocations) > authorized_count:
+    assigned = _assigned_ids(session, event_year, vendor_id)
+    if len(assigned) + len(new_allocations) > authorized_count:
         raise BookingError("quantity_exceeded")
+    if new_ids:
+        _require_adjacent(session, event_year, assigned | new_ids)
     for allocation in new_allocations:
         allocation.state = "confirmed"
         allocation.expires_at = None
