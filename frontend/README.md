@@ -4,7 +4,7 @@ A React + TypeScript frontend, inspired by the Shopify admin references. Vite bu
 
 ## Run locally
 
-Requires Node 22.12+ and npm.
+Requires Node 22.13+ and npm. The email editor loads the bundled PDF.js renderer and worker on demand for local first-page thumbnails.
 
 ```bash
 cd frontend
