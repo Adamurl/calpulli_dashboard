@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from html import escape
 from html.parser import HTMLParser
 
+from pydantic import AnyHttpUrl
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -25,6 +26,7 @@ TAGS = {"strong", "em", "u", "br", "div", "p", "ul", "ol", "li", "blockquote"}
 class _Element:
     tag: str
     children: list["_Element | str"] = field(default_factory=list)
+    href: str | None = None
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,24 @@ def _tokens(text: str) -> set[str]:
     return found
 
 
+def _link_url(attrs: list[tuple[str, str | None]]) -> str:
+    if len(attrs) != 1 or attrs[0][0] != "href" or not (href := attrs[0][1]):
+        raise ValueError("A link requires exactly one href attribute")
+    authority = re.match(r"https?://([^/?#]+)", href, re.IGNORECASE)
+    if (
+        not authority
+        or any(char in authority[1] for char in "@<>\"'")
+        or not href.isprintable()
+        or any(char.isspace() or char in "\\{}" for char in href)
+    ):
+        raise ValueError("Use an absolute HTTP or HTTPS link without credentials or fields")
+    try:
+        AnyHttpUrl(href)
+    except ValueError:
+        raise ValueError("Invalid HTTP or HTTPS link") from None
+    return href
+
+
 class _EditorMarkup(HTMLParser):
     def __init__(self, *, variables: bool = True) -> None:
         super().__init__(convert_charrefs=True)
@@ -50,11 +70,16 @@ class _EditorMarkup(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag = {"b": "strong", "i": "em"}.get(tag, tag)
-        if tag not in TAGS or attrs:
+        href = None
+        if tag == "a":
+            if any(parent.href for parent in self.stack):
+                raise ValueError("Links cannot be nested")
+            href = _link_url(attrs)
+        elif tag not in TAGS or attrs:
             raise ValueError("Only editor formatting without attributes is supported")
         if len(self.stack) >= 32:
             raise ValueError("Editor formatting is nested too deeply")
-        element = _Element(tag)
+        element = _Element(tag, href=href)
         self.stack[-1].children.append(element)
         if tag != "br":
             self.stack.append(element)
@@ -68,11 +93,17 @@ class _EditorMarkup(HTMLParser):
         tag = {"b": "strong", "i": "em"}.get(tag, tag)
         if len(self.stack) == 1 or self.stack[-1].tag != tag:
             raise ValueError("Editor formatting must have matching closing tags")
-        self.stack.pop()
+        element = self.stack.pop()
+        if element.href and not any(_plain(child, {}).strip() for child in element.children):
+            raise ValueError("A link requires visible text")
 
     def handle_data(self, data: str) -> None:
         if self.variables:
             _tokens(data)
+        if ("{selection_link}" in data or "{verification_code}" in data) and any(
+            parent.href for parent in self.stack
+        ):
+            raise ValueError("Keep private links and verification codes outside links")
         self.stack[-1].children.append(data)
 
     def handle_comment(self, data: str) -> None:
@@ -103,6 +134,8 @@ def _html(node: _Element | str, values: dict[str, str] | None = None) -> str:
     if isinstance(node, str):
         return escape(TOKEN.sub(lambda token: values[token[1]], node) if values else node)
     children = "".join(_html(child, values) for child in node.children)
+    if node.href:
+        return f'<a href="{escape(node.href)}">{children}</a>'
     if not node.tag:
         return children
     return "<br>" if node.tag == "br" else f"<{node.tag}>{children}</{node.tag}>"
@@ -126,6 +159,8 @@ def _plain(node: _Element | str, values: dict[str, str], indent: int = 0) -> str
                 lines.append(_plain(child, values, indent))
         return "\n" + "".join(lines)
     text = "".join(_plain(child, values, indent) for child in node.children)
+    if node.href:
+        return text if text.strip() == node.href else f"{text} ({node.href})"
     if node.tag == "blockquote":
         return "\n" + "\n".join("  " + line for line in text.strip().splitlines()) + "\n"
     return text + "\n" if node.tag in {"p", "div", "li"} else text

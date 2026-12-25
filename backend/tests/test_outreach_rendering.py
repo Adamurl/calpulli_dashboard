@@ -44,7 +44,7 @@ def test_one_renderer_preserves_formatting_and_escapes_personalized_values():
         "<script>alert(1)</script>",
         '<p style="color:red">Hello</p>',
         '<img src="https://example.org/tracker">',
-        '<a href="https://example.org">link</a>',
+        '<a href="//example.org">link</a>',
         "<strong>Unclosed",
         "<strong><em>wrong</strong></em>",
         "<p>{unknown}</p>",
