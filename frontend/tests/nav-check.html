@@ -215,6 +215,16 @@
           "Collapsed icon rail keeps the module and expansion control while hiding children",
         );
         await click("Presentations");
+        const menu = await until(
+          () => doc().querySelector('[aria-label="Presentations pages"]'),
+          "collapsed presentation menu",
+        );
+        const index = [...menu.querySelectorAll('[role="menuitem"]')].find(
+          (item) => item.textContent === "Presentations",
+        );
+        index.click();
+        await until(() => path() === "/presentations", "presentation index");
+        await click("Expand sidebar");
         check(
           path() === "/presentations" &&
             button("Presentations").getAttribute("aria-current") === "page" &&

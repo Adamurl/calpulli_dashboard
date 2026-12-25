@@ -29,13 +29,23 @@ import {
   DropdownMenuTrigger,
 } from "../../shared/ui/dropdown-menu";
 
+const pageLabels: Partial<Record<Page, string>> = {
+  MNY: "Mexica New Year",
+  Vendors: "Applications",
+  Assignments: "Spot Assignments",
+  Outreach: "Vendor Outreach",
+};
+function pageLabel(page: Page) {
+  return pageLabels[page] ?? page;
+}
+
 function SidebarModuleMenu({
   label,
   active,
   children,
   navigate,
 }: {
-  label: string;
+  label: "Presentations" | "Mexica New Year";
   active: boolean;
   children: Page[];
   navigate: (page: Page) => void;
@@ -63,13 +73,7 @@ function SidebarModuleMenu({
             className="dropdown-menu-item"
             onClick={() => navigate(child)}
           >
-            {child === "Vendors"
-              ? "Applications"
-              : child === "Assignments"
-                ? "Spot Assignments"
-                : child === "Outreach"
-                  ? "Vendor Outreach"
-                  : child}
+            {pageLabel(child)}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -224,15 +228,12 @@ export function Sidebar({
             </Collapsible>
           )}
           {collapsed && !open ? (
-            <button
-              className={`nav-item sidebar-module-icon ${mnyActive ? "active" : ""}`}
-              aria-label="Mexica New Year"
-              title="Mexica New Year"
-              aria-current={page === "MNY" ? "page" : undefined}
-              onClick={() => navigate("MNY")}
-            >
-              <Sun size={16} />
-            </button>
+            <SidebarModuleMenu
+              label="Mexica New Year"
+              active={mnyActive}
+              children={["MNY", ...mexicaNewYearPages]}
+              navigate={navigate}
+            />
           ) : (
             <Collapsible className="mny-module" open={mnyOpen}>
               <div className="module-nav-row">
@@ -265,24 +266,12 @@ export function Sidebar({
                     aria-label={
                       child === "Vendors"
                         ? "Vendor Applications"
-                        : child === "Assignments"
-                          ? "Spot Assignments"
-                          : child === "Outreach"
-                            ? "Vendor Outreach"
-                            : child
+                        : pageLabel(child)
                     }
                     aria-current={page === child ? "page" : undefined}
                     onClick={() => navigate(child)}
                   >
-                    <span>
-                      {child === "Vendors"
-                        ? "Applications"
-                        : child === "Assignments"
-                          ? "Spot Assignments"
-                          : child === "Outreach"
-                            ? "Vendor Outreach"
-                            : child}
-                    </span>
+                    <span>{pageLabel(child)}</span>
                   </button>
                 ))}
               </CollapsibleContent>
@@ -323,35 +312,68 @@ export function Sidebar({
             <span>Visit Calpulli</span>
             <ArrowUpRight size={13} />
           </a>
-          <Collapsible open={account} onOpenChange={setAccount}>
-            <CollapsibleContent className="account-menu">
-              <strong>{name}</strong>
-              <small>{email}</small>
-              <button
-                onClick={() => {
-                  setAccount(false);
-                  navigate("Settings");
-                }}
+          {collapsed && !open ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                openOnHover
+                delay={100}
+                className="account-button"
+                aria-label={`${name} Calpulli Tonalehqueh`}
               >
-                <Settings size={14} /> Account & workspace
-              </button>
-              <button onClick={logout}>
-                <LogOut size={14} /> Log out
-              </button>
-            </CollapsibleContent>
-            <CollapsibleTrigger
-              className="account-button"
-              aria-label={`${name} Calpulli Tonalehqueh`}
-              title="Account"
-            >
-              <Avatar name={name} small />
-              <span>
-                <b>{name}</b>
-                <small>Calpulli Tonalehqueh</small>
-              </span>
-              <ChevronDown size={13} />
-            </CollapsibleTrigger>
-          </Collapsible>
+                <Avatar name={name} small />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side="right"
+                sideOffset={17}
+                align="end"
+                aria-label="Account"
+                className="dropdown-menu-content sidebar-module-menu"
+              >
+                <DropdownMenuItem
+                  className="dropdown-menu-item"
+                  onClick={() => navigate("Settings")}
+                >
+                  Account & workspace <Settings size={14} />
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="dropdown-menu-item"
+                  onClick={logout}
+                >
+                  Log out <LogOut size={14} />
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Collapsible open={account} onOpenChange={setAccount}>
+              <CollapsibleContent className="account-menu">
+                <strong>{name}</strong>
+                <small>{email}</small>
+                <button
+                  onClick={() => {
+                    setAccount(false);
+                    navigate("Settings");
+                  }}
+                >
+                  <Settings size={14} /> Account & workspace
+                </button>
+                <button onClick={logout}>
+                  <LogOut size={14} /> Log out
+                </button>
+              </CollapsibleContent>
+              <CollapsibleTrigger
+                className="account-button"
+                aria-label={`${name} Calpulli Tonalehqueh`}
+                title="Account"
+              >
+                <Avatar name={name} small />
+                <span>
+                  <b>{name}</b>
+                  <small>Calpulli Tonalehqueh</small>
+                </span>
+                <ChevronDown size={13} />
+              </CollapsibleTrigger>
+            </Collapsible>
+          )}
         </div>
       </aside>
     </>

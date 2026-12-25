@@ -30,6 +30,9 @@ textarea,
 select {
   -webkit-tap-highlight-color: transparent;
 }
+svg.lucide {
+  stroke-width: 2.4;
+}
 button {
   cursor: pointer;
 }
@@ -206,7 +209,6 @@ small {
 }
 .badge svg {
   fill: currentColor;
-  stroke-width: 1;
 }
 .badge.new {
   background: #fff1c6;
@@ -378,7 +380,6 @@ small {
 }
 .nav-item svg {
   color: #898989;
-  stroke-width: 1.5;
 }
 .nav-item span:nth-child(2) {
   flex: 1;
@@ -3158,11 +3159,6 @@ tr[data-state="selected"] {
     justify-content: center;
     padding: 12px 0 0;
   }
-  .sidebar-hidden .account-menu {
-    width: 235px;
-    left: 52px;
-    bottom: 0;
-  }
   .sidebar-hidden .menu-toggle {
     display: none;
   }
@@ -3873,11 +3869,17 @@ input[type="checkbox"]:indeterminate::after {
 .topbar .detail-actions .vendor-testing-button {
   color: #171717;
 }
-.topbar .detail-actions:not(:has(.vendor-compose-button)) .icon-button:nth-child(2),
-.topbar .detail-actions:has(.vendor-compose-button) .icon-button:nth-last-child(2) {
+.topbar
+  .detail-actions:not(:has(.vendor-compose-button))
+  .icon-button:nth-child(2),
+.topbar
+  .detail-actions:has(.vendor-compose-button)
+  .icon-button:nth-last-child(2) {
   border-radius: 18px 0 0 18px;
 }
-.topbar .detail-actions:not(:has(.vendor-compose-button)) .icon-button:nth-child(3),
+.topbar
+  .detail-actions:not(:has(.vendor-compose-button))
+  .icon-button:nth-child(3),
 .topbar .detail-actions:has(.vendor-compose-button) .icon-button:last-child {
   border-radius: 0 18px 18px 0;
 }
@@ -5243,8 +5245,13 @@ input[type="checkbox"]:indeterminate::after {
   border-radius: 0;
   background: transparent;
 }
-.vendor-payment-split .button:hover:not(:disabled) { background: #d4d4d5; }
-.vendor-payment-split .vendor-payment-arrow { padding: 6px 10px; border-left: 1px solid #d8d8d8; }
+.vendor-payment-split .button:hover:not(:disabled) {
+  background: #d4d4d5;
+}
+.vendor-payment-split .vendor-payment-arrow {
+  padding: 6px 10px;
+  border-left: 1px solid #d8d8d8;
+}
 .vendor-partial-badge {
   border-radius: 12px;
   background: #fff2ce;
@@ -6028,8 +6035,12 @@ input[type="checkbox"]:indeterminate::after {
   border-radius: 50%;
   color: white;
 }
-.workspace-toast-success .workspace-toast-icon { background: #168453; }
-.workspace-toast-error .workspace-toast-icon { background: #c63333; }
+.workspace-toast-success .workspace-toast-icon {
+  background: #168453;
+}
+.workspace-toast-error .workspace-toast-icon {
+  background: #c63333;
+}
 .workspace-toast[data-ending] {
   opacity: 0;
   transition: opacity 150ms ease;

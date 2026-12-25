@@ -44,14 +44,17 @@ test("login boundary, shell, request filters and client detail", async ({
     page.getByRole("heading", { name: "Elena Morales", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: /^Request status:/ }).click();
-  await page.getByRole("radio", { name: "In review", exact: true }).check();
+  await page.getByRole("radio", { name: "In review", exact: true }).click();
   await expect(page.locator(".detail-title h2")).toContainText("In review");
   await page
     .getByRole("textbox", { name: "Internal note" })
     .fill("Check the indoor performance space.");
   await page.getByRole("button", { name: "Add note", exact: true }).click();
   await expect(
-    page.getByText("Check the indoor performance space.", { exact: true }),
+    page
+      .locator("p")
+      .filter({ hasText: "Team note" })
+      .filter({ hasText: "Check the indoor performance space." }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -71,6 +74,9 @@ test("personal drafts persist, edit, review and remain in the client thread", as
     .fill("Hello Elena,\nWe would love to learn more about your celebration.");
   await dialog.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Presentations", exact: true })
+    .click();
   await page.getByRole("button", { name: /^Drafts/ }).click();
   await page
     .getByRole("button", { name: /A presentation just for your community/ })
@@ -87,6 +93,9 @@ test("personal drafts persist, edit, review and remain in the client thread", as
     .click();
   await page.reload();
   await page.getByRole("button", { name: "Explore demo workspace" }).click();
+  await page
+    .getByRole("button", { name: "Presentations", exact: true })
+    .click();
   await page.getByRole("button", { name: /^Drafts/ }).click();
   await page.getByRole("button", { name: "Needs review", exact: true }).click();
   await expect(
@@ -202,6 +211,9 @@ test("collapsed navigation and data table controls", async ({ page }) => {
   await navigation
     .getByRole("button", { name: "Presentations", exact: true })
     .click();
+  await page
+    .getByRole("menuitem", { name: "Presentations", exact: true })
+    .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Presentations",
@@ -278,13 +290,13 @@ test("split login and statistics period controls", async ({ page }) => {
     page.locator(".period-menu > [data-slot=collapsible-trigger]"),
   ).toHaveText("Today");
   await page.locator(".period-menu > [data-slot=collapsible-trigger]").click();
-  await page.getByRole("radio", { name: /Last 7 days/ }).check();
+  await page.getByRole("radio", { name: /Last 7 days/ }).click();
   await expect(
     page.locator(".period-menu > [data-slot=collapsible-trigger]"),
   ).toHaveText("7 days");
   await expect(page.locator(".request-stat svg")).toHaveCount(4);
   await page.locator(".period-menu > [data-slot=collapsible-trigger]").click();
-  await page.getByRole("radio", { name: /Last 30 days/ }).check();
+  await page.getByRole("radio", { name: /Last 30 days/ }).click();
   await expect(
     page.locator(".period-menu > [data-slot=collapsible-trigger]"),
   ).toHaveText("30 days");
