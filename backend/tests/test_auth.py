@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from hashlib import sha256
 from uuid import UUID, uuid4
 
 import httpx
@@ -219,3 +220,40 @@ def test_legacy_shared_token_alone_does_not_enable_api_access(
             "/api/v1/presentations", headers=bearer("old-shared-token-32-characters-long")
         )
         assert response.status_code == 503
+
+
+def test_preview_access_is_limited_to_the_three_verified_accounts(monkeypatch):
+    from app.api import auth
+
+    assert len(auth.PREVIEW_ACCOUNTS) == 3
+    accounts = [STAFF_ID, uuid4(), uuid4()]
+    monkeypatch.setattr(
+        auth,
+        "PREVIEW_ACCOUNTS",
+        frozenset(sha256(str(uid).encode()).hexdigest() for uid in accounts),
+    )
+    path = "/api/v1/auth/booking-preview"
+    identity = user_data()
+
+    def verify(request):
+        return httpx.Response(200, json=identity)
+
+    with authenticated_client(verify) as client:
+        assert client.get(path).status_code == 401
+        for uid in accounts:
+            identity = user_data(id=str(uid))
+            response = client.get(path, headers=bearer())
+            assert response.status_code == 200
+            assert response.json() == {"id": str(uid)}
+            assert "no-store" in response.headers["cache-control"]
+            assert client.get("/api/v1/auth/me", headers=bearer()).status_code == (
+                200 if uid == STAFF_ID else 403
+            )
+        identity = user_data(id=str(uuid4()))
+        assert client.get(path, headers=bearer()).status_code == 403
+        identity = user_data(is_anonymous=True)
+        assert client.get(path, headers=bearer()).status_code == 401
+
+    identity = user_data()
+    with authenticated_client(verify, staff_user_ids=[]) as client:
+        assert client.get(path, headers=bearer()).status_code == 403

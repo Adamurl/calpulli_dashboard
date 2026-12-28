@@ -13,7 +13,7 @@ from app.integrations.supabase_auth import (
 bearer = HTTPBearer(auto_error=False)
 
 
-def require_staff_access(
+def require_authenticated_user(
     request: Request,
     response: Response,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
@@ -43,7 +43,14 @@ def require_staff_access(
         ) from None
     except AuthenticationUnavailable:
         raise HTTPException(503, "Authentication unavailable") from None
-    if user.id not in config.staff_user_ids:
+    return user
+
+
+def require_staff_access(
+    request: Request,
+    user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)],
+) -> AuthenticatedUser:
+    if user.id not in request.app.state.settings.staff_user_ids:
         raise HTTPException(403, "Staff access required")
     request.state.user_id = user.id
     return user

@@ -31,6 +31,8 @@ Authorization: Bearer <SUPABASE_USER_ACCESS_TOKEN>
 
 The server validates the access token through the configured Supabase Auth `/auth/v1/user` endpoint, rejects anonymous identities, and checks the verified user UUID against `STAFF_USER_IDS`. Missing configuration or an Auth service outage returns HTTP 503. Missing or invalid credentials return HTTP 401 with `WWW-Authenticate: Bearer`; a valid user outside the staff allowlist receives HTTP 403. An empty allowlist grants nobody access. The former shared internal token is no longer accepted.
 
+`GET /api/v1/auth/booking-preview` verifies the Supabase session and checks the account against the three approved UUID fingerprints in `backend/app/api/auth.py` (SHA-256 of each canonical UUID string). An empty staff configuration disables access. It returns the verified user ID with caching disabled. Missing credentials return 401 and accounts outside the preview list receive 403. Vendor invitations use the separate public booking flow.
+
 `GET /api/v1/auth/me` uses the same staff authorization and returns `{ "id": "<user UUID>" }` with `Cache-Control: no-store`. Business responses also disable caching. The frontend calls this route before opening a logged-in workspace. [Setup instructions](../README.md#supabase-staff-authentication) describe the required environment variables.
 
 `/send-again` additionally requires:
