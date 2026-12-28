@@ -36,6 +36,33 @@ DbSession = Annotated[Session, Depends(get_session)]
 EventYear = Annotated[int, Query(ge=2000, le=9999)]
 
 
+def _assignment_labels(
+    session: Session, year: int, vendor_ids: list[UUID] | None = None
+) -> dict[UUID, list[str]]:
+    query = (
+        select(VendorSpot.vendor_id, Spot.label, Spot.id)
+        .join(Spot, (Spot.event_year == VendorSpot.event_year) & (Spot.id == VendorSpot.spot_id))
+        .where(VendorSpot.event_year == year)
+        .order_by(func.length(Spot.label), Spot.label, Spot.id)
+    )
+    if vendor_ids is not None:
+        if not vendor_ids:
+            return {}
+        query = query.where(VendorSpot.vendor_id.in_(vendor_ids))
+    labels: dict[UUID, list[str]] = {}
+    for vendor_id, label, spot_id in session.execute(query):
+        labels.setdefault(vendor_id, []).append((label or "").strip() or spot_id)
+    return labels
+
+
+def _merge_labels(legacy: list[str] | None, current: list[str] | None) -> list[str] | None:
+    if not current:
+        return legacy
+    labels = {label.casefold(): label for label in legacy or []}
+    labels.update((label.casefold(), label) for label in current)
+    return list(labels.values())
+
+
 class VendorSummary(BaseModel):
     id: UUID
     event_year: int
@@ -51,7 +78,9 @@ class VendorSummary(BaseModel):
     stage: VendorStage
 
     @classmethod
-    def from_record(cls, record: VendorApplication, stage: VendorStage) -> "VendorSummary":
+    def from_record(
+        cls, record: VendorApplication, stage: VendorStage, labels: list[str] | None = None
+    ) -> "VendorSummary":
         facts = LegacyVendorFacts.from_snapshot(
             record.responses.get("legacy_vendor"), record.responses.get("linked_spots")
         )
@@ -65,7 +94,7 @@ class VendorSummary(BaseModel):
             follower_count=record.follower_count,
             contact_name=record.contact_name,
             requested_spot_count=requested_spot_count(record.responses, facts.requested_spot_count),
-            assigned_spot_labels=facts.assigned_spot_labels,
+            assigned_spot_labels=_merge_labels(facts.assigned_spot_labels, labels),
             paid_before_deadline=facts.paid_before_deadline,
             stage=stage,
         )
@@ -242,10 +271,14 @@ def list_vendors(
         records = session.execute(
             matching.order_by(order.nulls_last(), VendorApplication.id).limit(limit).offset(offset)
         ).all()
+        labels = _assignment_labels(session, event_year, [record.id for record, _ in records])
     except OperationalError:
         raise HTTPException(503, "Database unavailable") from None
     return VendorList(
-        items=[VendorSummary.from_record(record, VendorStage(value)) for record, value in records],
+        items=[
+            VendorSummary.from_record(record, VendorStage(value), labels.get(record.id))
+            for record, value in records
+        ],
         limit=limit,
         offset=offset,
         total=total or 0,
@@ -338,7 +371,7 @@ def bulk_edit_vendors(
 def get_statistics(session: DbSession, event_year: EventYear) -> VendorStatistics:
     try:
         rows = session.execute(
-            select(VendorApplication.responses, vendor_stage()).where(
+            select(VendorApplication.id, VendorApplication.responses, vendor_stage()).where(
                 VendorApplication.event_year == event_year
             )
         )
@@ -346,7 +379,8 @@ def get_statistics(session: DbSession, event_year: EventYear) -> VendorStatistic
         total_paid: Decimal | None = None
         requested_spots: int | None = None
         assigned_spots: int | None = None
-        for responses, stage in rows:
+        labels = _assignment_labels(session, event_year)
+        for vendor_id, responses, stage in rows:
             total_vendors += 1
             facts = LegacyVendorFacts.from_snapshot(
                 responses.get("legacy_vendor"), responses.get("linked_spots")
@@ -361,8 +395,9 @@ def get_statistics(session: DbSession, event_year: EventYear) -> VendorStatistic
             requested = requested_spot_count(responses, facts.requested_count)
             if stage == VendorStage.ACCEPTED and requested is not None:
                 requested_spots = (requested_spots or 0) + requested
-            if facts.assigned_count is not None:
-                assigned_spots = (assigned_spots or 0) + facts.assigned_count
+            assigned = _merge_labels(facts.assigned_spot_labels, labels.get(vendor_id))
+            if assigned is not None:
+                assigned_spots = (assigned_spots or 0) + len(assigned)
         today = datetime.now(REPORTING_ZONE).date()
         try:
             previous_date = today.replace(year=today.year - 1)
@@ -471,20 +506,10 @@ def vendor_detail(record: VendorApplication, session: Session) -> VendorDetail:
         .join(VendorApplication, VendorApplication.id == neighbors.c.id)
         .where(neighbors.c.id == record.id)
     ).one()
-    summary = VendorSummary.from_record(record, VendorStage(stage)).model_dump()
-    labels = session.scalars(
-        select(Spot.label)
-        .join(
-            VendorSpot, (Spot.event_year == VendorSpot.event_year) & (Spot.id == VendorSpot.spot_id)
-        )
-        .where(VendorSpot.event_year == record.event_year, VendorSpot.vendor_id == record.id)
-    ).all()
-    if labels:
-        summary["assigned_spot_labels"] = list(
-            dict.fromkeys(
-                (summary["assigned_spot_labels"] or []) + [label for label in labels if label]
-            )
-        )
+    labels = _assignment_labels(session, record.event_year, [record.id])
+    summary = VendorSummary.from_record(
+        record, VendorStage(stage), labels.get(record.id)
+    ).model_dump()
     return VendorDetail(
         **summary,
         email=record.email,

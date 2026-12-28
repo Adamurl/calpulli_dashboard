@@ -11,7 +11,7 @@ from app.imports.mny_map_backfill import LAYOUT, backfill
 from app.imports.mny_vendors import apply_import, read_archive, read_spot_inventory
 from app.main import create_app
 from app.modules.mny.models import VendorApplication
-from app.modules.mny.spot_inventory import Spot, SpotMap, SpotPosition
+from app.modules.mny.spot_inventory import Spot, SpotMap, SpotPosition, VendorSpot
 from tests.conftest import UNAVAILABLE_URL
 from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
 
@@ -85,7 +85,7 @@ def test_staff_assignment_and_year_scoped_layout(pg_session, database_url, staff
                 event_year=2027,
                 source="form_csv",
                 source_key=str(vendor_id),
-                responses={},
+                responses={"decision": {"status": "accepted"}},
             ),
             VendorApplication(
                 id=other_id,
@@ -95,6 +95,7 @@ def test_staff_assignment_and_year_scoped_layout(pg_session, database_url, staff
                 responses={},
             ),
             Spot(event_year=2027, id="1", label="1", status="free", price=None),
+            Spot(event_year=2027, id="s2", label="2", status="free", price=None),
             SpotMap(event_year=2027, left=0, top=0, width=100, height=100),
         ]
     )
@@ -124,6 +125,24 @@ def test_staff_assignment_and_year_scoped_layout(pg_session, database_url, staff
         assert (
             client.put(url, headers=headers, json={"vendor_id": str(vendor_id)}).status_code == 200
         )
+        assert (
+            client.put(
+                f"{API}/s2/assignment?event_year=2027",
+                headers=headers,
+                json={"vendor_id": str(vendor_id)},
+            ).status_code
+            == 200
+        )
+        vendors = "/api/v1/mny/vendors"
+        page = client.get(
+            f"{vendors}?event_year=2027&stage=accepted&limit=1", headers=headers
+        ).json()
+        assert page["total"] == 1
+        assert page["items"][0]["assigned_spot_labels"] == ["1", "2"]
+        detail = client.get(f"{vendors}/{vendor_id}?event_year=2027", headers=headers).json()
+        assert detail["assigned_spot_labels"] == ["1", "2"]
+        stats = client.get(f"{vendors}/statistics?event_year=2027", headers=headers).json()
+        assert stats["assigned_spots"] == 2
         assert (
             client.put(url, headers=headers, json={"vendor_id": str(other_id)}).status_code == 409
         )
@@ -278,3 +297,9 @@ def test_2026_historical_spot_labels_show_vendor_and_assumed_completion(
         ).json()
         assert vendor["stage"] == "accepted"
         assert vendor["assumed_paid_in_full"] is True
+        pg_session.add(Spot(event_year=2026, id="spot1", label="A1", status="free"))
+        pg_session.flush()
+        pg_session.add(VendorSpot(event_year=2026, spot_id="spot1", vendor_id=vendor_id))
+        pg_session.commit()
+        stats = client.get("/api/v1/mny/vendors/statistics?event_year=2026", headers=headers)
+        assert stats.json()["assigned_spots"] == 1

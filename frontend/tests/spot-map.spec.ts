@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/mny/vendors/*/events?*", (route) =>
+    route.fulfill({ json: { items: [], total: 0, limit: 50, offset: 0 } }),
+  );
+});
+
 test("spot layout is centered on opening and reset", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
   await page.goto(
