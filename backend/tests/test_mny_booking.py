@@ -544,6 +544,24 @@ def test_staff_invites_vendor_who_verifies_and_books(
             ).status_code
             == 200
         )
+        assert client.post(f"{API}/invitation", json={"token": token}).status_code == 401
+        assert client.post(f"{API}/code", json={"token": token}).status_code == 401
+        assert client.post(f"{API}/verify", json={"token": token, "code": code}).status_code == 401
+        assert (
+            client.post(
+                staff_url + "/invite",
+                params={"event_year": year},
+                headers=staff_headers,
+                json={"request_id": str(uuid4())},
+            ).status_code
+            == 409
+        )
+        listed = client.get(
+            "/api/v1/mny/vendors",
+            headers=staff_headers,
+            params={"event_year": year, "stage": "accepted", "ids": str(ids[0])},
+        ).json()
+        assert listed["items"][0]["assigned_spot_labels"] == [spots[0]]
         assert len(messages) == 2 and len(codes) == 1
         assert "Confirmation #" in messages[1].body_text
         with Session(engine) as session:
@@ -848,3 +866,77 @@ def test_spot_authorization_stays_with_application_and_year(booking_data):
         assert session.get(BookingAllocation, (year, spots[0])) is None
         with pytest.raises(BookingError, match="not_authorized"):
             hold_spots(session, year, ids[0], [spots[0]])
+
+
+@pytest.mark.integration
+def test_completed_link_stays_inactive_after_adding_capacity(
+    booking_data, database_url, staff_auth
+):
+    engine, year, ids, spots = booking_data
+    token = "previously-issued-" + uuid4().hex
+    with Session(engine) as session, session.begin():
+        session.add(
+            BookingInvitation(
+                id=uuid4(),
+                event_year=year,
+                vendor_id=ids[0],
+                email="vendor@example.org",
+                token_hash=digest(token),
+                expires_at=datetime.now(UTC) + timedelta(days=1),
+                delivery_status="sent",
+            )
+        )
+        session.add(VendorSpot(event_year=year, spot_id=spots[0], vendor_id=ids[0]))
+    app = create_app(
+        Settings(
+            _env_file=None, app_env="test", database_url=database_url, **staff_auth("staff-token")
+        )
+    )
+    with TestClient(app) as client:
+        assert client.post(f"{API}/invitation", json={"token": token}).status_code == 401
+        with Session(engine) as session, session.begin():
+            set_entitlement(session, year, ids[0], 2, uuid4())
+        assert client.post(f"{API}/invitation", json={"token": token}).status_code == 401
+
+
+@pytest.mark.integration
+def test_staff_assignment_closes_link_session_and_releases_hold(
+    booking_data, database_url, staff_auth
+):
+    engine, year, ids, spots = booking_data
+    token, access = uuid4().hex, uuid4().hex
+    with Session(engine) as session, session.begin():
+        set_entitlement(session, year, ids[0], 2, uuid4())
+        session.add(
+            BookingInvitation(
+                id=uuid4(),
+                event_year=year,
+                vendor_id=ids[0],
+                email="vendor@example.org",
+                token_hash=digest(token),
+                expires_at=datetime.now(UTC) + timedelta(days=1),
+                session_hash=digest(access),
+                session_expires_at=datetime.now(UTC) + timedelta(minutes=10),
+                delivery_status="sent",
+            )
+        )
+        hold_spots(session, year, ids[0], [spots[0]])
+    app = create_app(
+        Settings(
+            _env_file=None, app_env="test", database_url=database_url, **staff_auth("staff-token")
+        )
+    )
+    headers = {"Authorization": f"Bearer {access}"}
+    with TestClient(app) as client:
+        assert client.post(f"{API}/invitation", json={"token": token}).status_code == 200
+        assert client.get(f"{API}/spots", headers=headers).status_code == 200
+        result = client.put(
+            f"/api/v1/mny/spots/{spots[1]}/assignment?event_year={year}",
+            headers={"Authorization": "Bearer staff-token"},
+            json={"vendor_id": str(ids[0])},
+        )
+        assert result.status_code == 200
+        assert client.post(f"{API}/invitation", json={"token": token}).status_code == 401
+        assert client.get(f"{API}/spots", headers=headers).status_code == 401
+    with Session(engine) as session:
+        assert session.get(BookingAllocation, (year, spots[0])) is None

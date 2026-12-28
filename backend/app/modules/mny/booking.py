@@ -8,9 +8,10 @@ from datetime import datetime, timedelta
 from math import hypot
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from app.modules.mny.booking_access_models import BookingInvitation
 from app.modules.mny.booking_models import BookingAllocation
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.spot_inventory import Spot, SpotPosition, VendorSpot
@@ -37,6 +38,30 @@ def _authorized_count(session: Session, event_year: int, vendor_id: UUID) -> int
     return count
 
 
+def assigned_count(session: Session, event_year: int, vendor_id: UUID) -> int:
+    return (
+        session.scalar(
+            select(func.count())
+            .select_from(VendorSpot)
+            .where(VendorSpot.event_year == event_year, VendorSpot.vendor_id == vendor_id)
+        )
+        or 0
+    )
+
+
+def revoke_invitations(session: Session, event_year: int, vendor_id: UUID) -> int:
+    result = session.execute(
+        update(BookingInvitation)
+        .where(
+            BookingInvitation.vendor_id == vendor_id,
+            BookingInvitation.event_year == event_year,
+            BookingInvitation.revoked_at.is_(None),
+        )
+        .values(revoked_at=func.clock_timestamp())
+    )
+    return result.rowcount
+
+
 def set_entitlement(
     session: Session, event_year: int, vendor_id: UUID, quantity: int, actor_id: UUID
 ) -> None:
@@ -50,19 +75,14 @@ def set_entitlement(
     )
     if vendor is None:
         raise BookingError("vendor_not_found")
-    confirmed = (
-        session.scalar(
-            select(func.count())
-            .select_from(VendorSpot)
-            .where(VendorSpot.event_year == event_year, VendorSpot.vendor_id == vendor_id)
-        )
-        or 0
-    )
+    confirmed = assigned_count(session, event_year, vendor_id)
     if quantity < confirmed:
         raise BookingError("quantity_below_assignments")
     previous_quantity = vendor.authorized_spots if vendor.spots_authorized_at else None
     if previous_quantity == quantity:
         return
+    if confirmed:
+        revoke_invitations(session, event_year, vendor_id)
     vendor.authorized_spots = quantity
     vendor.spots_authorized_at = _now(session)
     vendor.spots_authorized_by = actor_id

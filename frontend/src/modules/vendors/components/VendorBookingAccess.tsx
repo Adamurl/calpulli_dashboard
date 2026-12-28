@@ -94,8 +94,13 @@ export function VendorBookingAccess({
       editor.current.innerHTML = access.preview.editable_body_html;
   }, [editing, editor, access?.preview]);
   const minimum = Math.max(1, access?.assigned_count ?? 0);
+  const fullyAssigned =
+    mode === "send" && access !== null && count <= access.assigned_count;
   const validCount =
-    Number.isInteger(count) && count >= minimum && count <= 100;
+    Number.isInteger(count) &&
+    count >= minimum &&
+    count <= 100 &&
+    !fullyAssigned;
   const path =
     `/api/v1/mny/booking/staff/${vendorId}?event_year=${eventYear}` as const;
 
@@ -374,6 +379,11 @@ export function VendorBookingAccess({
                     </button>
                   </div>
                 </div>
+                {fullyAssigned && (
+                  <p className="muted" role="status">
+                    All authorized spots are already assigned.
+                  </p>
+                )}
                 {mode === "send" &&
                   (editing ? (
                     <div className="vendor-selection-edit outreach-detail vendor-message">

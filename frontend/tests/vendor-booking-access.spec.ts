@@ -318,6 +318,11 @@ test("selection preview loads before sending and respects assigned and maximum s
     dialog.getByRole("button", { name: "Send email", exact: true }),
   ).toHaveCount(0);
   await expect(dialog.getByLabel("Spot count")).toHaveText("99");
+  const send = dialog.getByRole("button", { name: "Send email", exact: true });
+  await expect(send).toBeDisabled();
+  await expect(
+    dialog.getByText("All authorized spots are already assigned."),
+  ).toBeVisible();
   await expect(dialog.locator('[data-slot="skeleton"]')).toHaveCount(0);
   await expect(
     dialog.getByRole("button", { name: "Decrease spots" }),
@@ -325,6 +330,7 @@ test("selection preview loads before sending and respects assigned and maximum s
   const plus = dialog.getByRole("button", { name: "Increase spots" });
   await plus.click();
   await expect(dialog.getByLabel("Spot count")).toHaveText("100");
+  await expect(send).toBeEnabled();
   await expect(plus).toBeDisabled();
 });
 

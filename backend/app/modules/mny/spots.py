@@ -3,12 +3,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.security import require_staff_access
 from app.db.session import get_session
+from app.modules.mny.booking import revoke_invitations
 from app.modules.mny.booking_models import BookingAllocation
 from app.modules.mny.legacy import LegacyVendorFacts
 from app.modules.mny.models import VendorApplication
@@ -176,19 +177,21 @@ def assign_spot(
     event_year: Annotated[int, Query(ge=2000, le=9999)],
 ):
     try:
+        vendor = session.scalar(
+            select(VendorApplication)
+            .where(
+                VendorApplication.event_year == event_year,
+                VendorApplication.id == payload.vendor_id,
+            )
+            .with_for_update()
+        )
+        if vendor is None:
+            raise HTTPException(404, "Vendor not found")
         spot = session.scalar(
             select(Spot).where(Spot.event_year == event_year, Spot.id == spot_id).with_for_update()
         )
         if spot is None:
             raise HTTPException(404, "Spot not found")
-        vendor = session.scalar(
-            select(VendorApplication).where(
-                VendorApplication.event_year == event_year,
-                VendorApplication.id == payload.vendor_id,
-            )
-        )
-        if vendor is None:
-            raise HTTPException(404, "Vendor not found")
         existing = session.scalars(
             select(VendorSpot).where(
                 VendorSpot.event_year == event_year, VendorSpot.spot_id == spot_id
@@ -204,6 +207,14 @@ def assign_spot(
             allocation and (allocation.state == "confirmed" or allocation.expires_at > now)
         ):
             raise HTTPException(409, "Spot unavailable")
+        revoke_invitations(session, event_year, payload.vendor_id)
+        session.execute(
+            delete(BookingAllocation).where(
+                BookingAllocation.event_year == event_year,
+                BookingAllocation.vendor_id == payload.vendor_id,
+                BookingAllocation.state == "held",
+            )
+        )
         session.add(VendorSpot(event_year=event_year, spot_id=spot_id, vendor_id=payload.vendor_id))
         session.commit()
         return {"status": "assigned"}

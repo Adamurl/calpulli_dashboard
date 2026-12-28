@@ -10,13 +10,14 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 
 from app.core.email_address import valid_recipient
 from app.core.errors import error_response
 from app.core.security import require_staff_access
 from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.integrations.resend import ResendVerificationProvider
+from app.modules.mny.booking import assigned_count, revoke_invitations
 from app.modules.mny.booking_access_models import BookingInvitation
 from app.modules.mny.booking_email import (
     CODE_MINUTES,
@@ -225,6 +226,11 @@ def _access(session, column, value: str, *, lock: bool = False, verified: bool =
     stage = session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor.id))
     if vendor.authorized_spots <= 0 or stage != VendorStage.ACCEPTED:
         raise HTTPException(403, "Access unavailable")
+    if (
+        not verified
+        and assigned_count(session, vendor.event_year, vendor.id) >= vendor.authorized_spots
+    ):
+        raise HTTPException(401, "Invalid or expired access")
     return invitation, vendor
 
 
@@ -333,9 +339,6 @@ class SpotsInput(Input):
 
 
 def staff_state(session, event_year: int, vendor_id: UUID):
-
-    from app.modules.mny.spot_inventory import VendorSpot
-
     vendor = session.scalar(
         select(VendorApplication).where(
             VendorApplication.id == vendor_id, VendorApplication.event_year == event_year
@@ -343,14 +346,7 @@ def staff_state(session, event_year: int, vendor_id: UUID):
     )
     if vendor is None:
         raise HTTPException(404)
-    assigned = (
-        session.scalar(
-            select(func.count())
-            .select_from(VendorSpot)
-            .where(VendorSpot.event_year == event_year, VendorSpot.vendor_id == vendor_id)
-        )
-        or 0
-    )
+    assigned = assigned_count(session, event_year, vendor_id)
     quantity = vendor.authorized_spots
     template = read_template(session, "selection")
     subject, html = draft(
@@ -401,15 +397,7 @@ def put_staff(vendor_id: UUID, event_year: int, payload: EntitlementInput, reque
                 )
                 if vendor is None:
                     raise HTTPException(404)
-                session.execute(
-                    update(BookingInvitation)
-                    .where(
-                        BookingInvitation.vendor_id == vendor_id,
-                        BookingInvitation.event_year == event_year,
-                        BookingInvitation.revoked_at.is_(None),
-                    )
-                    .values(revoked_at=datetime.now(UTC))
-                )
+                revoke_invitations(session, event_year, vendor_id)
             set_entitlement(session, event_year, vendor_id, payload.quantity, request.state.user_id)
             return staff_state(session, event_year, vendor_id)
     except BookingError as exc:
@@ -486,15 +474,9 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
             raise HTTPException(409, "Vendor is not eligible")
         is_test = authorize_booking_delivery(request, event_year, email)
         check_gmail_recipient(request, email)
-        session.execute(
-            update(BookingInvitation)
-            .where(
-                BookingInvitation.vendor_id == vendor_id,
-                BookingInvitation.event_year == event_year,
-                BookingInvitation.revoked_at.is_(None),
-            )
-            .values(revoked_at=now)
-        )
+        if assigned_count(session, event_year, vendor_id) >= vendor.authorized_spots:
+            raise HTTPException(409, "All authorized spots are already assigned")
+        revoke_invitations(session, event_year, vendor_id)
         invitation = BookingInvitation(
             id=payload.request_id,
             event_year=event_year,
@@ -590,16 +572,7 @@ def revoke(vendor_id: UUID, event_year: int, request: Request):
         )
         if vendor is None:
             raise HTTPException(404)
-        result = session.execute(
-            update(BookingInvitation)
-            .where(
-                BookingInvitation.vendor_id == vendor_id,
-                BookingInvitation.event_year == event_year,
-                BookingInvitation.revoked_at.is_(None),
-            )
-            .values(revoked_at=datetime.now(UTC))
-        )
-        if result.rowcount:
+        if revoke_invitations(session, event_year, vendor_id):
             add_vendor_event(
                 session, vendor, "booking_invitation_revoked", actor_id=request.state.user_id
             )
@@ -728,6 +701,8 @@ def confirm(payload: SpotsInput, request: Request, response: Response):
                 payload.spot_ids,
                 deadline=selection_deadline(invitation),
             )
+            # Consume the emailed token while preserving the short session for receipt retries.
+            invitation.token_hash = digest(secrets.token_urlsafe(32))
             year, vendor_id, email = invitation.event_year, vendor.id, invitation.email
             rows = session.execute(
                 select(Spot.id, Spot.label)
