@@ -482,7 +482,7 @@ def test_vendor_decision_is_recorded_without_sending_email(pg_session, database_
                     "event_year": 2027,
                     "source": "form_csv",
                     "source_key": "decision-test",
-                    "responses": {},
+                    "responses": {"booth_size_requested": "20 x 20"},
                 }
             ],
         )
@@ -502,6 +502,9 @@ def test_vendor_decision_is_recorded_without_sending_email(pg_session, database_
         assert result.status_code == 200
         assert result.json()["stage"] == "accepted"
         assert result.json()["responses"]["decision"]["status"] == "accepted"
+        assert result.json()["requested_spot_count"] == 2
+        stats = client.get(f"{API}/statistics", params={"event_year": 2027}, headers=headers)
+        assert stats.json()["requested_spots"] == 2
         assert "acceptance_email_sent" not in result.json()["responses"]
         retry = client.post(
             path, params={"event_year": 2027}, headers=headers, json={"status": "accepted"}
@@ -525,12 +528,17 @@ def test_vendor_decision_is_recorded_without_sending_email(pg_session, database_
     ("responses", "recorded", "expected"),
     [
         ({"booth_size_requested": "10 x 10"}, None, 1),
-        ({"booth_size_requested": "10 × 20 ft"}, None, 2),
+        ({"booth_size_requested": "10 × 20 ft"}, None, 1),
+        ({"booth_size_requested": "20 x 10"}, None, 2),
+        ({"booth_size_requested": "10 x 15"}, None, 1),
+        ({"booth_size_requested": "10x30"}, None, 1),
+        ({"booth_size_requested": "30x20"}, None, 3),
+        ({"legacy_vendor": {"requested_space": "20x20"}}, None, 4),
         ({"booth_size_requested": "12 x 10"}, None, None),
         (
             {"booth_size_requested": "10 x 10", "staff_details": {"requested_space": "20 x 20"}},
             None,
-            4,
+            2,
         ),
         ({"booth_size_requested": "unknown"}, 3, 3),
     ],

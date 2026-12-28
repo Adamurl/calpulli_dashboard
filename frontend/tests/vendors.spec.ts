@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const index = "/mexica-new-year/vendors";
+const index = "/mexica-new-year/applications";
 const archive = "44444444-4444-4444-8444-444444444444";
 const historical = `${index}/${archive}?event_year=2026`;
 
@@ -334,7 +334,7 @@ test("an archived vendor keeps its year through login, refresh, and return to li
   const html = await (
     await page.request.get("/tests/live-fixture.html")
   ).text();
-  await page.route("**/mexica-new-year/vendors/**", (route) =>
+  await page.route("**/mexica-new-year/applications/**", (route) =>
     route.request().isNavigationRequest()
       ? route.fulfill({ body: html, contentType: "text/html" })
       : route.continue(),
@@ -407,7 +407,7 @@ test("a vendor profile keeps edits and notes when browsing neighboring records",
   await expect(payment.getByText("Subtotal", { exact: true })).toBeVisible();
   await expect(payment.getByText("Paid", { exact: true })).toBeVisible();
   await expect(payment.getByText("1 booth", { exact: true })).toBeVisible();
-  await expect(overview.getByText("Fixture community")).toHaveCount(0);
+  await expect(overview.getByText("Fixture community")).toBeVisible();
   await expect(overview.getByText("Handmade baskets")).toBeVisible();
   const onlinePresence = page.getByRole("region", { name: "Online Presence" });
   await expect(
@@ -456,7 +456,7 @@ test("a vendor profile keeps edits and notes when browsing neighboring records",
   await page.getByRole("button", { name: "Previous vendor" }).click();
   await expect(page.getByText("Confirm the booth size.")).toBeVisible();
   await expect(page.getByText("10 x 20")).toBeVisible();
-  await expect(payment.getByText("2 booths", { exact: true })).toBeVisible();
+  await expect(payment.getByText("1 booth", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("table", { name: "Assigned spots" }).getByRole("row"),
   ).toHaveCount(1);

@@ -54,7 +54,6 @@ import {
 import { Toaster } from "../../../shared/ui/toast";
 import { z } from "zod";
 import {
-  spotCountForSpace,
   vendorCommentSchema,
   vendorDetailSchema,
   vendorStages,
@@ -321,11 +320,7 @@ export function VendorRecord({
     follower_count:
       vendor.follower_count === null ? null : String(vendor.follower_count),
   };
-  const requestedCount =
-    "requested_spot_count" in staff
-      ? vendor.requested_spot_count
-      : (spotCountForSpace(profile.requested_space) ??
-        vendor.requested_spot_count);
+  const requestedCount = vendor.requested_spot_count;
   const merchandise = optionalText(
     text(vendor.responses.merchandise ?? legacy.merchandise),
   );

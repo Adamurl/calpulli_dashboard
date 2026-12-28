@@ -96,23 +96,5 @@ export const vendorCommentSchema = z.object({
 });
 export type VendorComment = z.infer<typeof vendorCommentSchema>;
 
-export function spotCountForSpace(space: string | null): number | null {
-  const dimensions =
-    /^(\d+)\s*(?:ft|['′])?\s*[x×]\s*(\d+)\s*(?:ft|['′])?$/i.exec(
-      space?.trim() ?? "",
-    );
-  if (!dimensions) return null;
-  const width = Number(dimensions[1]);
-  const depth = Number(dimensions[2]);
-  const count = (width / 10) * (depth / 10);
-  return width > 0 &&
-    depth > 0 &&
-    width % 10 === 0 &&
-    depth % 10 === 0 &&
-    Number.isSafeInteger(count)
-    ? count
-    : null;
-}
-
 export type VendorSummary = z.infer<typeof vendorSummarySchema>;
 export const vendorCategoriesSchema = z.array(z.string());

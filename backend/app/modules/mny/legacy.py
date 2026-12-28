@@ -93,6 +93,9 @@ def requested_spot_count(responses: dict, recorded: int | None) -> int | None:
         )
         if match:
             width, depth = map(int, match.groups())
-            if 0 < width <= 10000 and 0 < depth <= 10000 and width % 10 == depth % 10 == 0:
-                return (width // 10) * (depth // 10)
+            if 0 < width <= 10000 and 0 < depth <= 10000 and width % 10 == 0:
+                if "legacy_vendor" in responses and "booth_size_requested" not in responses:
+                    # The 2026 archive recorded 10-by-10 area units.
+                    return (width // 10) * (depth // 10) if depth % 10 == 0 else recorded
+                return width // 10
     return recorded
