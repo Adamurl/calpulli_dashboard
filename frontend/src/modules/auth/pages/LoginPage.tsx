@@ -4,7 +4,7 @@ import { useState } from "react";
 import background from "../../../assets/Calpulli_Login_Background.jpg";
 import logo from "../../../assets/Calpulli_Logo.png";
 import { demoEnabled, supabase } from "../api/authClient";
-export function Login({ onDemo }: { onDemo: () => void }) {
+export function Login({ onDemo }: { onDemo?: () => void }) {
   const [show, setShow] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -95,7 +95,7 @@ export function Login({ onDemo }: { onDemo: () => void }) {
                 {busy ? "Logging in…" : "Log in"}
               </button>
             </form>
-            {demoEnabled && (
+            {demoEnabled && onDemo && (
               <>
                 <div className="login-separator">or</div>
                 <button className="button full" onClick={onDemo}>

@@ -1,5 +1,57 @@
 import { expect, test, type Page } from "@playwright/test";
 
+const previewFixture = "/tests/live-fixture.html?path=/vendor-spots/preview";
+
+test("the preview requires login even on direct navigation", async ({
+  page,
+}) => {
+  await page.goto("/vendor-spots/preview");
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+    "href",
+    /CT_logo/,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Welcome back." }),
+  ).toBeVisible();
+  await expect(page.getByText("Explore demo workspace")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Preview controls" }),
+  ).toHaveCount(0);
+  await expect(page.getByText("MNY Vendor Spot Selection")).toHaveCount(0);
+});
+
+test("the preview waits for authorization and closes on sign-out", async ({
+  page,
+}) => {
+  await page.goto(previewFixture + "&signed-out&auth-delay=600");
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+  await page.evaluate(() => window.fixture.signInAgain());
+  await expect(page.getByText("Checking workspace access…")).toBeVisible();
+  const controls = page.getByRole("button", { name: "Preview controls" });
+  await expect(controls).toHaveCount(0);
+  await expect(controls).toBeVisible();
+  await page.evaluate(() => window.fixture.loseSession());
+  await expect(controls).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
+});
+
+test("a rejected account cannot open the preview", async ({ page }) => {
+  await page.goto(previewFixture + "&auth-denied");
+  await expect(page.getByRole("alert")).toContainText("does not have access");
+  await expect(
+    page.getByRole("button", { name: "Preview controls" }),
+  ).toHaveCount(0);
+});
+
+async function expectNoBookingRequests(page: Page) {
+  const paths = await page.evaluate(() =>
+    window.fixture.calls.map((call) => call.path),
+  );
+  expect(
+    paths.filter((path) => path.startsWith("/api/v1/mny/booking/")),
+  ).toEqual([]);
+}
+
 async function previewItem(page: Page, name: string, group?: string) {
   await page.getByRole("button", { name: "Preview controls" }).click();
   if (group)
@@ -10,7 +62,7 @@ async function previewItem(page: Page, name: string, group?: string) {
 test("vendors can switch languages throughout the booking flow", async ({
   page,
 }) => {
-  await page.goto("/vendor-spots/preview");
+  await page.goto(previewFixture);
   await page.getByRole("button", { name: "Español" }).click();
   await expect(page.locator("main")).toHaveAttribute("lang", "es");
   await page
@@ -39,12 +91,7 @@ test("vendors can switch languages throughout the booking flow", async ({
 test("preview walks through verification and spot confirmation without sending requests", async ({
   page,
 }) => {
-  const calls: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().includes("/api/v1/mny/booking/"))
-      calls.push(request.url());
-  });
-  await page.goto("/vendor-spots/preview");
+  await page.goto(previewFixture);
   await expect(page.getByText("MNY Vendor Spot Selection")).toBeVisible();
   await expect(
     page.getByText("Is this email correct? If not, contact the event team.", {
@@ -139,7 +186,7 @@ test("preview walks through verification and spot confirmation without sending r
     /Printed .*\d+:\d{2}/,
   );
   await expect(page.locator(".workspace-toast-viewport")).toBeHidden();
-  expect(calls).toEqual([]);
+  await expectNoBookingRequests(page);
 });
 
 test("re-verification restores an existing hold and a reserved spot with missing label", async ({
@@ -199,12 +246,7 @@ test("re-verification restores an existing hold and a reserved spot with missing
 test("preview can open each screen directly without sending requests", async ({
   page,
 }) => {
-  const calls: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().includes("/api/v1/mny/booking/"))
-      calls.push(request.url());
-  });
-  await page.goto("/vendor-spots/preview");
+  await page.goto(previewFixture);
 
   for (const [button, heading] of [
     ["Code", "Check your email"],
@@ -216,18 +258,13 @@ test("preview can open each screen directly without sending requests", async ({
     await previewItem(page, button);
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
-  expect(calls).toEqual([]);
+  await expectNoBookingRequests(page);
 });
 
 test("2027 preview map and booking scenarios use fictional local data", async ({
   page,
 }) => {
-  const calls: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().includes("/api/v1/mny/booking/"))
-      calls.push(request.url());
-  });
-  await page.goto("/vendor-spots/preview");
+  await page.goto(previewFixture);
   await page.clock.install();
   await previewItem(page, "Spots");
   await expect(page.getByRole("img", { name: /2027 park map/ })).toBeVisible();
@@ -287,7 +324,7 @@ test("2027 preview map and booking scenarios use fictional local data", async ({
   await expect(page.getByText(/your hold has expired/i)).toBeVisible();
   await previewItem(page, "Spot unavailable", "Spot selection");
   await expect(page.getByRole("alert")).toContainText("no longer available");
-  expect(calls).toEqual([]);
+  await expectNoBookingRequests(page);
 });
 
 test("test workspace labels reservations as fictional", async ({ page }) => {
@@ -409,7 +446,7 @@ test("the timer clears a held selection and private details", async ({
   page,
 }) => {
   await page.clock.install();
-  await page.goto("/vendor-spots/preview");
+  await page.goto(previewFixture);
   await previewItem(page, "Spots");
   await page.getByRole("button", { name: "Spot 1", exact: true }).click();
   await page.getByRole("button", { name: "Hold selected spots" }).click();
@@ -505,11 +542,7 @@ test("booking uses the dashboard split layout, map sidebar and notification pill
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 850 });
-  await page.goto("/vendor-spots/preview");
-  await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
-    "href",
-    /CT_logo/,
-  );
+  await page.goto(previewFixture);
   await expect(page.locator(".booking-brand img")).toHaveAttribute(
     "src",
     /CT_logo/,
@@ -555,7 +588,7 @@ test("booking uses the dashboard split layout, map sidebar and notification pill
 test("preview notifications appear beneath the header", async ({ page }) => {
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 850 });
-    await page.goto("/vendor-spots/preview");
+    await page.goto(previewFixture);
     for (const [group, label, message] of [
       ["Invitation", "Code sent", "a code has been sent"],
       ["Spot selection", "Spots held", "Spots held"],
@@ -594,7 +627,7 @@ test("header and notifications remain visible while scrolling", async ({
 }) => {
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 600 });
-    await page.goto("/vendor-spots/preview");
+    await page.goto(previewFixture);
     await previewItem(page, "Spots");
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const header = page.locator(".booking-header");
@@ -614,7 +647,7 @@ test("countdown moves into the header after scrolling past it", async ({
 }) => {
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 600 });
-    await page.goto("/vendor-spots/preview");
+    await page.goto(previewFixture);
     await previewItem(page, "Spots");
     await expect(page.locator(".booking-timer")).toBeVisible();
     await expect(page.locator(".booking-header-timer")).toHaveCount(0);
@@ -638,7 +671,7 @@ for (const width of [1280, 375]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 850 });
-    await page.goto("/vendor-spots/preview");
+    await page.goto(previewFixture);
     await previewItem(page, "Spots");
     await expect(page.getByText("Approved spots")).toHaveCount(0);
     const count = page.getByText(/of 2 remaining selected/);
@@ -673,7 +706,7 @@ for (const width of [1280, 375]) {
 test("the card keeps picks together across the grid and map", async ({
   page,
 }) => {
-  await page.goto("/vendor-spots/preview");
+  await page.goto(previewFixture);
   await previewItem(page, "Spots");
   const spot = (n: number) =>
     page.getByRole("button", { name: "Spot " + n, exact: true });
@@ -711,7 +744,7 @@ test("stacked notifications stay centered and fit each message", async ({
 }) => {
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 850 });
-    await page.goto("/vendor-spots/preview");
+    await page.goto(previewFixture);
     await previewItem(page, "Reservation saved", "Receipt");
     const short = page
       .locator(".workspace-toast")
@@ -738,7 +771,7 @@ test("preview submenus leave a gap on either side of the main menu", async ({
 }) => {
   for (const width of [1280, 620, 560, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/vendor-spots/preview");
+    await page.goto(previewFixture);
     await page.getByRole("button", { name: "Preview controls" }).click();
     const verification = page.getByRole("menuitem", { name: "Verification" });
     await verification.hover();

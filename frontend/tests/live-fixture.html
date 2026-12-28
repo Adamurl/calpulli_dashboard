@@ -500,6 +500,12 @@
         });
         return reply(200, template);
       }
+      if (url.pathname === "/api/v1/auth/booking-preview") {
+        if (parameters.has("auth-denied")) return reply(403, {});
+        if (parameters.has("auth-delay"))
+          await new Promise((resolve) => setTimeout(resolve, Number(parameters.get("auth-delay"))));
+        return reply(200, { id });
+      }
       if (url.pathname === "/api/v1/auth/me") {
         if (window.fixture.authDelay)
           await new Promise((resolve) =>

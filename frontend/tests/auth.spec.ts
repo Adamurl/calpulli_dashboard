@@ -207,3 +207,26 @@ for (const [path, destination, heading] of [
     ).toBeVisible();
   });
 }
+
+test("signing in from the booking preview verifies the session before showing controls", async ({
+  page,
+}) => {
+  const data = session();
+  await page.route("**/auth/v1/token?grant_type=password", (route) =>
+    route.fulfill({ json: data }),
+  );
+  await page.route("**/api/v1/auth/booking-preview", (route) => {
+    expect(route.request().headers().authorization).toBe(
+      "Bearer " + data.access_token,
+    );
+    return route.fulfill({ json: { id: userId } });
+  });
+  await page.goto("/vendor-spots/preview");
+  await page.getByLabel("Email address").fill("staff@example.org");
+  await page.getByLabel("Password", { exact: true }).fill("fictional-password");
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Preview controls" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/vendor-spots\/preview$/);
+});

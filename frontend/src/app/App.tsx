@@ -93,16 +93,16 @@ type ApiAccess =
   | { kind: "denied"; accessToken: string; message: string };
 const apiUserSchema = z.object({ id: z.uuid() });
 export function App() {
-  if (
-    location.pathname === "/vendor-spots" ||
-    location.pathname === "/vendor-spots/preview"
-  )
-    return <VendorBookingPage />;
+  if (location.pathname === "/vendor-spots") return <VendorBookingPage />;
   if (passwordRecovery) return <PasswordReset />;
   if (location.pathname === "/forgot-password") return <ForgotPassword />;
-  return <WorkspaceApp />;
+  return (
+    <WorkspaceApp
+      bookingPreview={/^\/vendor-spots\/preview\/?$/.test(location.pathname)}
+    />
+  );
 }
-function WorkspaceApp() {
+function WorkspaceApp({ bookingPreview }: { bookingPreview: boolean }) {
   const committedLocation = useRef(
     `${location.pathname}${location.search}${location.hash}`,
   );
@@ -148,7 +148,10 @@ function WorkspaceApp() {
         ? previous
         : { kind: "checking" },
     );
-    apiFetch("/api/v1/auth/me", { signal: controller.signal })
+    apiFetch(
+      bookingPreview ? "/api/v1/auth/booking-preview" : "/api/v1/auth/me",
+      { signal: controller.signal },
+    )
       .then(async (response) => {
         const user = apiUserSchema.parse(await response.json());
         if (user.id !== userId) throw new ApiError(403);
@@ -161,13 +164,17 @@ function WorkspaceApp() {
             kind: "denied",
             accessToken,
             message:
-              error instanceof ApiError
-                ? error.message
-                : "Unable to verify workspace access. Please try again.",
+              bookingPreview &&
+              error instanceof ApiError &&
+              error.status === 403
+                ? "This account does not have access to the spot selection preview."
+                : error instanceof ApiError
+                  ? error.message
+                  : "Unable to verify workspace access. Please try again.",
           });
       });
     return () => controller.abort();
-  }, [session?.access_token, session?.user.id, accessAttempt]);
+  }, [session?.access_token, session?.user.id, accessAttempt, bookingPreview]);
   useEffect(() => {
     if (!supabase) return;
     const { data } = supabase.auth.onAuthStateChange((_event, current) => {
@@ -204,7 +211,7 @@ function WorkspaceApp() {
     return () => window.removeEventListener("keydown", handler);
   }, []);
   useEffect(() => {
-    if (loading) return;
+    if (loading || bookingPreview) return;
     const handler = (event?: Event) => {
       if (event && !allowWorkspaceNavigation()) {
         history.pushState(null, "", committedLocation.current);
@@ -258,7 +265,7 @@ function WorkspaceApp() {
       window.removeEventListener("popstate", handler);
       window.removeEventListener("hashchange", handler);
     };
-  }, [loading, signedIn]);
+  }, [loading, signedIn, bookingPreview]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(""), 4500);
@@ -355,6 +362,7 @@ function WorkspaceApp() {
         <p>Opening your workspace…</p>
       </div>
     );
+  if (bookingPreview && !session) return <Login />;
   if (!session && !demo)
     return (
       <Login
@@ -366,7 +374,10 @@ function WorkspaceApp() {
   if (session && !demo) {
     if (
       apiAccess.kind === "checking" ||
-      (apiAccess.kind === "allowed" && apiAccess.userId !== session.user.id) ||
+      (apiAccess.kind === "allowed" &&
+        (apiAccess.userId !== session.user.id ||
+          (bookingPreview &&
+            apiAccess.accessToken !== session.access_token))) ||
       (apiAccess.kind === "denied" &&
         apiAccess.accessToken !== session.access_token)
     )
@@ -384,6 +395,8 @@ function WorkspaceApp() {
           </section>
         </main>
       );
+    if (bookingPreview)
+      return <VendorBookingPage preview key={session.user.id} />;
   }
   if (session && !demo)
     return (

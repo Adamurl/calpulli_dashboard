@@ -110,8 +110,7 @@ async function request(path: string, body?: unknown, session?: string) {
   return response.status === 204 ? null : response.json();
 }
 
-export function VendorBookingPage() {
-  const preview = location.pathname === "/vendor-spots/preview";
+export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
   const headerRef = useRef<HTMLElement>(null);
   const timerRef = useRef<HTMLDivElement>(null);
   const [timerInHeader, setTimerInHeader] = useState(false);
@@ -250,7 +249,7 @@ export function VendorBookingPage() {
       if (!preview) location.reload();
     };
     const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) reopen();
+      if (event.persisted) location.reload();
     };
     window.addEventListener("hashchange", reopen);
     window.addEventListener("pageshow", restore);
