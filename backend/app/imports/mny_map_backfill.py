@@ -43,7 +43,22 @@ def backfill(session: Session) -> int:
     for label in labels:
         source = by_label[label]
         session.add(
-            Spot(event_year=2027, id=source.id, label=source.label, status="free", price=None)
+            Spot(
+                event_year=2027,
+                id=source.id,
+                label=source.label,
+                status="free",
+                price=None,
+                rear_extension_allowed=label.isdecimal()
+                and int(label)
+                in (
+                    *range(1, 12),
+                    *range(23, 47),
+                    *range(49, 96),
+                    *range(102, 114),
+                    *range(174, 177),
+                ),
+            )
         )
     session.flush()
     for item, label in zip(positions, labels, strict=True):

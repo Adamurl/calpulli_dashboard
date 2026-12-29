@@ -641,6 +641,7 @@ def reset_test_vendor(
         if assigned is not None:
             raise HTTPException(409, "Clear existing spot assignments before resetting")
         session.execute(delete(BookingInvitation).where(BookingInvitation.vendor_id == vendor_id))
+        record.authorized_depth_ft = None
         record.authorized_spots = 0
         record.spots_authorized_at = None
         record.spots_authorized_by = None

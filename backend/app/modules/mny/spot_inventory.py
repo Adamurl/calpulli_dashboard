@@ -29,6 +29,7 @@ class Spot(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     label: Mapped[str | None]
     status: Mapped[str]
+    rear_extension_allowed: Mapped[bool] = mapped_column(server_default="false")
     price: Mapped[float | None] = mapped_column(Float)
 
 
