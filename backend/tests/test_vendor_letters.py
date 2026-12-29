@@ -79,10 +79,19 @@ def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_
                 assert "first-come, first-served" in body and "December 31, 2026" in body
                 assert body.count("href=") == 1
             assert ".pdf" not in body.lower()
-            assert ("/vendor-map" in body) == (key == "returning_spot")
+            if key != "application_invitation":
+                assert body.count(">Vendor Map</a>") == 1
+                assert body.count("href=") == 1
             if key == "booth_reminder":
-                assert "href=" not in body and "Before you pay" in body
-                assert "20 ft wide × 10 ft deep" in body and "10 ft wide × 20 ft deep" in body
+                assert '<a href="/vendor-map">Vendor Map</a>' in body
+                assert "Before you pay" in body and "Please reply" not in body
+                assert body.index("PAYMENT INSTRUCTIONS") < body.index("Pay via Zelle")
+                assert "aztecadancers@gmail.com" in body and "Zelle payment note" in body
+                assert "business name exactly as it appears on your application" in body
+                assert "Please save your receipt" in body
+                assert "20 ft wide × 10 ft deep ($950)" in body
+                assert "10 ft wide × 20 ft deep ($700)" in body
+                assert "same spot you had last year" in body
             assert "2027" in result["subject"]
             assert ("?spots=23,24" in result["body_html"]) == (key == "returning_spot")
             assert (APPLICATION in result["body_html"]) == (key == "application_invitation")

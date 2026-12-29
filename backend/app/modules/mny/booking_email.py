@@ -79,28 +79,39 @@ DEFAULTS = {
         Template(
             key="booth_reminder",
             name="Booth payment reminder",
-            subject="Mexica New Year {event_year} | Please confirm your booth size before paying",
+            subject="Mexica New Year {event_year} | Early pricing ends December 31",
             body_html=SALUTATION
-            + "<p>We’ve accepted <strong>{vendor_name}</strong> for Mexica New Year in San José, "
-            "March 12–14, {event_year}. We haven’t recorded a payment yet.</p>"
-            "<p><strong>Before you pay, please review both attached PDFs.</strong> "
-            "The <strong>Booth Pricing</strong> sheet shows the cost of each size by payment date. "
-            "The <strong>Vendor Guide</strong> explains how the spaces fit together. "
-            "Both are available in English and Spanish.</p>"
-            "<p>Please reply with the size you want, even if it’s different from your application. "
-            "Tell us how many feet will face customers along the aisle and how far back "
-            "your booth will extend.</p>"
-            "<ul><li><strong>20 ft wide × 10 ft deep</strong> gives you two spots side by side "
-            "along the aisle.</li>"
-            "<li><strong>10 ft wide × 20 ft deep</strong> gives you one spot along the aisle "
-            "with a rear extension. Only some locations allow this.</li></ul>"
-            "<p>If you’re unsure, tell us what you’d like to display. We’ll check what fits "
-            "and confirm the total and payment instructions before you pay.</p>"
+            + "<p>We’re looking forward to welcoming <strong>{vendor_name}</strong> to Mexica "
+            "New Year in San José, March 12–14, {event_year}. We’ve accepted your application "
+            "and haven’t yet recorded your payment. If you’ve already paid, please don’t pay "
+            "again.</p>"
             "<p><strong>Early pricing ends December 31, 2026.</strong> Returning vendors who "
-            "pay in full by then receive priority when we review requests for last year’s "
-            "location. A change in size may require a new location.</p>"
-            "<p>If you’ve already paid, please reply with the payment date so we can check. "
-            "Please don’t pay twice.</p>" + COMMUNITY_THANKS,
+            "pay in full by then have priority for last year’s location. If you expand your "
+            "booth or change its orientation, we may not be able to offer you the same spot "
+            "you had last year.</p>"
+            "<p><strong>Before you pay, please review both attached PDFs.</strong> "
+            "The <strong>Vendor Guide</strong> shows how the spaces fit together. "
+            "Use the <strong>Booth Pricing</strong> sheet to find the amount for the layout "
+            "you want and the date you pay. Both are in English and Spanish.</p>"
+            "<p>For example, if you requested 20 × 10, you can choose either orientation. "
+            "These prices apply through December 31, 2026.</p>"
+            "<ul><li><strong>20 ft wide × 10 ft deep ($950)</strong> gives you two spots "
+            "side by side with 20 feet facing customers.</li>"
+            "<li><strong>10 ft wide × 20 ft deep ($700)</strong> gives you one spot with "
+            "10 feet facing customers and a rear extension.</li></ul>"
+            "<p>Check the {map_link} to see which spots allow a rear extension.</p>"
+            "<p><strong>PAYMENT INSTRUCTIONS</strong></p>"
+            "<p><strong>Pay via Zelle</strong></p>"
+            "<p>Send the amount for your layout to <strong>aztecadancers@gmail.com</strong>. "
+            "You don’t need to reply to this email to choose your layout.</p>"
+            "<p><strong>Be sure to include both items in your Zelle payment note.</strong></p>"
+            "<ol><li><strong>Your business name exactly as it appears on your "
+            "application.</strong></li>"
+            "<li>The booth size you want, with the customer-facing width first and depth "
+            "second.</li></ol>"
+            "<p>Example payment note<br>"
+            "<strong>Example Studio, 20 ft wide by 10 ft deep</strong></p>"
+            "<p><strong>Please save your receipt.</strong></p>" + COMMUNITY_THANKS,
             fields=LETTER_FIELDS,
             attachments=[GUIDE, PRICING],
         ),
@@ -134,11 +145,12 @@ DEFAULTS = {
             "If we can’t accommodate your request, we’ll contact you directly.</p>"
             "<p><strong>CHOOSE DIFFERENT SPOT</strong><br>"
             "Once all returning vendors have decided and we’ve confirmed their placements, "
-            "we’ll send a private link to choose from the remaining spots that fit your booth.</p>"
+            "we’ll email you a private link and a step-by-step guide to choosing a new spot "
+            "from the remaining spots that fit your booth.</p>"
             "<p>Thank you for your payment of <strong>{amount_paid}</strong> for "
             "<strong>{vendor_name}</strong>. We look forward to seeing you in San José!</p>"
-            "<p>Please see the attached <strong>Vendor Guide</strong> for spot selection "
-            "instructions in English and Spanish.</p>",
+            "<p>Please see the attached <strong>Vendor Guide</strong> for an overview of "
+            "the process in English and Spanish.</p>",
             fields=(*LETTER_FIELDS, "amount_paid", "previous_spots"),
             required=("amount_paid", "previous_spots", "map_link"),
             attachments=[GUIDE],

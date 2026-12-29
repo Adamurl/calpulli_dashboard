@@ -55,10 +55,7 @@ def render_letter(template: Template, info: LetterDetails, origin: str) -> tuple
     if returning:
         map_url += "?spots=" + ",".join(info.numbers)
     links = {
-        "map_link": (
-            map_url,
-            f"View your {spot_label} on the map" if returning else "View the spot map",
-        ),
+        "map_link": (map_url, "Vendor Map"),
         "guide_link": (origin + "/vendor-guide-2027.pdf", "Open the bilingual vendor guide (PDF)"),
         "application_link": (APPLICATION, "Apply for a 2027 vendor booth"),
     }

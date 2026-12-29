@@ -18,6 +18,7 @@ APPLICATION = (
     "https://docs.google.com/forms/d/e/"
     "1FAIpQLSfMZNVW8MyMdqqMggFk1OZFKprxpzIj0EohiOcg4Rs7SZRiTQ/viewform"
 )
+VENDOR_MAP = "https://www.calpullitonalehqueh.org/vendor-map"
 CONTACT = "vendors@aztecadancers.com"
 FONT_DIR = Path(os.getenv("ARIAL_FONT_DIR", "/System/Library/Fonts/Supplemental"))
 REGULAR = "Arial"
@@ -41,36 +42,30 @@ ENGLISH = [
         ),
     ),
     (
-        "Apply before you pay",
-        (
-            "Once accepted, send us your booth width and depth. Ask us to confirm the "
-            "price and fit before you pay. If you already paid, check the measurements "
-            "in our email and tell us about any errors."
-        ),
+        "Pay for the booth you want",
+        "Once accepted, choose your layout on the Booth Pricing sheet. A 20 × 10 booth "
+        "faces customers across 20 feet. A 10 × 20 booth faces them across 10 feet and "
+        "extends 20 feet back. Pay the rate for your layout and payment date via Zelle "
+        "to aztecadancers@gmail.com. In the payment note, include your business name "
+        "exactly as it appears on your application and the size you want (width × depth). "
+        "Save your receipt. No email reply is needed to choose your layout.",
     ),
     (
-        "Returning vendors",
-        (
-            "Reply to our email to request last year’s spot or a change. For priority, "
-            "pay in full by December 31, 2026. Partial payments do not qualify. We review "
-            "each request. A larger booth may need a new location."
-        ),
+        "Keep or change last year’s spot",
+        "Pay in full by December 31, 2026, for priority. Watch for a separate email asking "
+        "if you want to stay or move. If you expand or change your booth’s orientation, "
+        "we may not be able to offer you the same spot you had last year.",
     ),
     (
-        "Watch your email",
-        (
-            "We assign spots after registration and full payment. If you keep your spot, "
-            "we’ll email confirmation. You won’t need a link. After reviewing returning "
-            "vendors’ requests, we send private links in groups for new locations."
-        ),
+        "Choose a new spot",
+        "If you need a new spot, we’ll email you a private link to choose from the "
+        "available spots that fit your booth once you’ve paid in full and we’ve "
+        "confirmed returning vendors’ locations.",
     ),
     (
-        "If you receive a private link",
-        (
-            "Open it, enter the code from your email and check your booth size. Choose "
-            "the approved number of adjacent spots in one row. Place a hold and confirm "
-            "before the timers expire. Save your receipt."
-        ),
+        "Follow the selection guide",
+        "The email with your private link will include step-by-step instructions for "
+        "choosing and confirming your spot.",
     ),
 ]
 
@@ -92,38 +87,31 @@ SPANISH = [
         ),
     ),
     (
-        "Envía tu solicitud antes de pagar",
-        (
-            "Cuando te aceptemos, dinos cuántos pies de frente y de fondo necesitas. "
-            "Pídenos que confirmemos el precio y el espacio antes de pagar. Si ya pagaste, "
-            "revisa las medidas en nuestro correo y avísanos si hay algún error."
-        ),
+        "Paga por el puesto que quieres",
+        "Cuando te aceptemos, elige las medidas en la hoja de precios. Un puesto de "
+        "20 × 10 tiene 20 pies de frente al público. Uno de 10 × 20 tiene 10 pies de "
+        "frente y 20 de fondo. Paga por Zelle a aztecadancers@gmail.com según las "
+        "medidas y la fecha de pago. En la nota, escribe el nombre de tu negocio tal "
+        "como aparece en la solicitud y las medidas que quieres (frente × fondo). "
+        "Guarda tu comprobante. No necesitas responder por correo para elegir las medidas.",
     ),
     (
-        "Si vendiste el año pasado",
-        (
-            "Responde a nuestro correo para pedir el mismo lugar o un cambio. Para tener "
-            "prioridad, paga el total a más tardar el 31 de diciembre de 2026. Un pago "
-            "parcial no da prioridad. Revisamos cada solicitud. Si necesitas más espacio, "
-            "quizá debamos reubicarte."
-        ),
+        "Conserva o cambia tu lugar del año pasado",
+        "Para tener prioridad, paga el total a más tardar el 31 de diciembre de 2026. "
+        "En otro correo te preguntaremos si quieres quedarte o cambiarte. Si amplías "
+        "tu puesto o cambias su orientación, quizá no podamos ofrecerte el mismo lugar "
+        "del año pasado.",
     ),
     (
-        "Revisa tu correo",
-        (
-            "Asignamos lugares cuando completes el registro y el pago total. Si conservas "
-            "tu lugar, te enviaremos la confirmación por correo. No necesitarás un enlace. "
-            "Tras revisar las solicitudes de quienes regresan, enviamos los enlaces privados "
-            "por grupos para elegir nuevos lugares."
-        ),
+        "Elige un nuevo lugar",
+        "Si necesitas otro lugar, te enviaremos un enlace privado por correo para "
+        "elegir entre los lugares disponibles donde quepa tu puesto. Lo recibirás una "
+        "vez que hayas pagado el total y confirmemos los lugares de quienes regresan.",
     ),
     (
-        "Si recibes un enlace privado",
-        (
-            "Ábrelo, ingresa el código del correo y revisa las medidas. Elige la cantidad "
-            "autorizada de lugares contiguos en una misma fila. Aparta y confirma antes de "
-            "que se agote el tiempo de cada paso. Guarda tu comprobante."
-        ),
+        "Sigue la guía de selección",
+        "En el mismo correo que contiene tu enlace privado, te enviaremos una guía "
+        "paso a paso para elegir y confirmar tu lugar.",
     ),
 ]
 
@@ -201,6 +189,22 @@ def handout(pdf: Canvas, spanish: bool) -> None:
         pdf.setFont(REGULAR, 10.5)
         for line in simpleSplit(body, REGULAR, 10.5, 355 if step == 1 else 504):
             pdf.drawString(54, y, line)
+            y -= 14
+        if step == 3:
+            label = "Mapa de vendedores" if spanish else "Vendor Map"
+            note = (
+                "Consulta el mapa para ver dónde puedes ampliar tu puesto hacia atrás."
+                if spanish
+                else "Check which spots allow a rear extension before you choose your layout."
+            )
+            end = 54 + pdf.stringWidth(label, BOLD, 10.5)
+            pdf.setFont(BOLD, 10.5)
+            pdf.drawString(54, y, label)
+            url = VENDOR_MAP + ("?lang=es" if spanish else "")
+            pdf.linkURL(url, (54, y - 4, end, y + 11))
+            pdf.line(54, y - 2, end, y - 2)
+            pdf.setFont(REGULAR, 10.5)
+            pdf.drawString(end + 8, y, note)
             y -= 14
         if step == 1:
             pdf.saveState()

@@ -86,11 +86,13 @@ def pricing_page(pdf: Canvas, spanish: bool) -> None:
         pdf.line(54, y, columns[-1], y)
     pdf.setFont(REGULAR, 10.5)
     note = (
-        "Pídenos que confirmemos el precio y el espacio antes de pagar. "
-        "Consulta la Guía para vendedores para saber qué lugares permiten una ampliación trasera."
+        "Paga el precio que corresponde a las medidas que quieres y a la fecha de pago. "
+        "En la nota de Zelle, escribe el nombre de tu negocio tal como aparece en la "
+        "solicitud y las medidas (frente × fondo). Guarda tu comprobante."
         if spanish
-        else "Ask us to confirm the price and fit before you pay. "
-        "See the Vendor Guide for how to tell which spots allow a rear extension."
+        else "Pay the rate for your chosen layout and payment date. In your Zelle note, "
+        "include your business name exactly as it appears on your application and the "
+        "booth size you want (width × depth). Save your receipt."
     )
     for i, line in enumerate(simpleSplit(note, REGULAR, 10.5, 504)):
         pdf.drawString(54, y - 24 - 14 * i, line)
