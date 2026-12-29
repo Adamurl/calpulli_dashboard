@@ -9,4 +9,5 @@ export type Page =
   | "Vendors"
   | "Assignments"
   | "Outreach"
+  | "Emails"
   | "Settings";

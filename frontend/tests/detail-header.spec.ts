@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 test("vendor detail header offers navigation and editing", async ({ page }) => {
+  await page.route("**/mny/vendors/*/events?*", (route) =>
+    route.fulfill({ json: { items: [], total: 0, limit: 50, offset: 0 } }),
+  );
   await page.goto("/tests/live-fixture.html?path=%2Fmexica-new-year%2Fvendors");
   await page.getByRole("link", { name: "Fixture Artisan" }).click();
   const header = page.locator(".topbar");

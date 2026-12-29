@@ -208,6 +208,120 @@ def test_history_restores_known_signature_and_excludes_archived_attempts(pg_sess
     assert "Calpulli Tonalehqueh" not in selection["body_html"]
 
 
+EMAILS = "/api/v1/mny/emails"
+
+
+def test_sent_emails_require_staff_and_validate_filters(staff_auth):
+    auth = staff_auth("staff-token")
+    settings = Settings(_env_file=None, database_url=UNAVAILABLE_URL, app_env="test", **auth)
+    with TestClient(create_app(settings)) as client:
+        assert client.get(EMAILS).status_code == 401
+        for params in (
+            {"category": "unknown"},
+            {"event_year": 1999},
+            {"q": "x" * 201},
+            {"limit": 101},
+            {"offset": -1},
+        ):
+            assert client.get(EMAILS, headers=HEADERS, params=params).status_code == 422
+        assert client.get(EMAILS, headers=HEADERS).status_code == 503
+    with TestClient(create_app(settings.model_copy(update={"staff_user_ids": []}))) as client:
+        assert client.get(EMAILS, headers=HEADERS).status_code == 403
+
+
+@pytest.mark.integration
+def test_sent_email_history_uses_campaign_year_and_safe_snapshots(pg_session, event_client):
+    vendor = seed(pg_session)
+    test_vendor = seed(pg_session)
+    test_vendor.event_year = 9999
+    test_vendor.responses = {"test_fixture": True}
+    pg_session.flush()
+    snapshot = {
+        "subject": "Invitation 50%_Off",
+        "recipient": "old@example.org",
+        "body_text": "Welcome",
+        "preview": {
+            "body_html": "<p>Welcome</p>",
+            "attachment_names": ["flyer.pdf"],
+            "signature": None,
+            "attachments": ["private data"],
+        },
+        "provider_message_id": "private",
+    }
+    for target, kind, details in (
+        (test_vendor, "email_sent", snapshot),
+        (vendor, "email_sent", {**snapshot, "campaign_year": 9999}),
+        (vendor, "email_sent", {**snapshot, "archived_at": "2026-12-25T00:00:00Z"}),
+        (vendor, "email_failed", snapshot),
+        (vendor, "email_sent", {"purpose": "individual"}),
+    ):
+        add_vendor_event(pg_session, target, kind, actor_id=STAFF_ID, details=details)
+    for purpose in ("approval", "spot_selection", "spot_confirmation", "individual"):
+        add_vendor_event(
+            pg_session,
+            vendor,
+            "email_sent",
+            actor_id=STAFF_ID,
+            details={"purpose": purpose, "body_text": "<legacy>"},
+        )
+    outreach = add_vendor_event(
+        pg_session,
+        vendor,
+        "email_sent",
+        actor_kind="worker",
+        details={**snapshot, "campaign_year": 2028},
+    )
+    pg_session.commit()
+
+    def get(**params):
+        response = event_client.get(EMAILS, headers=HEADERS, params=params)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "private, no-store"
+        return response.json()
+
+    page = get(q="fICTIONAL business")
+    assert (page["total"], page["limit"], page["offset"]) == (5, 25, 0)
+    assert [item["category"] for item in page["items"]] == [
+        "outreach",
+        "other",
+        "spot_confirmation",
+        "spot_selection",
+        "application",
+    ]
+    sent = page["items"][0]
+    assert sent == {
+        "id": str(outreach.id),
+        "vendor_id": str(vendor.id),
+        "vendor_name": vendor.business_name,
+        "occurred_at": outreach.occurred_at.isoformat().replace("+00:00", "Z"),
+        "event_year": 2028,
+        "category": "outreach",
+        "details": {
+            "subject": "Invitation 50%_Off",
+            "recipient": "old@example.org",
+            "body_text": "Welcome",
+            "preview": {
+                "body_html": "<p>Welcome</p>",
+                "attachment_names": ["flyer.pdf"],
+                "signature": None,
+            },
+        },
+    }
+    assert get(q="OLD@EXAMPLE")["items"] == [sent]
+    assert get(q="%_oFF")["items"] == [sent]
+    assert get(q="50%Off")["total"] == 0
+    assert get(category="outreach", event_year=2027)["total"] == 0
+    assert get(category="outreach", event_year=2028)["items"] == [sent]
+    assert get(category="application")["items"] == [page["items"][-1]]
+    assert get(event_year=2027, limit=1, offset=1) == {
+        "total": 4,
+        "limit": 1,
+        "offset": 1,
+        "items": [page["items"][2]],
+    }
+    assert page["items"][-1]["details"]["preview"]["body_html"] == "<p>&lt;legacy&gt;</p>"
+
+
 @pytest.mark.integration
 def test_vendor_detail_recognizes_only_active_sent_approvals_for_this_application(
     pg_session, event_client

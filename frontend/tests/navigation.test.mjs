@@ -8,9 +8,11 @@ const canonical = [
   ["Drafts", "/presentations/drafts"],
   ["Clients", "/presentations/clients"],
   ["Templates", "/presentations/templates"],
-  ["Vendors", "/mexica-new-year/vendors"],
+  ["MNY", "/mexica-new-year"],
+  ["Vendors", "/mexica-new-year/applications"],
   ["Assignments", "/mexica-new-year/assignments"],
   ["Outreach", "/mexica-new-year/outreach"],
+  ["Emails", "/mexica-new-year/emails"],
   ["Settings", "/settings"],
 ];
 let assertions = 0;
@@ -109,7 +111,11 @@ assert.equal(
 );
 assertions++;
 assert.equal(
-  pageFromLocation({ pathname: "/mexica-new-year", search: "", hash: "" }),
+  pageFromLocation({
+    pathname: "/mexica-new-year/vendors",
+    search: "",
+    hash: "",
+  }),
   "Vendors",
 );
 assertions++;

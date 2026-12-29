@@ -31,6 +31,7 @@ import type {
 } from "../../modules/presentations/api/presentationApi";
 import { mexicaNewYearPages } from "../navigation";
 import type { VendorRoute } from "../navigation";
+import { VendorEmails } from "../../modules/vendors/pages/VendorEmails";
 import { VendorsWorkspace } from "../../modules/vendors/pages/VendorsWorkspace";
 import { SpotAssignments } from "../../modules/vendors/map/SpotAssignments";
 import { Sidebar } from "./Sidebar";
@@ -56,6 +57,7 @@ const icons = {
   Vendors: Users,
   Assignments: Sun,
   Outreach: Mail,
+  Emails: Mail,
   Settings,
 } satisfies Record<Page, typeof Home>;
 export function LiveWorkspace({
@@ -420,6 +422,8 @@ export function LiveWorkspace({
               navigateVendor(route);
             }}
           />
+        ) : page === "Emails" ? (
+          <VendorEmails />
         ) : page === "Outreach" ? (
           <VendorOutreach
             onEditorChange={setTemplateNavigation}

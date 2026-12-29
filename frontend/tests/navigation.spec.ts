@@ -48,6 +48,7 @@ test("parent sections stay highlighted while a subsection is current", async ({
     "Vendor Applications",
     "Spot Assignments",
     "Vendor Outreach",
+    "Emails",
   ]) {
     const button = nav.getByRole("button", { name: child, exact: true });
     await button.click();
@@ -87,6 +88,7 @@ test("all collapsed module menus show their parent and child destinations", asyn
         "Applications",
         "Spot Assignments",
         "Vendor Outreach",
+        "Emails",
       ],
     ],
   ] as const) {

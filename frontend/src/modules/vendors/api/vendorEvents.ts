@@ -31,3 +31,35 @@ export async function fetchVendorEvents(
     })
     .parse(await response.json());
 }
+
+export const emailCategories = z.enum([
+  "outreach",
+  "application",
+  "spot_selection",
+  "spot_confirmation",
+  "other",
+]);
+const emailSchema = eventSchema
+  .pick({
+    id: true,
+    vendor_id: true,
+    event_year: true,
+    occurred_at: true,
+  })
+  .extend({
+    vendor_name: z.string(),
+    category: emailCategories,
+    details: z.object({
+      subject: z.string(),
+      recipient: z.string(),
+      body_text: z.string(),
+      preview: z.unknown().optional(),
+    }),
+  });
+export type VendorEmail = z.infer<typeof emailSchema>;
+export const emailListSchema = z.object({
+  items: z.array(emailSchema),
+  total: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  offset: z.number().int().nonnegative(),
+});

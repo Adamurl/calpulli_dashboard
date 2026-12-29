@@ -1,0 +1,49 @@
+.vendor-emails > p {
+  font-size: 12px;
+  margin: 0 0 12px;
+}
+.vendor-emails .table-filter-bar {
+  flex-wrap: wrap;
+}
+.vendor-emails .workspace-table .table-filter-bar .search-field {
+  flex-basis: 275px;
+}
+.vendor-emails .search-field input {
+  width: 100%;
+}
+.vendor-emails :is(th, td):first-child {
+  width: 37%;
+}
+.vendor-emails td:is(:first-child, :nth-child(2)),
+.vendor-emails .table-link {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 160px;
+}
+.vendor-emails .table-link {
+  text-align: left;
+}
+.vendor-emails td small {
+  display: block;
+  font-size: 11px;
+  margin-top: 3px;
+}
+.vendor-emails .badge {
+  font-size: 11px;
+}
+.vendor-emails [data-category="application"] {
+  background: #deedff;
+  color: #174579;
+}
+.vendor-emails [data-category="outreach"] {
+  background: #eee6ff;
+  color: #563385;
+}
+.vendor-emails [data-category="spot_selection"] {
+  background: #fff0ce;
+  color: #72460a;
+}
+.vendor-emails [data-category="spot_confirmation"] {
+  background: #def5e8;
+  color: #155735;
+}

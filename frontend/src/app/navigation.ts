@@ -11,6 +11,7 @@ export const pagePaths = {
   Vendors: "/mexica-new-year/applications",
   Assignments: "/mexica-new-year/assignments",
   Outreach: "/mexica-new-year/outreach",
+  Emails: "/mexica-new-year/emails",
   Settings: "/settings",
 } satisfies Record<Page, string>;
 export const pages = Object.keys(pagePaths).filter(
@@ -21,6 +22,7 @@ export const mexicaNewYearPages: Page[] = [
   "Vendors",
   "Assignments",
   "Outreach",
+  "Emails",
 ];
 const aliases = new Map<string, Page>([
   ["/mexica-new-year/vendors", "Vendors"],

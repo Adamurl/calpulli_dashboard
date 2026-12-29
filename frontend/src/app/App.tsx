@@ -83,6 +83,7 @@ const pageIcons = {
   Vendors: Users,
   Assignments: Sun,
   Outreach: Mail,
+  Emails: Mail,
   Settings,
 } satisfies Record<Page, typeof HomeIcon>;
 type Composition =
@@ -554,7 +555,7 @@ function WorkspaceApp({ bookingPreview }: { bookingPreview: boolean }) {
           />
         ) : page === "Clients" ? (
           <Clients items={items} open={open} />
-        ) : page === "Vendors" ? (
+        ) : page === "Vendors" || page === "Emails" ? (
           <div className="list-page">
             <p className="muted">
               Sign in with a staff account to view vendor records.

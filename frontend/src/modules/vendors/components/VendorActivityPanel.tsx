@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { VendorEmailPreview } from "./VendorEmailPreview";
-import { vendorDraftSchema } from "./VendorEmailBranding";
+import { SentEmail } from "./VendorEmailPreview";
 import { fetchVendorEvents } from "../api/vendorEvents";
 import type { VendorEvent } from "../api/vendorEvents";
 import { errorMessage } from "../../presentations/api/presentationApi";
@@ -12,43 +11,6 @@ import {
   ErrorPopup,
   Modal,
 } from "../../../shared/components/WorkspacePrimitives";
-const sentPreviewSchema = vendorDraftSchema.pick({
-  body_html: true,
-  signature: true,
-  attachment_names: true,
-});
-
-function SentEmail({ details }: Pick<VendorEvent, "details">) {
-  const preview = sentPreviewSchema.safeParse(details.preview);
-  if (preview.success) {
-    return (
-      <VendorEmailPreview
-        email={String(details.recipient ?? "")}
-        draft={{ ...preview.data, subject: String(details.subject ?? "") }}
-        showTitle={false}
-      />
-    );
-  }
-  if (typeof details.body_text === "string") {
-    return (
-      <div className="vendor-selection-preview">
-        <p>
-          <strong>To:</strong> {String(details.recipient ?? "")}
-        </p>
-        <p>
-          <strong>Subject:</strong> {String(details.subject ?? "")}
-        </p>
-        <p style={{ whiteSpace: "pre-wrap" }}>{details.body_text}</p>
-      </div>
-    );
-  }
-  return (
-    <p>
-      This email was sent before its contents were saved. Check the sender’s
-      Sent folder to view it.
-    </p>
-  );
-}
 
 export function VendorActivityPanel({
   vendorId,
