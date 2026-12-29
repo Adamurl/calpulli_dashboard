@@ -330,8 +330,8 @@ export default function PublicMap() {
           <div className="public-intro">
             <p>
               {t(
-                "You can extend your booth to the rear in any spot without a red outline.",
-                "Puedes ampliar tu puesto hacia atrás en cualquier espacio sin borde rojo.",
+                "Any booth with a red outline - extending back is not an option.",
+                "Los puestos con borde rojo no se pueden ampliar hacia atrás.",
               )}
             </p>
           </div>
