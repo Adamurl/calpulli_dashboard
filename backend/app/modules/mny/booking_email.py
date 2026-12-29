@@ -71,7 +71,7 @@ def vendor_pdf(filename: str, title: str) -> Attachment:
 
 
 GUIDE = vendor_pdf("vendor-guide-2027.pdf", "Vendor Guide")
-PRICING = vendor_pdf("vendor-pricing-2027.pdf", "Booth Pricing")
+PAYMENT_GUIDE = vendor_pdf("vendor-payment-guide-2027.pdf", "Vendor Pricing & Payment Guide")
 LETTER_FIELDS = ("contact_name", "vendor_name", "event_year", "guide_link", "map_link")
 DEFAULTS = {
     item.key: item
@@ -86,34 +86,24 @@ DEFAULTS = {
             "and haven’t yet recorded your payment. If you’ve already paid, please don’t pay "
             "again.</p>"
             "<p><strong>Early pricing ends December 31, 2026.</strong> Returning vendors who "
-            "pay in full by then have priority for last year’s location. If you expand your "
-            "booth or change its orientation, we may not be able to offer you the same spot "
-            "you had last year.</p>"
-            "<p><strong>Before you pay, please review both attached PDFs.</strong> "
-            "The <strong>Vendor Guide</strong> shows how the spaces fit together. "
-            "Use the <strong>Booth Pricing</strong> sheet to find the amount for the layout "
-            "you want and the date you pay. Both are in English and Spanish.</p>"
-            "<p>For example, if you requested 20 × 10, you can choose either orientation. "
-            "These prices apply through December 31, 2026.</p>"
-            "<ul><li><strong>20 ft wide × 10 ft deep ($950)</strong> gives you two spots "
-            "side by side with 20 feet facing customers.</li>"
-            "<li><strong>10 ft wide × 20 ft deep ($700)</strong> gives you one spot with "
-            "10 feet facing customers and a rear extension.</li></ul>"
-            "<p>Check the {map_link} to see which spots allow a rear extension.</p>"
-            "<p><strong>PAYMENT INSTRUCTIONS</strong></p>"
-            "<p><strong>Pay via Zelle</strong></p>"
-            "<p>Send the amount for your layout to <strong>aztecadancers@gmail.com</strong>. "
-            "You don’t need to reply to this email to choose your layout.</p>"
-            "<p><strong>Be sure to include both items in your Zelle payment note.</strong></p>"
-            "<ol><li><strong>Your business name exactly as it appears on your "
-            "application.</strong></li>"
-            "<li>The booth size you want, with the customer-facing width first and depth "
-            "second.</li></ol>"
-            "<p>Example payment note<br>"
-            "<strong>Example Studio, 20 ft wide by 10 ft deep</strong></p>"
-            "<p><strong>Please save your receipt.</strong></p>" + COMMUNITY_THANKS,
+            "pay in full by then have priority for being able to keep their booth location "
+            "from 2026. If you expand your booth or change its orientation, we may not be "
+            "able to offer you the same spot you had last year.</p>"
+            "<p>Before you pay, check the {map_link} to see which spots allow a rear extension.</p>"
+            "<p><strong>PAYMENT INSTRUCTIONS</strong><br>"
+            "Choose your booth size and orientation from the attached "
+            "<strong>Vendor Pricing &amp; Payment Guide</strong>. "
+            "Send the amount listed for your payment date <strong>via Zelle</strong> to "
+            "<strong>aztecadancers@gmail.com</strong>.</p>"
+            "<p>Include both items in your Zelle payment note.</p>"
+            "<ul><li>Your <strong>business name</strong> exactly as it appears on your "
+            "application.</li>"
+            "<li>Your <strong>booth size</strong> in feet (width × depth).</li></ul>"
+            "<p><em>Example: James&#x27; Crafts, 10x20</em></p>"
+            "<p>Please save your receipt. We’ll email you at a later date about spot selection.</p>"
+            f"<p>{THANK_YOU} for being part of our community.</p>",
             fields=LETTER_FIELDS,
-            attachments=[GUIDE, PRICING],
+            attachments=[PAYMENT_GUIDE],
         ),
         Template(
             key="application_invitation",

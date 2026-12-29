@@ -38,7 +38,7 @@ async function setup(page: Page, key = "booth_reminder") {
     fingerprint: "f".repeat(64),
     attachment_names:
       segment === "unpaid"
-        ? ["Guide.pdf", "Pricing.pdf"]
+        ? ["Vendor Pricing & Payment Guide.pdf"]
         : segment === "paid"
           ? ["Guide.pdf"]
           : [],
@@ -235,8 +235,9 @@ test("staff scroll the full batch, preview any email, cancel or confirm once and
     "selected",
   );
   await expect(dialog.getByText("Welcome to the festival, 77.")).toBeVisible();
-  await expect(dialog.getByText("Guide.pdf")).toBeVisible();
-  await expect(dialog.getByText("Pricing.pdf")).toBeVisible();
+  await expect(
+    dialog.getByText("Vendor Pricing & Payment Guide.pdf"),
+  ).toBeVisible();
   const confirm = dialog.getByRole("button", {
     name: "Confirm send to all 78",
   });

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from app.db.session import get_session
-from app.modules.mny.booking_email import DEFAULTS, GUIDE, PRICING
+from app.modules.mny.booking_email import DEFAULTS, GUIDE, PAYMENT_GUIDE
 from app.modules.mny.spot_inventory import Spot
 from app.modules.mny.vendor_letters import (
     APPLICATION,
@@ -52,16 +52,16 @@ def test_returning_vendor_reply_options(numbers, label):
 def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_auth):
     root = Path(__file__).parents[2]
     guide = root / "frontend/public/vendor-guide-2027.pdf"
-    pricing = root / "backend/app/modules/mny/vendor-pricing-2027.pdf"
+    payment = root / "backend/app/modules/mny/vendor-payment-guide-2027.pdf"
     assert b64decode(GUIDE.content_base64) == guide.read_bytes()
-    assert b64decode(PRICING.content_base64) == pricing.read_bytes()
-    assert GUIDE.content_base64 != PRICING.content_base64
+    assert b64decode(PAYMENT_GUIDE.content_base64) == payment.read_bytes()
+    assert GUIDE.content_base64 != PAYMENT_GUIDE.content_base64
     with TestClient(outreach_app(staff_auth)) as client:
         for key in LETTERS:
             template = DEFAULTS[key]
             expected = {
                 "application_invitation": [],
-                "booth_reminder": [GUIDE, PRICING],
+                "booth_reminder": [PAYMENT_GUIDE],
                 "returning_spot": [GUIDE],
             }[key]
             assert template.attachments == expected
@@ -73,7 +73,7 @@ def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_
             assert "{" not in result["body_html"]
             body = result["body_html"]
             assert ("Vendor Guide" in body) == (GUIDE in expected)
-            assert ("Booth Pricing" in body) == (PRICING in expected)
+            assert ("Vendor Pricing &amp; Payment Guide" in body) == (PAYMENT_GUIDE in expected)
             assert ("attached" in body.lower()) == bool(expected)
             if key == "application_invitation":
                 assert "first-come, first-served" in body and "December 31, 2026" in body
@@ -84,14 +84,25 @@ def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_
                 assert body.count("href=") == 1
             if key == "booth_reminder":
                 assert '<a href="/vendor-map">Vendor Map</a>' in body
-                assert "Before you pay" in body and "Please reply" not in body
-                assert body.index("PAYMENT INSTRUCTIONS") < body.index("Pay via Zelle")
-                assert "aztecadancers@gmail.com" in body and "Zelle payment note" in body
-                assert "business name exactly as it appears on your application" in body
-                assert "Please save your receipt" in body
-                assert "20 ft wide × 10 ft deep ($950)" in body
-                assert "10 ft wide × 20 ft deep ($700)" in body
+                assert "both attached" not in body and "please don’t pay again" in body
+                assert body.count("Early pricing ends") == 1
+                assert body.index("Early pricing ends") < body.index("Before you pay")
                 assert "same spot you had last year" in body
+                assert "$" not in body and "Please reply" not in body
+                assert "Español en la página 2" not in body
+                assert "English on page 1" not in body
+                assert "</ul><p><em>Example: James&#x27; Crafts, 10x20</em></p>" in body
+                instructions = body.split("PAYMENT INSTRUCTIONS", 1)[1].split("</p>", 1)[0]
+                assert "Choose your booth size and orientation" in instructions
+                assert "Vendor Pricing &amp; Payment Guide" in instructions
+                assert "The first number" not in body and "The second is" not in body
+                assert "amount listed for your payment date" in instructions
+                assert "via Zelle" in instructions
+                assert "<strong>aztecadancers@gmail.com</strong>" in instructions
+                assert "Zelle payment note" in body and "exactly as it appears" in body
+                assert "width × depth" in body and "Please save your receipt" in body
+                assert "December 31, 2026" in body
+                assert "We’ll email you at a later date about spot selection." in body
             assert "2027" in result["subject"]
             assert ("?spots=23,24" in result["body_html"]) == (key == "returning_spot")
             assert (APPLICATION in result["body_html"]) == (key == "application_invitation")

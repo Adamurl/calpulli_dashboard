@@ -20,6 +20,7 @@ APPLICATION = (
 )
 VENDOR_MAP = "https://www.calpullitonalehqueh.org/vendor-map"
 CONTACT = "vendors@aztecadancers.com"
+ZELLE_EMAIL = "aztecadancers@gmail.com"
 FONT_DIR = Path(os.getenv("ARIAL_FONT_DIR", "/System/Library/Fonts/Supplemental"))
 REGULAR = "Arial"
 BOLD = "Arial Bold"
@@ -29,8 +30,9 @@ ENGLISH = [
     (
         "Read the map",
         (
-            "White spots are available. A red outline means no rear extension. Faded spots are "
-            "unavailable. Availability can change. Viewing the map does not reserve a spot."
+            "A red outline means no rear extension. All other numbered spots allow "
+            "a rear extension. The public map does not show which spots are available "
+            "or let you reserve a spot."
         ),
     ),
     (
@@ -43,29 +45,36 @@ ENGLISH = [
     ),
     (
         "Pay for the booth you want",
-        "Once accepted, choose your layout on the Booth Pricing sheet. A 20 × 10 booth "
-        "faces customers across 20 feet. A 10 × 20 booth faces them across 10 feet and "
-        "extends 20 feet back. Pay the rate for your layout and payment date via Zelle "
-        "to aztecadancers@gmail.com. In the payment note, include your business name "
-        "exactly as it appears on your application and the size you want (width × depth). "
-        "Save your receipt. No email reply is needed to choose your layout.",
+        (
+            "Once accepted, check the Vendor Map to see which spots allow a rear extension. "
+            "Choose your layout on the Booth Pricing sheet. Pay the rate for your layout "
+            f"and payment date via Zelle to {ZELLE_EMAIL}. In the payment note, "
+            "include your business name exactly as it appears on your application and the "
+            "size you want (width × depth)."
+        ),
     ),
     (
         "Keep or change last year’s spot",
-        "Pay in full by December 31, 2026, for priority. Watch for a separate email asking "
-        "if you want to stay or move. If you expand or change your booth’s orientation, "
-        "we may not be able to offer you the same spot you had last year.",
+        (
+            "Pay in full by December 31, 2026, for priority. Watch for a separate email asking "
+            "if you want to stay or move. If you expand or change your booth’s orientation, "
+            "we may not be able to offer you the same spot you had last year."
+        ),
     ),
     (
         "Choose a new spot",
-        "If you need a new spot, we’ll email you a private link to choose from the "
-        "available spots that fit your booth once you’ve paid in full and we’ve "
-        "confirmed returning vendors’ locations.",
+        (
+            "If you need a new spot, we’ll email you a private link to choose from the "
+            "available spots that fit your booth once you’ve paid in full and we’ve "
+            "confirmed returning vendors’ locations."
+        ),
     ),
     (
         "Follow the selection guide",
-        "The email with your private link will include step-by-step instructions for "
-        "choosing and confirming your spot.",
+        (
+            "The email with your private link will include step-by-step instructions for "
+            "choosing and confirming your spot."
+        ),
     ),
 ]
 
@@ -73,9 +82,9 @@ SPANISH = [
     (
         "Cómo leer el mapa",
         (
-            "Los lugares blancos están disponibles. Un borde rojo indica que no puedes "
-            "ampliar hacia atrás. Los atenuados no están disponibles. La disponibilidad puede "
-            "cambiar. Ver el mapa no reserva un lugar."
+            "Un borde rojo indica que no puedes ampliar hacia atrás. Los demás lugares "
+            "numerados sí permiten esa ampliación. El mapa público no muestra qué "
+            "lugares están disponibles ni permite reservarlos."
         ),
     ),
     (
@@ -88,30 +97,37 @@ SPANISH = [
     ),
     (
         "Paga por el puesto que quieres",
-        "Cuando te aceptemos, elige las medidas en la hoja de precios. Un puesto de "
-        "20 × 10 tiene 20 pies de frente al público. Uno de 10 × 20 tiene 10 pies de "
-        "frente y 20 de fondo. Paga por Zelle a aztecadancers@gmail.com según las "
-        "medidas y la fecha de pago. En la nota, escribe el nombre de tu negocio tal "
-        "como aparece en la solicitud y las medidas que quieres (frente × fondo). "
-        "Guarda tu comprobante. No necesitas responder por correo para elegir las medidas.",
+        (
+            "Cuando te aceptemos, consulta el Mapa de vendedores para ver qué lugares "
+            "permiten ampliar tu puesto hacia atrás. Elige las medidas en la hoja de precios. "
+            f"Paga por Zelle a {ZELLE_EMAIL} según las medidas y la fecha de pago. "
+            "En la nota, escribe el nombre de tu negocio tal como aparece en la solicitud "
+            "y las medidas que quieres (frente × fondo)."
+        ),
     ),
     (
         "Conserva o cambia tu lugar del año pasado",
-        "Para tener prioridad, paga el total a más tardar el 31 de diciembre de 2026. "
-        "En otro correo te preguntaremos si quieres quedarte o cambiarte. Si amplías "
-        "tu puesto o cambias su orientación, quizá no podamos ofrecerte el mismo lugar "
-        "del año pasado.",
+        (
+            "Para tener prioridad, paga el total a más tardar el 31 de diciembre de 2026. "
+            "En otro correo te preguntaremos si quieres quedarte o cambiarte. Si amplías "
+            "tu puesto o cambias su orientación, quizá no podamos ofrecerte el mismo lugar "
+            "del año pasado."
+        ),
     ),
     (
         "Elige un nuevo lugar",
-        "Si necesitas otro lugar, te enviaremos un enlace privado por correo para "
-        "elegir entre los lugares disponibles donde quepa tu puesto. Lo recibirás una "
-        "vez que hayas pagado el total y confirmemos los lugares de quienes regresan.",
+        (
+            "Si necesitas otro lugar, te enviaremos un enlace privado por correo para "
+            "elegir entre los lugares disponibles donde quepa tu puesto. Lo recibirás una "
+            "vez que hayas pagado el total y confirmemos los lugares de quienes regresan."
+        ),
     ),
     (
         "Sigue la guía de selección",
-        "En el mismo correo que contiene tu enlace privado, te enviaremos una guía "
-        "paso a paso para elegir y confirmar tu lugar.",
+        (
+            "En el mismo correo que contiene tu enlace privado, te enviaremos una guía "
+            "paso a paso para elegir y confirmar tu lugar."
+        ),
     ),
 ]
 
@@ -179,42 +195,60 @@ def page_header(pdf: Canvas, spanish: bool, title: str) -> None:
     )
 
 
+def sample_map(pdf: Canvas) -> None:
+    pdf.saveState()
+    clip = pdf.beginPath()
+    clip.roundRect(430, 567, 128, 55, 6)
+    pdf.clipPath(clip, stroke=0)
+    # Use the clear strip above the original markers as the map background.
+    pdf.drawImage(str(Path(__file__).with_name("map-example.jpg")), 315, 414, 525, 210)
+    pdf.setFont(BOLD, 18)
+    for number, x, y in ((51, 439, 581), (52, 478, 578), (53, 517, 575)):
+        pdf.setFillGray(1)
+        pdf.setFillAlpha(0.45 if number == 53 else 1)
+        pdf.setStrokeColorRGB(0.8, 0.12, 0.08)
+        pdf.setLineWidth(3.5)
+        pdf.roundRect(x, y, 32, 32, 5, fill=1, stroke=int(number == 52))
+        pdf.setFillGray(0.09)
+        pdf.drawCentredString(x + 16, y + 9.5, str(number))
+    pdf.restoreState()
+
+
 def handout(pdf: Canvas, spanish: bool) -> None:
     page_header(pdf, spanish, "GUÍA PARA VENDEDORES" if spanish else "VENDOR GUIDE")
+    label = "Mapa de vendedores" if spanish else "Vendor Map"
+    url = VENDOR_MAP + ("?lang=es" if spanish else "")
     y = 615
     for step, (heading, body) in enumerate(SPANISH if spanish else ENGLISH, 1):
         pdf.setFont(BOLD, 11)
-        pdf.drawString(54, y, f"{step}.  {heading.upper()}")
+        title = f"{step}.  {heading.upper()}"
+        pdf.drawString(54, y, title)
+        if step == 1:
+            x = 54 + pdf.stringWidth(title, BOLD, 11) + 14
+            end = x + pdf.stringWidth(label, BOLD, 10.5)
+            pdf.setFont(BOLD, 10.5)
+            pdf.drawString(x, y, label)
+            pdf.linkURL(url, (x, y - 4, end, y + 11))
+            pdf.line(x, y - 2, end, y - 2)
         y -= 17
         pdf.setFont(REGULAR, 10.5)
-        for line in simpleSplit(body, REGULAR, 10.5, 355 if step == 1 else 504):
-            pdf.drawString(54, y, line)
-            y -= 14
-        if step == 3:
-            label = "Mapa de vendedores" if spanish else "Vendor Map"
-            note = (
-                "Consulta el mapa para ver dónde puedes ampliar tu puesto hacia atrás."
-                if spanish
-                else "Check which spots allow a rear extension before you choose your layout."
+        width = 355 if step == 1 else 504
+        if ZELLE_EMAIL in body:
+            width -= pdf.stringWidth(ZELLE_EMAIL, BOLD, 10.5) - pdf.stringWidth(
+                ZELLE_EMAIL, REGULAR, 10.5
             )
-            end = 54 + pdf.stringWidth(label, BOLD, 10.5)
-            pdf.setFont(BOLD, 10.5)
-            pdf.drawString(54, y, label)
-            url = VENDOR_MAP + ("?lang=es" if spanish else "")
-            pdf.linkURL(url, (54, y - 4, end, y + 11))
-            pdf.line(54, y - 2, end, y - 2)
-            pdf.setFont(REGULAR, 10.5)
-            pdf.drawString(end + 8, y, note)
+        for line in simpleSplit(body, REGULAR, 10.5, width):
+            before, email, after = line.partition(ZELLE_EMAIL)
+            pdf.drawString(54, y, before)
+            if email:
+                x = 54 + pdf.stringWidth(before, REGULAR, 10.5)
+                pdf.setFont(BOLD, 10.5)
+                pdf.drawString(x, y, email)
+                pdf.setFont(REGULAR, 10.5)
+                pdf.drawString(x + pdf.stringWidth(email, BOLD, 10.5), y, after)
             y -= 14
         if step == 1:
-            pdf.saveState()
-            clip = pdf.beginPath()
-            clip.roundRect(430, 567, 128, 55, 6)
-            pdf.clipPath(clip, stroke=0)
-            pdf.drawImage(
-                str(Path(__file__).with_name("map-example.jpg")), 425, 558, 214, 85.6
-            )
-            pdf.restoreState()
+            sample_map(pdf)
             pdf.setFont(ITALIC, 9)
             pdf.drawCentredString(
                 494, 555, "Ejemplo del mapa" if spanish else "Sample map"
@@ -227,20 +261,27 @@ def handout(pdf: Canvas, spanish: bool) -> None:
 
     if y < 54:
         raise ValueError("Vendor guide exceeds one page per language")
-    page_footer(pdf, spanish)
+    page_footer(pdf, spanish, center_link=(label, url))
 
 
-def page_footer(pdf: Canvas, spanish: bool) -> None:
+def page_footer(
+    pdf: Canvas, spanish: bool, *, center_link: tuple[str, str] | None = None
+) -> None:
     pdf.setStrokeGray(0.75)
     pdf.setLineWidth(0.6)
     pdf.line(54, 53, 558, 53)
     pdf.setStrokeGray(0)
     pdf.setFont(BOLD, 10.5)
     y = 33
-    for x, text, link in (
+    links = [
         (54, "Solicitud de 2027" if spanish else "2027 Application", APPLICATION),
         (558 - pdf.stringWidth(CONTACT, BOLD, 10.5), CONTACT, f"mailto:{CONTACT}"),
-    ):
+    ]
+    if center_link:
+        label, url = center_link
+        x = (letter[0] - pdf.stringWidth(label, BOLD, 10.5)) / 2
+        links.insert(1, (x, label, url))
+    for x, text, link in links:
         end = x + pdf.stringWidth(text, BOLD, 10.5)
         pdf.drawString(x, y, text)
         pdf.linkURL(link, (x, y - 4, end, y + 11))

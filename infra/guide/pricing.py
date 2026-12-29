@@ -28,6 +28,43 @@ RATES = tuple(
 )
 
 
+def price_table(pdf: Canvas, spanish: bool, y: float) -> float:
+    headers = (
+        (
+            "Frente × fondo (pies)",
+            "Hasta el 31 dic 2026",
+            "1 al 31 ene 2027",
+            "Desde el 1 feb 2027",
+        )
+        if spanish
+        else (
+            "Width × depth (ft)",
+            "By Dec 31, 2026",
+            "Jan 1–31, 2027",
+            "From Feb 1, 2027",
+        )
+    )
+    pdf.setFont(BOLD, 10)
+    pdf.drawString(54, y, headers[0])
+    columns = (286, 416, 558)
+    for x, label in zip(columns, headers[1:], strict=True):
+        pdf.drawRightString(x, y, label)
+    row_height = 18
+    y -= 6
+    pdf.setStrokeGray(0.75)
+    pdf.setLineWidth(0.4)
+    pdf.line(54, y, columns[-1], y)
+    for width, depth, *prices in RATES:
+        y -= row_height
+        pdf.setFont(BOLD, 10)
+        pdf.drawString(54, y + 5, f"{width} × {depth}")
+        pdf.setFont(REGULAR, 10.5)
+        for x, price in zip(columns, prices, strict=True):
+            pdf.drawRightString(x, y + 5, f"${price:,.2f}")
+        pdf.line(54, y, columns[-1], y)
+    return y
+
+
 def pricing_page(pdf: Canvas, spanish: bool) -> None:
     page_header(pdf, spanish, "PRECIOS DE LOS PUESTOS" if spanish else "BOOTH PRICING")
     pdf.setFont(BOLD, 11)
@@ -51,39 +88,7 @@ def pricing_page(pdf: Canvas, spanish: bool) -> None:
         455,
         "2.  PRECIOS POR FECHA DE PAGO" if spanish else "2.  PRICES BY PAYMENT DATE",
     )
-    headers = (
-        (
-            "Frente × fondo (pies)",
-            "Hasta el 31 dic 2026",
-            "1 al 31 ene 2027",
-            "Desde el 1 feb 2027",
-        )
-        if spanish
-        else (
-            "Width × depth (ft)",
-            "By Dec 31, 2026",
-            "Jan 1–31, 2027",
-            "From Feb 1, 2027",
-        )
-    )
-    pdf.setFont(BOLD, 10)
-    pdf.drawString(54, 433, headers[0])
-    columns = (286, 416, 558)
-    for x, label in zip(columns, headers[1:], strict=True):
-        pdf.drawRightString(x, 433, label)
-    row_height = 18
-    y = 427
-    pdf.setStrokeGray(0.75)
-    pdf.setLineWidth(0.4)
-    pdf.line(54, y, columns[-1], y)
-    for width, depth, *prices in RATES:
-        y -= row_height
-        pdf.setFont(BOLD, 10)
-        pdf.drawString(54, y + 5, f"{width} × {depth}")
-        pdf.setFont(REGULAR, 10.5)
-        for x, price in zip(columns, prices, strict=True):
-            pdf.drawRightString(x, y + 5, f"${price:,.2f}")
-        pdf.line(54, y, columns[-1], y)
+    y = price_table(pdf, spanish, 433)
     pdf.setFont(REGULAR, 10.5)
     note = (
         "Paga el precio que corresponde a las medidas que quieres y a la fecha de pago. "

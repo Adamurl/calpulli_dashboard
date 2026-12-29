@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from app.integrations.supabase_auth import AuthenticatedUser
-from app.modules.mny.booking_email import GUIDE, PRICING
+from app.modules.mny.booking_email import GUIDE, PAYMENT_GUIDE
 from app.modules.mny.spot_inventory import Spot
 from app.modules.mny.vendor_letters import APPLICATION
 from tests.test_mny_outreach import GMAIL_CONFIG, HEADERS, outreach_app
@@ -86,8 +86,10 @@ def test_named_letters_keep_distinct_claims_and_deliver_reviewed_files(batch_cli
     current = applicant("weaver", paid=0)
     pg_session.add(current)
     pg_session.flush()
-    reminder = deliver(REMINDER, "unpaid", current, (GUIDE, PRICING))
-    assert "Booth Pricing" in reminder.body_text
+    reminder = deliver(REMINDER, "unpaid", current, (PAYMENT_GUIDE,))
+    assert "Vendor Pricing & Payment Guide" in reminder.body_text
+    assert "aztecadancers@gmail.com" in reminder.body_text
+    assert ORIGIN + "/vendor-map" in reminder.body_text
     pg_session.refresh(current)
     current.responses = {
         **current.responses,

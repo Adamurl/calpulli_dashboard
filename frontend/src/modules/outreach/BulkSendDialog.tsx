@@ -286,7 +286,7 @@ export function BulkSendDialog({
                 ? "I checked for other applications and verified the deadline and application link."
                 : template.id === "returning_spot"
                   ? "I verified payment dates, booth sizes, previous spots and the attached guide."
-                  : "I verified unpaid balances, the deadline and the attached files."}
+                  : "I verified unpaid balances, the deadline and the attached guide."}
             </label>
           )
         )}
