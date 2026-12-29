@@ -7,21 +7,13 @@ const inventory = {
   spots: Array.from({ length: 176 }, (_, i) => ({
     id: String(i + 1),
     label: String(i + 1),
-    status:
-      i === 3
-        ? "held"
-        : i === 4
-          ? "reserved"
-          : i > 6
-            ? "unavailable"
-            : "available",
-    rear_extension_allowed: i !== 1,
+    rear_extension_allowed: i !== 1 && i !== 4,
     next_spot_id: i === 5 || i === 175 ? null : String(i + 2),
     position: null,
   })),
 };
 
-test("public map shows availability and rear restrictions without reserving", async ({
+test("public map shows only rear extension rules even with older inventory data", async ({
   page,
 }) => {
   const requests: string[] = [];
@@ -29,7 +21,18 @@ test("public map shows availability and rear restrictions without reserving", as
     const request = route.request();
     requests.push(request.method() + " " + new URL(request.url()).pathname);
     expect(request.headers().authorization).toBeUndefined();
-    await route.fulfill({ json: inventory });
+    const spots = inventory.spots.map((spot, i) => ({
+      ...spot,
+      status:
+        i === 3
+          ? "held"
+          : i === 4
+            ? "reserved"
+            : i > 6
+              ? "unavailable"
+              : "available",
+    }));
+    await route.fulfill({ json: { ...inventory, spots } });
   });
   await page.goto("/vendor-map");
   const map = page.getByRole("img", { name: "Numbered vendor spots" });
@@ -61,19 +64,30 @@ test("public map shows availability and rear restrictions without reserving", as
   await expect(spot(1).locator("rect")).toHaveCSS("stroke", "none");
   await expect(spot(2).locator("rect")).toHaveCSS("stroke", "rgb(208, 30, 24)");
   await expect(spot(2).locator("title")).toHaveText(
-    /Available without rear extension/,
+    "Spot 2, No rear extension",
   );
   for (const number of [4, 5, 176]) {
-    await expect(spot(number)).toHaveCSS("opacity", "0.48");
-    await expect(spot(number).locator("rect")).toHaveCSS("stroke", "none");
+    await expect(spot(number)).toHaveCSS("opacity", "1");
+    await expect(spot(number).locator("rect")).toHaveCSS(
+      "stroke",
+      number === 5 ? "rgb(208, 30, 24)" : "none",
+    );
     await expect(spot(number).locator("rect")).toHaveCSS(
       "fill",
       "rgb(255, 255, 255)",
     );
   }
-  await expect(page.getByText(/more space than last year/)).toBeVisible();
+  await expect(page.locator(".public-map")).not.toContainText(
+    /availab|reserved|taken|on hold|faded/i,
+  );
+  await expect(page.locator(".spot-map-legend span")).toHaveText([
+    "Rear extension allowed",
+    "No rear extension",
+  ]);
   await expect(page.getByText(/March 12/)).toHaveCount(0);
-  const key = await page.getByText("Reserved or unavailable").boundingBox();
+  const key = await page
+    .getByText("No rear extension", { exact: true })
+    .boundingBox();
   const bounds = await frame.boundingBox();
   expect(key!.y).toBeGreaterThan(bounds!.y + bounds!.height);
   expect(new Set(requests)).toEqual(
@@ -81,17 +95,16 @@ test("public map shows availability and rear restrictions without reserving", as
   );
 });
 
-test("a returning vendor can locate previous spots without changing availability", async ({
+test("previous spots retain their rear extension labels in both languages", async ({
   page,
 }) => {
   await page.route(endpoint, (route) => route.fulfill({ json: inventory }));
   await page.goto("/vendor-map?spots=2,4,5");
   const note = page.getByRole("status");
   await expect(note).toContainText("2026 location");
-  await expect(note).toContainText("Spot 2, Available without rear extension");
-  await expect(note).toContainText("Spot 4, On hold");
-  await expect(note).toContainText("Spot 5, Reserved");
-  await expect(note).toContainText("does not reserve a spot");
+  await expect(note).toContainText("Spot 2, No rear extension");
+  await expect(note).toContainText("Spot 4, Rear extension allowed");
+  await expect(note).toContainText("Spot 5, No rear extension");
   const map = page.getByRole("img", { name: "Numbered vendor spots" });
   const outlines = map.locator("rect.public-reference-ring");
   await expect(outlines).toHaveCount(3);
@@ -102,10 +115,12 @@ test("a returning vendor can locate previous spots without changing availability
   const ring = (await outlines.first().boundingBox())!;
   expect(ring.x).toBeLessThan(box.x);
   expect(ring.x + ring.width).toBeGreaterThan(box.x + box.width);
-  await expect(map.locator("g").nth(3)).toHaveCSS("opacity", "0.48");
+  await expect(map.locator("g").nth(3)).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "Español" }).click();
-  await expect(note).toContainText("Espacio 5, Reservado");
-  await expect(note).toContainText("No reserva un espacio para 2027");
+  await expect(note).toContainText("Espacio 5, Sin ampliación trasera");
+  await expect(page.locator(".public-map")).not.toContainText(
+    /disponib|reservad|apartado|ocupado/i,
+  );
 });
 
 test("invalid or incomplete reference numbers leave the map unchanged", async ({
@@ -135,9 +150,9 @@ test("mobile users can recover from an error and view the map in Spanish", async
   await page.reload();
   await page.getByRole("button", { name: "Español" }).click();
   await expect(
-    page.getByText("Disponible sin ampliación trasera", { exact: true }),
+    page.getByText("Sin ampliación trasera", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/más espacio que el año pasado/)).toBeVisible();
+  await expect(page.getByText(/borde rojo/)).toBeVisible();
   await expect(page.getByRole("link", { name: /Guía/ })).toHaveAttribute(
     "href",
     "/vendor-guide-2027.pdf",
@@ -149,7 +164,7 @@ test("mobile users can recover from an error and view the map in Spanish", async
     await page.evaluate(() => document.body.scrollWidth),
   ).toBeLessThanOrEqual(375);
 });
-test("missing coordinates show all numbers, and unpublished inventory never substitutes sample availability", async ({
+test("missing coordinates show every extension rule without sample data", async ({
   page,
 }) => {
   await page.route(endpoint, (route) =>
@@ -166,7 +181,12 @@ test("missing coordinates show all numbers, and unpublished inventory never subs
     "outline-style",
     "solid",
   );
-  await expect(page.getByRole("status")).toContainText("Espacio 1, Disponible");
+  await expect(page.getByRole("status")).toContainText(
+    "Espacio 1, Se permite ampliar hacia atrás",
+  );
+  await expect(page.getByRole("listitem").nth(1)).toHaveAccessibleName(
+    "Espacio 2, Sin ampliación trasera",
+  );
   await expect(
     page.getByRole("img", { name: "Espacios numerados para vendedores" }),
   ).toHaveCount(0);

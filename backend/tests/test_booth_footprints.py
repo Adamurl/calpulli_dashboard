@@ -6,7 +6,13 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.config import Settings
 from app.main import create_app
-from app.modules.mny.booking import BookingError, confirm_spots, hold_spots, set_entitlement
+from app.modules.mny.booking import (
+    BookingError,
+    availability,
+    confirm_spots,
+    hold_spots,
+    set_entitlement,
+)
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.spot_inventory import Spot
 from tests.conftest import STAFF_ID
@@ -91,7 +97,8 @@ def test_manual_assignment_and_public_privacy(booth):
     assert spots[1]["next_spot_id"] is None
     assert spots[2]["next_spot_id"] == "13"
     assert not spots[2]["rear_extension_allowed"]
-    assert [s["status"] for s in spots] == ["available", "available", "reserved", "reserved"]
+    fields = {"id", "label", "rear_extension_allowed", "position", "next_spot_id"}
+    assert all(set(spot) == fields for spot in spots)
 
 
 def test_recheck_payment_rear_and_full_group(booth, pg_session):
@@ -114,8 +121,11 @@ def test_recheck_payment_rear_and_full_group(booth, pg_session):
     with pytest.raises(BookingError, match="full_frontage_required"):
         hold_spots(pg_session, 2027, vendor.id, ["secret10"])
     ids = ["secret10", "secret11"]
+    layout = client.get(f"{BASE}/public-map").json()
+    assert layout["spots"][0]["rear_extension_allowed"]
     hold_spots(pg_session, 2027, vendor.id, ids)
-    assert client.get(f"{BASE}/public-map").json()["spots"][0]["status"] == "held"
+    assert availability(pg_session, 2027, vendor.id)[0]["state"] == "your_hold"
+    assert client.get(f"{BASE}/public-map").json() == layout
     pg_session.get(Spot, (2027, ids[0])).rear_extension_allowed = False
     pg_session.flush()
     with pytest.raises(BookingError, match="rear_unavailable"):
@@ -123,7 +133,8 @@ def test_recheck_payment_rear_and_full_group(booth, pg_session):
     pg_session.get(Spot, (2027, ids[0])).rear_extension_allowed = True
     pg_session.flush()
     confirm_spots(pg_session, 2027, vendor.id, ids)
-    assert client.get(f"{BASE}/public-map").json()["spots"][0]["status"] == "reserved"
+    assert availability(pg_session, 2027, vendor.id)[0]["state"] == "your_reservation"
+    assert client.get(f"{BASE}/public-map").json() == layout
 
 
 def test_zero_invoice_allows_one_deep_spot_only_with_clearance(booth, pg_session):

@@ -1,4 +1,4 @@
-"""Anonymous, numbered inventory only. Internal IDs never appear in public responses."""
+"""Public layout and rear clearance for numbered spots."""
 
 import re
 from collections import Counter
@@ -7,8 +7,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.modules.mny.booking import availability, spot_neighbors
-from app.modules.mny.spot_inventory import SpotMap, SpotPosition
+from app.modules.mny.booking import spot_neighbors
+from app.modules.mny.spot_inventory import Spot, SpotMap, SpotPosition
 
 router = APIRouter(prefix="/mny/booking", tags=["vendor booking"])
 
@@ -30,29 +30,30 @@ def public_map(request: Request, response: Response):
     year = 2027
     try:
         with request.app.state.session_factory() as session:
-            rows = availability(session, year, None)
+            rows = session.execute(
+                select(Spot.id, Spot.label, Spot.rear_extension_allowed).where(
+                    Spot.event_year == year
+                )
+            ).all()
             neighbors = spot_neighbors(session, year)
             bounds, positions = map_geometry(session, year)
     except SQLAlchemyError:
         raise HTTPException(503, "Map unavailable") from None
     labels = {
-        row["id"]: row["label"]
-        for row in rows
-        if re.fullmatch(r"[1-9][0-9]{0,2}", row["label"] or "")
+        row.id: row.label for row in rows if re.fullmatch(r"[1-9][0-9]{0,2}", row.label or "")
     }
     if any(n > 1 for n in Counter(labels.values()).values()):
         raise HTTPException(503, "Map unavailable")
     spots = [
         {
-            "id": row["label"],
-            "label": row["label"],
-            "status": "reserved" if row["reserved"] else row["state"],
-            "rear_extension_allowed": row["rear_extension_allowed"],
-            "position": positions.get(row["id"]),
-            "next_spot_id": labels.get(neighbors.get(row["id"])),
+            "id": row.label,
+            "label": row.label,
+            "rear_extension_allowed": row.rear_extension_allowed,
+            "position": positions.get(row.id),
+            "next_spot_id": labels.get(neighbors.get(row.id)),
         }
         for row in rows
-        if row["id"] in labels
+        if row.id in labels
     ]
     return {
         "event_year": year,

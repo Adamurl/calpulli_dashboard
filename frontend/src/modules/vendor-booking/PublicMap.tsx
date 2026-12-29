@@ -25,7 +25,6 @@ const inventorySchema = z.object({
     z.object({
       id: numberLabel,
       label: numberLabel,
-      status: z.enum(["available", "held", "reserved", "unavailable"]),
       rear_extension_allowed: z.boolean(),
       position: box.extend({ rotation: z.number() }).nullish(),
     }),
@@ -37,8 +36,7 @@ type Translate = (english: string, spanish: string) => string;
 const initialZoom = 1;
 
 function markerState(spot: Spot) {
-  if (spot.status !== "available") return "closed";
-  return spot.rear_extension_allowed ? "available" : "restricted";
+  return spot.rear_extension_allowed ? "extendable" : "restricted";
 }
 
 function markerPosition(spot: Spot, bounds: Inventory["bounds"]) {
@@ -58,13 +56,7 @@ function referenceSpots(spots: Spot[]) {
   return matches.length === labels.length ? matches : [];
 }
 
-function Availability({
-  inventory,
-  t,
-}: {
-  inventory: Inventory;
-  t: Translate;
-}) {
+function SpotLayout({ inventory, t }: { inventory: Inventory; t: Translate }) {
   const [zoom, setZoom] = useState(initialZoom);
 
   const viewport = useRef<HTMLDivElement>(null);
@@ -105,22 +97,11 @@ function Availability({
   const right = Math.max(...markers.map((m) => m.left + m.width)) + 32;
   const bottom = Math.max(...markers.map((m) => m.top + m.height)) + 32;
   const labels = {
-    available: t("Available", "Disponible"),
-    restricted: t(
-      "Available without rear extension",
-      "Disponible sin ampliación trasera",
-    ),
-    closed: t("Reserved or unavailable", "Reservado o no disponible"),
+    extendable: t("Rear extension allowed", "Se permite ampliar hacia atrás"),
+    restricted: t("No rear extension", "Sin ampliación trasera"),
   };
-  const describe = (spot: Spot) => {
-    const status = {
-      available: labels[markerState(spot)],
-      reserved: t("Reserved", "Reservado"),
-      held: t("On hold", "Apartado temporalmente"),
-      unavailable: t("Unavailable", "No disponible"),
-    };
-    return `${t("Spot", "Espacio")} ${spot.label}, ${status[spot.status]}`;
-  };
+  const describe = (spot: Spot) =>
+    `${t("Spot", "Espacio")} ${spot.label}, ${labels[markerState(spot)]}`;
   return (
     <>
       {references.length > 0 && (
@@ -130,8 +111,8 @@ function Availability({
             <div key={spot.id}>{describe(spot)}</div>
           ))}
           {t(
-            "The blue outline is for reference only. It does not reserve a spot for 2027.",
-            "El contorno azul solo indica la ubicación anterior. No reserva un espacio para 2027.",
+            "The blue outline marks your 2026 location.",
+            "El borde azul indica tu ubicación de 2026.",
           )}
         </div>
       )}
@@ -349,14 +330,8 @@ export default function PublicMap() {
           <div className="public-intro">
             <p>
               {t(
-                "Use this map to see where your booth could fit. White spots are available. Faded spots are taken or unavailable. A red outline means you can use the spot, but you can’t extend your booth behind it.",
-                "Consulta el mapa para ver dónde cabe tu puesto. Los espacios blancos están disponibles y los atenuados no. Un borde rojo indica que el espacio está disponible, pero no puedes ampliar tu puesto hacia atrás.",
-              )}
-            </p>
-            <p>
-              {t(
-                "A wider booth needs adjacent spots. A deeper booth needs room behind every spot. If you requested more space than last year, we may need to offer you a different location. Viewing the map doesn’t reserve a spot.",
-                "Un puesto más ancho necesita espacios contiguos. Uno más profundo necesita espacio detrás de cada lugar. Si pediste más espacio que el año pasado, quizá tengamos que ofrecerte otra ubicación. Consultar el mapa no reserva un lugar.",
+                "You can extend your booth to the rear in any spot without a red outline.",
+                "Puedes ampliar tu puesto hacia atrás en cualquier espacio sin borde rojo.",
               )}
             </p>
           </div>
@@ -366,12 +341,12 @@ export default function PublicMap() {
             ) : inventory === "error" ? (
               <p role="alert">
                 {t(
-                  "We couldn’t load availability. Reload the page to try again.",
-                  "No se pudo cargar la disponibilidad. Recarga la página para volver a intentarlo.",
+                  "We couldn’t load the map. Reload the page to try again.",
+                  "No se pudo cargar el mapa. Recarga la página para volver a intentarlo.",
                 )}
               </p>
             ) : (
-              <Availability inventory={inventory} t={t} />
+              <SpotLayout inventory={inventory} t={t} />
             )}
           </section>
         </div>

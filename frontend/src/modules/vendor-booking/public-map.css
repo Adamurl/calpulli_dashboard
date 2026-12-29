@@ -84,9 +84,6 @@
 .public-map [data-state="restricted"] {
   --outline: #d01e18;
 }
-.public-map [data-state="closed"] {
-  opacity: 0.48;
-}
 .public-map .spot-map-legend i,
 .public-numbers li {
   background: white;
