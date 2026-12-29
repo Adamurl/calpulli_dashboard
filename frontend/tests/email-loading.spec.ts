@@ -46,6 +46,8 @@ async function mock(
       "/api/v1/mny/outreach",
       "",
     );
+    if (path === "/segments" && request.method() === "GET")
+      return route.fulfill({ json: { segments: [], contacts: [] } });
     if (path === "/templates") {
       calls.lists++;
       await options.list;

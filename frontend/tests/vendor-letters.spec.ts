@@ -1,5 +1,73 @@
 import { expect, test } from "@playwright/test";
 
+test("staff review a sample first and explicitly select and confirm a real recipient", async ({
+  page,
+}) => {
+  const key = "application_invitation";
+  const template = {
+    key,
+    name: "Invitation to apply",
+    fields: ["application_link"],
+    required: ["application_link"],
+    revision: 0,
+    updated_at: null,
+    signature: null,
+    subject: "Join us in 2027",
+    body_html: "<p>{application_link}</p>",
+    attachments: [
+      {
+        name: "Guide.pdf",
+        content_type: "application/pdf",
+        content_base64: "JVBERi0x",
+      },
+    ],
+  };
+  const recipient = {
+    name: "Example",
+    email: "studio@example.org",
+    year: 2026,
+    id: "44444444-4444-4444-8444-444444444444",
+  };
+  await page.route("**/api/v1/mny/outreach/templates**", (route) =>
+    route.fulfill({ json: { items: [], limit: 100, total: 0, offset: 0 } }),
+  );
+  await page.route("**/api/v1/mny/vendor-templates**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const json = path.endsWith("/sample")
+      ? {
+          subject: template.subject,
+          body_html: '<p>Sample message</p><a href="/vendor-map">Map</a>',
+        }
+      : path.endsWith("/draft")
+        ? { ...template, body_html: "<p>Hi Example</p>" }
+        : path.endsWith("/recipients")
+          ? [recipient]
+          : path.endsWith(key)
+            ? template
+            : [template];
+    return route.fulfill({ json });
+  });
+  await page.goto(
+    "/tests/live-fixture.html?letter-preview&path=/mexica-new-year/outreach",
+  );
+  await page.getByRole("button", { name: template.name }).click();
+  await page.getByRole("button", { name: "Preview email" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Sample message")).toBeVisible();
+  await expect(dialog.getByText("Guide.pdf")).toBeVisible();
+  const send = dialog.getByRole("button", { name: "Send to this vendor" });
+  await expect(send).toHaveCount(0);
+  await dialog.getByRole("combobox").selectOption(recipient.id);
+  await expect(dialog.getByText("Hi Example")).toBeVisible();
+  await expect(send).toBeDisabled();
+  await dialog.getByRole("checkbox").check();
+  await send.click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Email sent to studio@example.org",
+  );
+  await expect(send).toHaveCount(0);
+});
+
 test("current letters lead the list without the two superseded invitation drafts", async ({
   page,
 }) => {

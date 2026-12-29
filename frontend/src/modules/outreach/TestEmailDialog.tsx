@@ -6,6 +6,7 @@ import {
 import { ApiError } from "../../shared/api/apiClient";
 import { Modal } from "../../shared/components/WorkspacePrimitives";
 import { vendorYears, type VendorYear } from "../../app/navigation";
+import type { SegmentCatalog } from "./segmentCatalog";
 import type { OutreachTemplate } from "./templates";
 import {
   fetchOutreach,
@@ -17,10 +18,12 @@ import {
 } from "./outreachApi";
 
 export function TestEmailDialog({
+  segmentContacts,
   template,
   dirty,
   close,
 }: {
+  segmentContacts?: SegmentCatalog["contacts"];
   template: OutreachTemplate;
   dirty: boolean;
   close: () => void;
@@ -30,7 +33,16 @@ export function TestEmailDialog({
   const [failed, setFailed] = useState(false);
   const [sample, setSample] = useState("");
   const recipients =
-    data?.candidates.filter((item) => item.status === "ready") ?? [];
+    segmentContacts
+      ?.filter((item) => item.email)
+      .map((item) => ({
+        id: item.id,
+        business_name: item.name,
+        contact_name: null,
+        email: item.email,
+      })) ??
+    data?.candidates.filter((item) => item.status === "ready") ??
+    [];
   const recipient =
     recipients.find((item) => item.id === sample) ?? recipients[0];
   const capabilities = data?.capabilities;
@@ -129,7 +141,7 @@ export function TestEmailDialog({
             Event year
             <select
               value={year}
-              disabled={testState.kind === "sending"}
+              disabled={!!segmentContacts || testState.kind === "sending"}
               onChange={(event) => {
                 const next = vendorYears.find(
                   (item) => String(item) === event.target.value,
@@ -155,14 +167,22 @@ export function TestEmailDialog({
           ) : !data ? (
             <p role="status">Loading test settings…</p>
           ) : !recipient ? (
-            <p>No sample vendors available for this year.</p>
+            <p>
+              {segmentContacts
+                ? "No sample vendors in this segment."
+                : "No sample vendors available for this year."}
+            </p>
           ) : (
             <label>
               Sample vendor
               <select
                 disabled={testState.kind === "sending"}
                 value={recipient.id}
-                onChange={(event) => setSample(event.target.value)}
+                onChange={(event) => {
+                  setPreview(null);
+                  setSample(event.target.value);
+                  setTestState({ kind: "idle" });
+                }}
               >
                 {recipients.map((item) => (
                   <option key={item.id} value={item.id}>

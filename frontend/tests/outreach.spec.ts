@@ -580,3 +580,51 @@ test("small screens keep link, attachment and signature controls inside the whit
     true,
   );
 });
+
+test("a new template keeps its chosen sample segment on first save", async ({
+  page,
+}) => {
+  await mockApi(page, { empty: true, mock: true });
+  await page.route("**/api/v1/mny/outreach/segments", (route) =>
+    route.fulfill({
+      json: {
+        contacts: [
+          {
+            id: vendorId,
+            year: 2027,
+            name: "Sample pottery",
+            email: "pottery@example.invalid",
+            phone: null,
+          },
+        ],
+        segments: [
+          {
+            id: "pottery",
+            name: "Pottery vendors",
+            automatic: false,
+            created_at: stamp,
+            member_ids: [vendorId],
+            excluded_ids: [],
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(entry());
+  await page.getByRole("button", { name: "New template", exact: true }).click();
+  const picker = page.getByRole("button", { name: "Select recipient segment" });
+  await picker.click();
+  await page.getByRole("menuitemradio", { name: /Pottery vendors/ }).click();
+  await page.getByLabel("Subject", { exact: true }).fill("Welcome");
+  await page.getByRole("textbox", { name: "Body", exact: true }).fill("Hello");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(templateId));
+  await expect(picker).toContainText("Pottery vendors");
+  await page
+    .getByRole("button", { name: "Send test email", exact: true })
+    .click();
+  await expect(page.getByLabel("Sample vendor")).toContainText(
+    "Sample pottery",
+  );
+  await expect(page.getByLabel("Event year")).toBeDisabled();
+});

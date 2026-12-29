@@ -4,11 +4,14 @@ import { beforeWorkspaceNavigation } from "../../app/navigationGuard";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Popover } from "@base-ui/react/popover";
-import { Plus, ChevronUp, ChevronDown, Send, Search } from "lucide-react";
+import { Eye, Plus, ChevronUp, ChevronDown, Send, Search } from "lucide-react";
 import { ApiError } from "../../shared/api/apiClient";
 import { errorMessage } from "../presentations/api/presentationApi";
 import { signatureOption } from "../vendors/components/VendorEmailBranding";
 import { EmailBody } from "./EmailBody";
+import { letterAudiences } from "./outreachApi";
+import { TemplateSegments, useTemplateSegments } from "./TemplateSegments";
+import { LetterPreview } from "./LetterPreview";
 import { TestEmailDialog } from "./TestEmailDialog";
 import { emailFields } from "./templates";
 import type { OutreachTemplate } from "./templates";
@@ -35,6 +38,7 @@ export function TemplateEditor({
 }) {
   const [savedTemplate, setSavedTemplate] = useState(initialTemplate);
   const [template, setTemplate] = useState(initialTemplate);
+  const picker = useTemplateSegments(template.id);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   function update(patch: Partial<OutreachTemplate>) {
@@ -42,6 +46,7 @@ export function TemplateEditor({
     setSaveError("");
   }
   const [fieldSearch, setFieldSearch] = useState("");
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const signature = signatureOption(template.signature);
@@ -87,6 +92,7 @@ export function TemplateEditor({
     setSaveError("");
     try {
       const saved = await saveTemplate(template);
+      if (isNew) picker.rememberFor(saved.id);
       setSavedTemplate(saved);
       setTemplate(saved);
       if (editor.current) editor.current.innerHTML = saved.body;
@@ -130,6 +136,17 @@ export function TemplateEditor({
   }
   const header = (
     <div className="detail-actions outreach-header-actions">
+      {letterAudiences.has(template.id) && (
+        <button
+          disabled={saving || reading}
+          className="button primary"
+          aria-label="Preview email"
+          onClick={() => setPreviewOpen(true)}
+        >
+          <Eye size={14} />
+          <span className="outreach-test-label">Preview email</span>
+        </button>
+      )}
       {!template.workflow && (
         <button
           disabled={saving || reading}
@@ -344,6 +361,11 @@ export function TemplateEditor({
               </Popover.Root>
             )}
           </section>
+          <TemplateSegments
+            picker={picker}
+            disabled={saving || reading}
+            workflow={!!template.workflow}
+          />
         </aside>
       </div>
       {dirty && (
@@ -359,8 +381,18 @@ export function TemplateEditor({
           onSave={() => void saveChanges()}
         />
       )}
+      {previewOpen && (
+        <LetterPreview
+          segmentId={picker.id}
+          segmentName={picker.selected?.name}
+          template={template}
+          dirty={dirty}
+          close={() => setPreviewOpen(false)}
+        />
+      )}
       {testOpen && (
         <TestEmailDialog
+          segmentContacts={picker.id ? picker.contacts : undefined}
           template={template}
           dirty={dirty}
           close={() => setTestOpen(false)}

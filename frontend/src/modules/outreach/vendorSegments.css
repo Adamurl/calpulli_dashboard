@@ -45,3 +45,96 @@
     padding: 9px 6px;
   }
 }
+
+.template-segments .segment-picker {
+  width: 100%;
+  min-height: 35px;
+  gap: 8px;
+  padding: 7px 9px;
+  justify-content: flex-start;
+  font-weight: 500;
+  font-size: 12px;
+}
+.segment-picker > span:first-of-type {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.segment-picker svg {
+  flex-shrink: 0;
+}
+.segment-count {
+  color: #555;
+  background: #f2f2f2;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 6px;
+  border-radius: 5px;
+  margin-left: auto;
+}
+.segment-picker-menu {
+  min-width: var(--anchor-width);
+  max-height: min(310px, var(--available-height));
+  overflow: auto;
+}
+.segment-picker-menu .dropdown-menu-item {
+  overflow-wrap: anywhere;
+  gap: 8px;
+}
+.outreach-sidebar .template-segments small {
+  display: block;
+  margin-top: 8px;
+  color: #666;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.segment-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #1c1c1c66;
+  backdrop-filter: blur(3px);
+  z-index: 25;
+}
+.modal.segment-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(920px, calc(100vw - 32px));
+  height: fit-content;
+  z-index: 26;
+}
+.segment-dialog .modal-head {
+  z-index: 4;
+}
+.segment-dialog .segment-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  min-width: 0;
+}
+.segment-dialog .segment-scope {
+  margin: 0 var(--modal-space) 8px;
+  font-size: 12px;
+  color: #666;
+}
+.segment-dialog .vendor-segments.paginated-list-page:not([hidden]) {
+  height: min(65dvh, 600px);
+}
+.segment-dialog .segment-directory {
+  max-height: 63dvh;
+  overflow: auto;
+}
+@media (max-width: 640px) {
+  .segment-dialog .modal-head {
+    flex-wrap: wrap;
+    padding-block: 10px;
+  }
+  .segment-dialog .segment-dialog-actions {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+  }
+}
