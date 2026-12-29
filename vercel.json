@@ -13,7 +13,7 @@
       "buildCommand": "npm run build",
       "outputDirectory": "dist",
       "rewrites": [
-        { "source": "/((?!assets/).*)", "destination": "/index.html" }
+        { "source": "/((?!assets/|vendor-guide-2027.pdf).*)", "destination": "/index.html" }
       ]
     }
   },
