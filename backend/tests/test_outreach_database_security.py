@@ -5,6 +5,8 @@ from sqlalchemy.exc import ProgrammingError
 from tests.test_presentations_database import pg_session as pg_session  # noqa: F401
 
 TABLES = (
+    "mny_vendor_segments",
+    "mny_segment_selections",
     "mny_outreach_templates",
     "mny_vendor_email_templates",
     "mny_outreach_jobs",

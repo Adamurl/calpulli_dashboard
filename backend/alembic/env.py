@@ -10,6 +10,7 @@ from app.modules.mny import (  # noqa: F401
     booking_models,  # noqa: F401
     outreach_job_models,
     outreach_template_models,
+    segment_models,
 )
 from app.modules.mny import models as mny_models  # noqa: F401
 from app.modules.mny import spot_inventory as mny_spot_inventory  # noqa: F401
