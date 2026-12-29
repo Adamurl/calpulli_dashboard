@@ -3,9 +3,12 @@ export type TableColumn<Id extends string> = { id: Id; label: string };
 export function useTableColumns<
   Id extends string,
   Entry extends TableColumn<Id>,
->(initial: readonly Entry[]) {
+>(
+  initial: readonly Entry[],
+  initiallyHidden: readonly NoInfer<Entry["id"]>[] = [],
+) {
   const [ordered, setOrdered] = useState(() => [...initial]);
-  const [hidden, setHidden] = useState<Id[]>([]);
+  const [hidden, setHidden] = useState<Id[]>(() => [...initiallyHidden]);
   const visible = ordered.filter((column) => !hidden.includes(column.id));
   function move(id: Id, to: number) {
     setOrdered((current) => {

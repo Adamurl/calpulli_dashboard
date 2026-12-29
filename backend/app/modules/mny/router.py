@@ -236,6 +236,8 @@ def list_vendors(
     offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
     q: Annotated[str, Query(max_length=200)] = "",
     stage: VendorStage | None = None,
+    status: Literal["applied", "hold", "accepted", "paid", "spot_selected", "declined"]
+    | None = None,
     sort: Literal["name", "received", "contact", "category", "stage"] = "name",
     direction: Literal["asc", "desc"] = "asc",
     ids: Annotated[list[UUID] | None, Query(max_length=100)] = None,
@@ -248,6 +250,9 @@ def list_vendors(
         matching = matching.where(VendorApplication.id.in_(ids))
     if stage is not None:
         matching = matching.where(stage_value == stage.value)
+    milestone = status in ("accepted", "paid", "spot_selected")
+    if status:
+        matching = matching.where(stage_value == ("accepted" if milestone else status))
     if term := q.strip():
         matching = matching.where(
             or_(
@@ -272,10 +277,28 @@ def list_vendors(
     }[sort]
     order = order_column.asc() if direction == "asc" else order_column.desc()
     try:
+        ordered = matching.order_by(order.nulls_last(), VendorApplication.id)
+        if milestone:
+            # Use the same payment and imported spot rules as the displayed summaries.
+            candidates = session.execute(ordered).all()
+            labels = _assignment_labels(
+                session, event_year, [record.id for record, _ in candidates]
+            )
+            items = []
+            for record, value in candidates:
+                item = VendorSummary.from_record(record, VendorStage(value), labels.get(record.id))
+                current = "accepted"
+                if item.assigned_spot_labels:
+                    current = "spot_selected"
+                elif item.booth_payment_status == "paid":
+                    current = "paid"
+                if current == status:
+                    items.append(item)
+            return VendorList(
+                items=items[offset : offset + limit], total=len(items), limit=limit, offset=offset
+            )
         total = session.scalar(select(func.count()).select_from(matching.subquery()))
-        records = session.execute(
-            matching.order_by(order.nulls_last(), VendorApplication.id).limit(limit).offset(offset)
-        ).all()
+        records = session.execute(ordered.limit(limit).offset(offset)).all()
         labels = _assignment_labels(session, event_year, [record.id for record, _ in records])
     except OperationalError:
         raise HTTPException(503, "Database unavailable") from None

@@ -710,6 +710,12 @@
           const ids = url.searchParams.getAll("ids");
           const query = (url.searchParams.get("q") || "").toLowerCase();
           const stage = url.searchParams.get("stage");
+          const status = url.searchParams.get("status");
+          function applicationStatus(vendor) {
+            if (vendor.stage !== "accepted") return vendor.stage;
+            if (vendor.assigned_spot_labels?.length) return "spot_selected";
+            return vendor.booth_payment_status === "paid" ? "paid" : "accepted";
+          }
           const sort = url.searchParams.get("sort");
           const direction =
             url.searchParams.get("direction") === "desc" ? -1 : 1;
@@ -718,6 +724,7 @@
             (vendor) =>
               (!ids.length || ids.includes(vendor.id)) &&
               (!stage || vendor.stage === stage) &&
+              (!status || applicationStatus(vendor) === status) &&
               `${vendor.business_name} ${vendor.contact_name || ""} ${vendor.category}`
                 .toLowerCase()
                 .includes(query),

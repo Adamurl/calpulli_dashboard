@@ -1,6 +1,7 @@
+import { SelectionCheckbox } from "../../../shared/table/SelectionCheckbox";
 import { useTableColumns } from "../../../shared/hooks/useTableColumns";
 import { optionalText } from "../../../shared/utils/display";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import {
   ArrowDown,
@@ -37,7 +38,7 @@ import { VendorDetailSkeleton } from "../components/VendorDetailSkeleton";
 import { VendorBulkEditor } from "../components/VendorBulkEditor";
 import { Skeleton } from "../../../shared/components/Skeleton";
 import { TrendMetricCard } from "../../../shared/components/TrendMetricCard";
-import type { VendorStage, VendorSummary } from "../api/vendorApi";
+import type { VendorSummary } from "../api/vendorApi";
 import {
   Table,
   TableBody,
@@ -93,11 +94,13 @@ const vendorSortOptions = [
   },
 ] as const satisfies readonly SortOption<string>[];
 type VendorSort = (typeof vendorSortOptions)[number]["id"];
-const stages: { label: string; value: VendorStage | null }[] = [
-  { label: "All", value: null },
+const statuses = [
+  { label: "All", value: "" },
   { label: "Applied", value: "applied" },
   { label: "Hold", value: "hold" },
   { label: "Accepted", value: "accepted" },
+  { label: "Paid", value: "paid" },
+  { label: "Spot selected", value: "spot_selected" },
   { label: "Denied", value: "declined" },
 ];
 const applicationDate = new Intl.DateTimeFormat("en-US", {
@@ -260,32 +263,6 @@ function paidText(paid: boolean | null) {
   return paid === null ? "-" : paid ? "Yes" : "No";
 }
 
-function SelectionCheckbox({
-  checked,
-  mixed = false,
-  label,
-  onChange,
-}: {
-  checked: boolean;
-  mixed?: boolean;
-  label: string;
-  onChange: (checked: boolean) => void;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = mixed;
-  }, [mixed]);
-  return (
-    <input
-      ref={ref}
-      type="checkbox"
-      checked={checked}
-      aria-label={label}
-      onChange={(event) => onChange(event.target.checked)}
-    />
-  );
-}
-
 function VendorIndex({
   year,
   navigate,
@@ -304,12 +281,12 @@ function VendorIndex({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<VendorSummary[]>([]);
   const [accepting, setAccepting] = useState(false);
-  const [stage, setStage] = useState<VendorStage | null>(null);
+  const [status, setStatus] = useState("");
   const [sort, setSort] = useState<TableSort<VendorSort>>({
     field: "received",
     ascending: false,
   });
-  const columnSettings = useTableColumns(columns);
+  const columnSettings = useTableColumns(columns, ["deadline"]);
   const [pagination, setPagination] = useState({ index: 0, size: 25 });
   const filters = new URLSearchParams({
     event_year: String(year),
@@ -319,7 +296,7 @@ function VendorIndex({
     direction: sort.ascending ? "asc" : "desc",
   });
   if (query.trim()) filters.set("q", query.trim());
-  if (stage) filters.set("stage", stage);
+  if (status) filters.set("status", status);
   const { state, retry } = useVendorResource(
     `${indexPath}?${filters}`,
     vendorListSchema,
@@ -394,19 +371,10 @@ function VendorIndex({
       <div className="table-tools table-filter-bar">
         <TableStatusFilter
           label="Filter by application status"
-          value={stage ?? ""}
-          options={stages.map(({ label, value }) => ({
-            label,
-            value: value ?? "",
-          }))}
+          value={status}
+          options={statuses}
           onChange={(value) => {
-            setStage(
-              value === "applied" ||
-                value === "accepted" ||
-                value === "declined"
-                ? value
-                : null,
-            );
+            setStatus(value);
             setPage(0);
           }}
         />
@@ -580,7 +548,14 @@ function VendorIndex({
             rows.map((row) => {
               const route = { year, id: row.id };
               const businessName = optionalText(row.business_name);
-              const badge = vendorStages[row.stage];
+              const badge =
+                row.stage !== "accepted"
+                  ? vendorStages[row.stage]
+                  : row.assigned_spot_labels?.length
+                    ? { label: "Spot selected", color: "booked" }
+                    : row.booth_payment_status === "paid"
+                      ? { label: "Paid", color: "completed" }
+                      : vendorStages.accepted;
               const submitted = row.submitted_at
                 ? new Date(row.submitted_at)
                 : null;

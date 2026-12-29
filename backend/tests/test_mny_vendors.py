@@ -191,6 +191,54 @@ def test_vendor_filters_and_sort_apply_before_pagination(pg_session, database_ur
 
 
 @pytest.mark.integration
+def test_application_status_matches_only_highest_milestone(pg_session, database_url, staff_auth):
+    records = []
+    for name, paid, spots in [
+        ("Partial", 100, []),
+        ("Paid A", 500, []),
+        ("Paid B", 500, []),
+        ("Selected", 500, ["12"]),
+    ]:
+        records.append(
+            {
+                "event_year": 2027,
+                "source": "form_csv",
+                "source_key": name,
+                "business_name": name,
+                "responses": {
+                    "decision": {"status": "accepted"},
+                    "staff_details": {"payment_paid_cents": paid, "payment_subtotal_cents": 500},
+                    "legacy_vendor": {"spot_numbers": spots},
+                },
+            }
+        )
+    assert apply_import(pg_session, records) == 4
+    app = create_app(
+        Settings(_env_file=None, database_url=database_url, **staff_auth("vendor-test-token"))
+    )
+    app.dependency_overrides[get_session] = request_session(pg_session)
+    with TestClient(app, headers={"Authorization": "Bearer vendor-test-token"}) as client:
+
+        def listed(**params):
+            response = client.get(API, params={"event_year": 2027, **params})
+            assert response.status_code == 200
+            return response.json()
+
+        assert listed(stage="accepted")["total"] == 4
+        for status, names in [
+            ("accepted", ["Partial"]),
+            ("paid", ["Paid A", "Paid B"]),
+            ("spot_selected", ["Selected"]),
+        ]:
+            assert [item["business_name"] for item in listed(status=status)["items"]] == names
+        page = listed(status="paid", limit=1, offset=1)
+        assert page["total"] == 2
+        assert page["items"][0]["business_name"] == "Paid B"
+        assert listed(status="paid", q="Selected")["total"] == 0
+        assert client.get(API, params={"event_year": 2027, "status": "invalid"}).status_code == 422
+
+
+@pytest.mark.integration
 def test_staff_can_edit_a_vendor_without_changing_imported_responses(
     form_csv, pg_session, database_url, staff_auth
 ):
