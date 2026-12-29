@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -17,7 +18,13 @@ from app.core.errors import error_response
 from app.core.security import require_staff_access
 from app.integrations.gmail import OutgoingEmail, ProviderError
 from app.integrations.resend import ResendVerificationProvider
-from app.modules.mny.booking import assigned_count, revoke_invitations
+from app.modules.mny.booking import (
+    BookingError,
+    assigned_count,
+    require_footprint,
+    revoke_invitations,
+    uses_footprint,
+)
 from app.modules.mny.booking_access_models import BookingInvitation
 from app.modules.mny.booking_email import (
     CODE_MINUTES,
@@ -32,6 +39,7 @@ from app.modules.mny.booking_email import (
     validate_edit,
     verification_body,
 )
+from app.modules.mny.booth_payment import paid_pair, payment_status
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.public_map import map_geometry
 from app.modules.mny.sent_email import sent_preview
@@ -55,6 +63,9 @@ class CodeVerify(CodeRequest):
 
 
 class InviteRequest(Input):
+    wave_confirmed: bool = Field(default=False, strict=True)
+    expected_depth_ft: Literal[10, 20] | None = None
+    expected_quantity: int | None = None
     request_id: UUID
     edit: TemplateEdit | None = None
     template_revision: int | None = Field(default=None, ge=0)
@@ -225,6 +236,10 @@ def _access(session, column, value: str, *, lock: bool = False, verified: bool =
         raise HTTPException(401, "Invalid or expired access")
 
     stage = session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor.id))
+    try:
+        require_footprint(vendor, vendor.authorized_spots, vendor.authorized_depth_ft)
+    except BookingError:
+        raise HTTPException(403, "Access unavailable") from None
     if vendor.authorized_spots <= 0 or stage != VendorStage.ACCEPTED:
         raise HTTPException(403, "Access unavailable")
     if (
@@ -331,6 +346,8 @@ def verify_code(payload: CodeVerify, request: Request, response: Response):
 
 
 class EntitlementInput(Input):
+    assign_labels: list[str] | None = Field(default=None, min_length=1, max_length=3)
+    depth_ft: Literal[10, 20] | None = None
     quantity: int = Field(ge=0, le=100)
     paid: bool
 
@@ -359,6 +376,10 @@ def staff_state(session, event_year: int, vendor_id: UUID):
     )
     return {
         "quantity": quantity,
+        "depth_ft": vendor.authorized_depth_ft,
+        "footprint_required": uses_footprint(vendor),
+        "payment_verified": payment_status(vendor) == "paid",
+        "paid_pair": paid_pair(vendor),
         "paid": quantity > 0,
         "assigned_count": assigned,
         "preview": {
@@ -379,9 +400,33 @@ def get_staff(vendor_id: UUID, event_year: int, request: Request):
         return staff_state(session, event_year, vendor_id)
 
 
+def assign_labels(session, year: int, vendor_id: UUID, labels: list[str]):
+    from app.modules.mny.booking import confirm_spots, hold_spots
+    from app.modules.mny.spot_inventory import Spot
+
+    vendor = session.get(VendorApplication, vendor_id)
+    if not uses_footprint(vendor) or len(labels) != vendor.authorized_spots:
+        raise BookingError("full_frontage_required")
+    stage = session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor_id))
+    if stage != VendorStage.ACCEPTED:
+        raise BookingError("acceptance_required")
+    spots = session.scalars(
+        select(Spot)
+        .where(Spot.event_year == year, Spot.label.in_(labels))
+        .order_by(Spot.id)
+        .with_for_update()
+    ).all()
+    if len(spots) != len(labels) or {s.label for s in spots} != set(labels):
+        raise BookingError("invalid_spots")
+    ids = [s.id for s in spots]
+    hold_spots(session, year, vendor_id, ids)
+    confirm_spots(session, year, vendor_id, ids)
+    revoke_invitations(session, year, vendor_id)
+
+
 @router.put("/staff/{vendor_id}", dependencies=[Depends(require_staff_access)])
 def put_staff(vendor_id: UUID, event_year: int, payload: EntitlementInput, request: Request):
-    from app.modules.mny.booking import BookingError, set_entitlement
+    from app.modules.mny.booking import set_entitlement
 
     if payload.paid != (payload.quantity > 0):
         raise HTTPException(422, "Paid status and quantity disagree")
@@ -399,7 +444,16 @@ def put_staff(vendor_id: UUID, event_year: int, payload: EntitlementInput, reque
                 if vendor is None:
                     raise HTTPException(404)
                 revoke_invitations(session, event_year, vendor_id)
-            set_entitlement(session, event_year, vendor_id, payload.quantity, request.state.user_id)
+            set_entitlement(
+                session,
+                event_year,
+                vendor_id,
+                payload.quantity,
+                request.state.user_id,
+                depth_ft=payload.depth_ft,
+            )
+            if payload.assign_labels is not None:
+                assign_labels(session, event_year, vendor_id, payload.assign_labels)
             return staff_state(session, event_year, vendor_id)
     except BookingError as exc:
         raise HTTPException(404 if exc.code == "vendor_not_found" else 409, exc.code) from None
@@ -461,6 +515,17 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
         stage = session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor_id))
         if stage != VendorStage.ACCEPTED:
             raise HTTPException(409, "Application must be accepted before sending selection access")
+        try:
+            require_footprint(vendor, vendor.authorized_spots, vendor.authorized_depth_ft)
+        except BookingError as exc:
+            raise HTTPException(409, exc.code) from None
+        if uses_footprint(vendor) and not payload.wave_confirmed:
+            raise HTTPException(409, "Confirm returning requests and the selection wave")
+        if uses_footprint(vendor) and (payload.expected_quantity, payload.expected_depth_ft) != (
+            vendor.authorized_spots,
+            vendor.authorized_depth_ft,
+        ):
+            raise HTTPException(409, "Booth configuration changed. Reopen the preview.")
         pending = session.scalar(
             select(BookingInvitation.id).where(
                 BookingInvitation.event_year == event_year,
@@ -493,6 +558,19 @@ def invite(vendor_id: UUID, event_year: int, payload: InviteRequest, request: Re
         add_vendor_event(
             session, vendor, "booking_invitation_issued", actor_id=request.state.user_id
         )
+        if vendor.authorized_depth_ft:
+            template = template.model_copy(
+                update={
+                    "body_html": template.body_html
+                    + (
+                        f"<p>Your paid booth has {vendor.authorized_spots * 10} feet of frontage "
+                        f"facing the public aisle and is {vendor.authorized_depth_ft} feet deep. "
+                        f"Choose {vendor.authorized_spots} numbered "
+                        + ("spot." if vendor.authorized_spots == 1 else "spots side by side.")
+                        + "</p>"
+                    )
+                }
+            )
         name = vendor.contact_name or ""
     url = f"{base}/vendor-spots#{token}"
     subject, body = render_booking_invitation(name, url, is_test=is_test, template=template)
@@ -605,7 +683,7 @@ def selection_deadline(invitation):
 
 @router.get("/spots")
 def list_spots(request: Request, response: Response):
-    from app.modules.mny.booking import BookingError, availability, spot_neighbors
+    from app.modules.mny.booking import availability, spot_neighbors
 
     response.headers["Cache-Control"] = "no-store"
     try:
@@ -649,6 +727,9 @@ def list_spots(request: Request, response: Response):
                         "hold_expires_at": row["expires_at"],
                     }
                     for row in rows
+                    if not uses_footprint(vendor)
+                    or (row["label"] or "").isascii()
+                    and (row["label"] or "").isdigit()
                 ],
             }
     except BookingError:
@@ -657,7 +738,7 @@ def list_spots(request: Request, response: Response):
 
 @router.post("/hold")
 def hold(payload: SpotsInput, request: Request, response: Response):
-    from app.modules.mny.booking import BookingError, hold_spots
+    from app.modules.mny.booking import hold_spots
 
     response.headers["Cache-Control"] = "no-store"
     try:
@@ -677,7 +758,7 @@ def hold(payload: SpotsInput, request: Request, response: Response):
 
 @router.post("/confirm")
 def confirm(payload: SpotsInput, request: Request, response: Response):
-    from app.modules.mny.booking import BookingError, confirm_spots
+    from app.modules.mny.booking import confirm_spots
     from app.modules.mny.outreach_job_models import VendorEvent
     from app.modules.mny.spot_inventory import Spot, VendorSpot
 

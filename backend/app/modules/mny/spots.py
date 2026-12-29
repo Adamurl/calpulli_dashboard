@@ -9,7 +9,13 @@ from sqlalchemy.orm import Session
 
 from app.core.security import require_staff_access
 from app.db.session import get_session
-from app.modules.mny.booking import revoke_invitations
+from app.modules.mny.booking import (
+    BookingError,
+    assigned_count,
+    check_fit,
+    revoke_invitations,
+    uses_footprint,
+)
 from app.modules.mny.booking_models import BookingAllocation
 from app.modules.mny.legacy import LegacyVendorFacts
 from app.modules.mny.models import VendorApplication
@@ -21,6 +27,7 @@ from app.modules.mny.spot_inventory import (
     SpotPosition,
     VendorSpot,
 )
+from app.modules.mny.stage import VendorStage, vendor_stage
 
 router = APIRouter(prefix="/mny/spots", tags=["mny"], dependencies=[Depends(require_staff_access)])
 
@@ -211,6 +218,16 @@ def assign_spot(
             if len(existing) == 1 and existing[0].vendor_id == payload.vendor_id:
                 return {"status": "assigned"}
             raise HTTPException(409, "Spot already assigned")
+        if uses_footprint(vendor):
+            stage = session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor.id))
+            if stage != VendorStage.ACCEPTED:
+                raise HTTPException(409, "Acceptance required")
+            try:
+                check_fit(vendor, [spot])
+            except BookingError as exc:
+                raise HTTPException(409, exc.code) from None
+            if vendor.authorized_spots != 1 or assigned_count(session, event_year, vendor.id):
+                raise HTTPException(409, "Assign the entire booth from Authorized spots")
         allocation = session.get(BookingAllocation, (event_year, spot_id))
         now = session.scalar(select(func.clock_timestamp()))
         if spot.status.lower() != "free" or (

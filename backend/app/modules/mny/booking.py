@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.mny.booking_access_models import BookingInvitation
 from app.modules.mny.booking_models import BookingAllocation
+from app.modules.mny.booth_payment import paid_pair, payment_status
 from app.modules.mny.categories import imported_category
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.spot_inventory import Spot, SpotPosition, VendorSpot
@@ -67,8 +68,35 @@ def uses_footprint(vendor: VendorApplication) -> bool:
     return vendor.event_year == 2027 and imported_category(vendor.category)[0] != "FOOD"
 
 
+def require_footprint(vendor: VendorApplication, quantity: int, depth: int | None) -> None:
+    if not uses_footprint(vendor):
+        return
+    if payment_status(vendor) != "paid":
+        raise BookingError("payment_review_required")
+    if quantity not in (1, 2, 3) or depth not in (10, 20):
+        raise BookingError("footprint_required")
+    if paid_pair(vendor) and (quantity, depth) != (2, 10):
+        raise BookingError("paid_frontage_mismatch")
+
+
+def check_fit(vendor: VendorApplication, spots: list[Spot]) -> None:
+    if not uses_footprint(vendor):
+        return
+    require_footprint(vendor, vendor.authorized_spots, vendor.authorized_depth_ft)
+    if any(not re.fullmatch(r"[1-9][0-9]{0,2}", s.label or "") for s in spots):
+        raise BookingError("spot_unavailable")
+    if vendor.authorized_depth_ft == 20 and any(not s.rear_extension_allowed for s in spots):
+        raise BookingError("rear_unavailable")
+
+
 def set_entitlement(
-    session: Session, event_year: int, vendor_id: UUID, quantity: int, actor_id: UUID
+    session: Session,
+    event_year: int,
+    vendor_id: UUID,
+    quantity: int,
+    actor_id: UUID,
+    *,
+    depth_ft: int | None = None,
 ) -> None:
     if not 0 <= quantity <= 100:
         raise BookingError("invalid_quantity")
@@ -83,11 +111,24 @@ def set_entitlement(
     confirmed = assigned_count(session, event_year, vendor_id)
     if quantity < confirmed:
         raise BookingError("quantity_below_assignments")
+    if not quantity or not uses_footprint(vendor):
+        depth_ft = None
+    else:
+        require_footprint(vendor, quantity, depth_ft)
+    previous_depth = vendor.authorized_depth_ft
+    if confirmed and uses_footprint(vendor) and depth_ft == 20:
+        assigned = _assigned_ids(session, event_year, vendor_id)
+        if any(
+            not spot.rear_extension_allowed
+            for spot in _locked_spots(session, event_year, sorted(assigned))
+        ):
+            raise BookingError("rear_unavailable")
     previous_quantity = vendor.authorized_spots if vendor.spots_authorized_at else None
-    if previous_quantity == quantity:
+    if previous_quantity == quantity and previous_depth == depth_ft:
         return
-    if confirmed:
+    if confirmed or uses_footprint(vendor):
         revoke_invitations(session, event_year, vendor_id)
+    vendor.authorized_depth_ft = depth_ft
     vendor.authorized_spots = quantity
     vendor.spots_authorized_at = _now(session)
     vendor.spots_authorized_by = actor_id
@@ -106,7 +147,11 @@ def set_entitlement(
         vendor,
         "booking_entitlement_changed",
         actor_id=actor_id,
-        details={"previous_quantity": previous_quantity, "quantity": quantity},
+        details={
+            "previous_quantity": previous_quantity,
+            "quantity": quantity,
+            "depth_ft": depth_ft,
+        },
     )
     session.flush()
 
@@ -227,6 +272,8 @@ def hold_spots(
 ):
     authorized_count = _authorized_count(session, event_year, vendor_id)
     spots = _locked_spots(session, event_year, spot_ids)
+    vendor = session.get(VendorApplication, vendor_id)
+    check_fit(vendor, spots)
     now = _now(session)
     if deadline is not None and now >= deadline:
         raise BookingError("selection_expired")
@@ -244,6 +291,8 @@ def hold_spots(
     )
     if len(assigned) + len(held) + len(spots) > authorized_count:
         raise BookingError("quantity_exceeded")
+    if uses_footprint(vendor) and (held or len(assigned) + len(spots) != authorized_count):
+        raise BookingError("full_frontage_required")
     _require_adjacent(session, event_year, assigned | held | set(spot_ids))
     existing_assignments = set(
         session.scalars(
@@ -314,6 +363,8 @@ def confirm_spots(
 ) -> None:
     authorized_count = _authorized_count(session, event_year, vendor_id)
     spots = _locked_spots(session, event_year, spot_ids)
+    vendor = session.get(VendorApplication, vendor_id)
+    check_fit(vendor, spots)
     now = _now(session)
     if deadline is not None and now >= deadline:
         raise BookingError("selection_expired")
@@ -349,6 +400,8 @@ def confirm_spots(
     assigned = _assigned_ids(session, event_year, vendor_id)
     if len(assigned) + len(new_allocations) > authorized_count:
         raise BookingError("quantity_exceeded")
+    if new_ids and uses_footprint(vendor) and len(assigned | new_ids) != authorized_count:
+        raise BookingError("full_frontage_required")
     if new_ids:
         _require_adjacent(session, event_year, assigned | new_ids)
     for allocation in new_allocations:

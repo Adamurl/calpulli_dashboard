@@ -85,6 +85,7 @@ def test_staff_assignment_and_year_scoped_layout(pg_session, database_url, staff
                 event_year=2027,
                 source="form_csv",
                 source_key=str(vendor_id),
+                category="FOOD",
                 responses={"decision": {"status": "accepted"}},
             ),
             VendorApplication(
