@@ -1,9 +1,9 @@
-.outreach-page label {
+.outreach-page label:not(:where(.bulk-recipients .search-field)) {
   display: grid;
   gap: 8px;
   font-weight: 500;
 }
-.outreach-page input:not([type="checkbox"]),
+.outreach-page input:not([type="checkbox"], :where(.bulk-recipients input)),
 .outreach-page select {
   border: 1px solid var(--border, #ddd);
   border-radius: 8px;

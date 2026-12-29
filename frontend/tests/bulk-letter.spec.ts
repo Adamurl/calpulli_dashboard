@@ -154,6 +154,48 @@ async function setup(page: Page, key = "booth_reminder") {
   return controls;
 }
 
+for (const width of [390, 1440]) {
+  test(`bulk review shows placeholders until recipients load at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await setup(page);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/bulk-preview?*", async (route) => {
+      await pending;
+      await route.fallback();
+    });
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    try {
+      await expect(
+        dialog.locator(".bulk-recipients .skeleton").first(),
+      ).toBeVisible();
+      await expect(
+        dialog.locator(".bulk-email .skeleton").first(),
+      ).toBeVisible();
+      await expect(dialog.getByRole("searchbox")).toBeDisabled();
+      await expect(
+        dialog.getByRole("button", { name: "Confirm send", exact: true }),
+      ).toBeDisabled();
+      await expect(dialog.getByText("No matching recipients")).toHaveCount(0);
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+    } finally {
+      release();
+    }
+    await expect(dialog.getByRole("searchbox")).toBeEnabled();
+    await expect(dialog.locator(".skeleton")).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: "Confirm send to all 78" }),
+    ).toBeDisabled();
+  });
+}
+
 test("staff scroll the full batch, preview any email, cancel or confirm once and open progress", async ({
   page,
 }) => {
@@ -161,20 +203,48 @@ test("staff scroll the full batch, preview any email, cancel or confirm once and
   const send = page.getByRole("button", { name: "Send", exact: true });
   await send.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("First group · 78 recipients")).toBeVisible();
-  const list = dialog.getByRole("group", { name: "Recipients" });
+  await expect(dialog.getByText("First group · 78 recipients")).toHaveCount(0);
+  const list = dialog.getByRole("table", { name: "Recipients" });
+  await expect(list.getByRole("columnheader")).toHaveText([
+    "Vendor name",
+    "Email",
+  ]);
   expect(
-    await list.evaluate((el) => el.scrollHeight > el.clientHeight),
+    await list.evaluate(
+      (el) => el.parentElement!.scrollHeight > el.parentElement!.clientHeight,
+    ),
   ).toBeTruthy();
-  await list.getByRole("button").last().click();
+  const search = dialog.getByRole("searchbox", { name: "Search recipients" });
+  const bar = dialog.locator(".table-filter-bar");
+  await expect(bar.getByRole("button")).toHaveCount(0);
+  await expect(bar).toHaveCSS("height", "35px");
+  await expect(search).toHaveCSS("border-top-width", "0px");
+  await search.fill("no matches");
+  await expect(list.getByText("No matching recipients")).toBeVisible();
+  await search.fill("VENDOR 23");
+  await expect(list.getByRole("button")).toHaveText("Vendor 23");
+  await search.fill("vendor77@EXAMPLE");
+  await expect(list.getByRole("button")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await search.clear();
+  await list.getByText("vendor77@example.org").click();
+  await expect(list.getByRole("row").last()).toHaveAttribute(
+    "data-state",
+    "selected",
+  );
   await expect(dialog.getByText("Welcome to the festival, 77.")).toBeVisible();
   await expect(dialog.getByText("Guide.pdf")).toBeVisible();
   await expect(dialog.getByText("Pricing.pdf")).toBeVisible();
-  const confirm = dialog.getByRole("button", { name: "Confirm send to 78" });
+  const confirm = dialog.getByRole("button", {
+    name: "Confirm send to all 78",
+  });
   await expect(confirm).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(controls.requests).toHaveLength(0);
   await send.click();
+  await search.fill("vendor23@");
   await dialog.getByRole("checkbox").check();
   await confirm.click();
   await expect(dialog).toHaveAccessibleName("Bulk sending has started");
@@ -231,7 +301,9 @@ test("mobile invitation requires saved changes, eligible recipients and a fresh 
   controls.reject = true;
   await send.click();
   await dialog.getByRole("checkbox").check();
-  const confirm = dialog.getByRole("button", { name: "Confirm send to 78" });
+  const confirm = dialog.getByRole("button", {
+    name: "Confirm send to all 78",
+  });
   await confirm.click();
   await expect(dialog.getByRole("alert")).toContainText(
     "Check bulk send history",

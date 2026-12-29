@@ -1,9 +1,22 @@
+import { Search } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 import { ApiError, apiFetch } from "../../shared/api/apiClient";
+import { Skeleton } from "../../shared/components/Skeleton";
 import { Modal } from "../../shared/components/WorkspacePrimitives";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../../shared/table/table";
 import { vendorDraftSchema } from "../vendors/components/VendorEmailBranding";
-import { VendorEmailPreview } from "../vendors/components/VendorEmailPreview";
+import {
+  VendorEmailPreview,
+  VendorPreviewSkeleton,
+} from "../vendors/components/VendorEmailPreview";
 import { useVendorResource } from "../vendors/hooks/useVendorResource";
 import { BatchProgress } from "./BatchProgress";
 import type { OutreachTemplate } from "./templates";
@@ -51,12 +64,21 @@ export function BulkSendDialog({
     previewSchema,
   );
   const [approval, setApproval] = useState<Approval>({ stage: "review" });
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState<string>();
+  const [query, setQuery] = useState("");
   const [checked, setChecked] = useState(false);
   const [requestId] = useState(() => crypto.randomUUID());
+  const loading = state.kind === "loading";
   const preview = state.kind === "ready" ? state.data : undefined;
   const count = preview?.recipients.length ?? 0;
-  const recipient = preview?.recipients[selected];
+  const search = query.trim().toLowerCase();
+  const matches =
+    preview?.recipients.filter(
+      ({ name, email }) =>
+        name.toLowerCase().includes(search) ||
+        email.toLowerCase().includes(search),
+    ) ?? [];
+  const recipient = matches.find((row) => row.id === selected) ?? matches[0];
   const busy = approval.stage === "submitting";
   function reviewProblem() {
     if (approval.stage === "blocked") return approval.message;
@@ -119,10 +141,13 @@ export function BulkSendDialog({
           <BatchProgress id={job.id} />
         </div>
         <div className="modal-footer">
-          <button className="button" onClick={close}>
+          <button className="button vendor-email-action" onClick={close}>
             Close
           </button>
-          <button className="button primary" onClick={() => openBatch(job.id)}>
+          <button
+            className="button primary vendor-email-action"
+            onClick={() => openBatch(job.id)}
+          >
             View sending progress
           </button>
         </div>
@@ -132,36 +157,87 @@ export function BulkSendDialog({
   return (
     <Modal wide title="Review bulk email" close={close} busy={busy}>
       <div className="bulk-review">
-        {state.kind === "loading" && <p role="status">Loading recipients…</p>}
-        {preview && recipient && (
-          <>
-            <div className="bulk-summary">
-              <strong>
-                {segment.name} · {count}{" "}
-                {count === 1 ? "recipient" : "recipients"}
-              </strong>
-              <span>
-                Select a name to preview their email. Everyone listed will
-                receive a separate message.
-              </span>
-            </div>
-            <div className="bulk-columns">
-              <div
-                role="group"
-                aria-label="Recipients"
-                className="bulk-recipients"
-              >
-                {preview.recipients.map((item, index) => (
-                  <button
-                    key={item.id}
-                    aria-pressed={selected === index}
-                    onClick={() => setSelected(index)}
-                  >
-                    <strong>{item.name}</strong>
-                    <span>{item.email}</span>
-                  </button>
-                ))}
+        {loading && (
+          <span className="sr-only" role="status">
+            Loading recipients and email preview…
+          </span>
+        )}
+        {(loading || (preview && count > 0)) && (
+          <div className="bulk-columns" aria-busy={loading}>
+            <div className="workspace-table bulk-recipients">
+              <div className="table-tools table-filter-bar">
+                <label className="search-field">
+                  <Search size={15} aria-hidden />
+                  <input
+                    type="search"
+                    disabled={loading}
+                    aria-label="Search recipients"
+                    placeholder="Search vendors or emails"
+                    maxLength={200}
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </label>
               </div>
+              <Table aria-label="Recipients">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">Vendor name</TableHead>
+                    <TableHead scope="col">Email</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {loading &&
+                    Array.from({ length: 14 }, (_, index) => (
+                      <TableRow
+                        key={index}
+                        aria-hidden="true"
+                        className="skeleton-row"
+                      >
+                        <TableCell>
+                          <Skeleton className="skeleton-cell" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="skeleton-cell" />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  {matches.map((item) => (
+                    <TableRow
+                      key={item.id}
+                      className="request-row"
+                      data-state={
+                        recipient?.id === item.id ? "selected" : undefined
+                      }
+                      onClick={() => setSelected(item.id)}
+                    >
+                      <TableCell>
+                        <button
+                          className="table-link"
+                          aria-pressed={recipient?.id === item.id}
+                        >
+                          {item.name}
+                        </button>
+                      </TableCell>
+                      <TableCell>{item.email}</TableCell>
+                    </TableRow>
+                  ))}
+                  {!loading && !matches.length && (
+                    <TableRow>
+                      <TableCell colSpan={2} role="status">
+                        No matching recipients
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+            {loading && (
+              <div className="bulk-email">
+                <VendorPreviewSkeleton showTitle={false} />
+              </div>
+            )}
+            {preview && recipient && (
               <div
                 key={recipient.id}
                 className="bulk-email"
@@ -186,8 +262,14 @@ export function BulkSendDialog({
                   files={problem ? [] : template.attachments}
                 />
               </div>
-            </div>
-          </>
+            )}
+          </div>
+        )}
+        {loading && (
+          <div className="letter-review-check" aria-hidden="true">
+            <Skeleton className="skeleton-checkbox" />
+            <Skeleton style={{ width: "min(80%, 420px)", height: 14 }} />
+          </div>
         )}
         {problem ? (
           <p role="alert">{problem}</p>
@@ -210,15 +292,23 @@ export function BulkSendDialog({
         )}
       </div>
       <div className="modal-footer">
-        <button className="button" disabled={busy} onClick={close}>
+        <button
+          className="button vendor-email-action"
+          disabled={busy}
+          onClick={close}
+        >
           Cancel
         </button>
         <button
-          className="button primary"
+          className="button primary vendor-email-action"
           disabled={!checked || busy || !!problem || !recipient}
           onClick={() => void confirm()}
         >
-          {busy ? "Starting…" : `Confirm send to ${count}`}
+          {busy
+            ? "Starting…"
+            : !count
+              ? "Confirm send"
+              : `Confirm send to all ${count}`}
         </button>
       </div>
     </Modal>

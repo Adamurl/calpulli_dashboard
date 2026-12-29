@@ -61,16 +61,22 @@ export function VendorEmailPreview({
   );
 }
 
-export function VendorPreviewSkeleton() {
+export function VendorPreviewSkeleton({
+  showTitle = true,
+}: {
+  showTitle?: boolean;
+}) {
   return (
     <div className="vendor-access-skeleton" aria-busy="true">
-      <Skeleton
-        className="vendor-preview-title"
-        style={{ width: 100, height: 16 }}
-      />
+      {showTitle && (
+        <Skeleton
+          className="vendor-preview-title"
+          style={{ width: 100, height: 16 }}
+        />
+      )}
       <div className="vendor-selection-preview">
-        {[175, 245, 95, 415, 155, 500, 175].map((width) => (
-          <Skeleton key={width} style={{ width }} />
+        {[175, 245, 95, 415, 155, 500, 175].map((width, index) => (
+          <Skeleton key={index} style={{ width }} />
         ))}
         <Skeleton className="vendor-access-logo-placeholder" />
         <Skeleton style={{ width: 225 }} />

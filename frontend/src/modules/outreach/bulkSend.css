@@ -1,11 +1,12 @@
 .outreach-sidebar .bulk-send-button {
   width: 100%;
+  border-radius: 999px;
   min-height: 42px;
   font-size: 14px;
   gap: 8px;
 }
 .modal.wide:has(.bulk-review) {
-  width: min(960px, calc(100vw - 24px));
+  width: min(1240px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
 }
 .bulk-review,
@@ -20,53 +21,42 @@
 .bulk-notice p {
   margin: 0;
 }
-.bulk-summary {
-  display: grid;
-  gap: 3px;
-  overflow-wrap: anywhere;
-}
-.bulk-summary span,
-.bulk-recipients span {
-  color: #666;
-  font-size: 12px;
-}
 .bulk-columns {
   display: grid;
-  grid-template-columns: minmax(200px, 30%) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+  gap: 20px;
   min-width: 0;
+  --preview-height: min(580px, calc(100dvh - 230px));
 }
-.bulk-recipients,
+.bulk-recipients .table-scroll,
 .bulk-email {
   overflow: auto;
-  max-height: min(510px, calc(100dvh - 310px));
   overscroll-behavior: contain;
 }
-.bulk-recipients {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  align-self: start;
+.bulk-email {
+  max-height: var(--preview-height);
 }
-.bulk-recipients button {
-  width: 100%;
-  display: grid;
-  gap: 2px;
-  padding: 11px 14px;
-  text-align: left;
-  background: white;
-  border: none;
+.bulk-recipients.workspace-table .table-scroll {
+  max-height: calc(var(--preview-height) - 50px);
+}
+.bulk-recipients .table-filter-bar {
+  min-height: 35px;
+  line-height: normal;
+}
+.bulk-recipients table {
+  table-layout: fixed;
+  white-space: normal;
   overflow-wrap: anywhere;
-  outline-offset: -3px;
 }
-.bulk-recipients button + button {
-  border-top: 1px solid var(--line);
+.bulk-recipients th:first-child {
+  width: 42%;
 }
-.bulk-recipients button:hover {
-  background: #fafafa;
+.bulk-recipients .table-link {
+  text-align: left;
+  overflow-wrap: anywhere;
 }
-.bulk-recipients button[aria-pressed="true"] {
-  background: #f1f1f1;
-  box-shadow: inset 3px 0 #171717;
+.bulk-recipients tr[data-state="selected"] {
+  background: #eeeeef;
 }
 .bulk-review [role="alert"] {
   color: #a21e1e;
@@ -77,13 +67,13 @@
   gap: 9px;
   align-items: center;
 }
-@media (max-width: 650px) {
+@media (max-width: 800px) {
   .bulk-columns {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
-  .bulk-recipients {
-    max-height: 16dvh;
+  .bulk-recipients.workspace-table .table-scroll {
+    max-height: 20dvh;
   }
   .bulk-email {
     max-height: 32dvh;
@@ -91,7 +81,7 @@
 }
 @media (max-height: 550px) {
   .bulk-email,
-  .bulk-recipients {
+  .bulk-recipients.workspace-table .table-scroll {
     max-height: 180px;
   }
 }

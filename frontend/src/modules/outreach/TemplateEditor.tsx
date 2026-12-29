@@ -143,7 +143,7 @@ export function TemplateEditor({
       {letterAudiences.has(template.id) && (
         <button
           disabled={saving || reading}
-          className="button primary"
+          className="button"
           aria-label="Preview email"
           onClick={() => setPreviewOpen(true)}
         >
