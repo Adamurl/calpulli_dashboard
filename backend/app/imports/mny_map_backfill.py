@@ -53,9 +53,8 @@ def backfill(session: Session) -> int:
                 and int(label)
                 in (
                     *range(1, 12),
-                    *range(23, 47),
+                    *range(23, 43),
                     *range(49, 96),
-                    *range(102, 114),
                     *range(174, 177),
                 ),
             )

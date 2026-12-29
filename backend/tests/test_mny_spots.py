@@ -31,6 +31,11 @@ def test_map_backfill_preserves_2026_and_creates_free_2027_inventory(pg_session)
     assert backfill(pg_session) == len(layout)
     assert pg_session.get(Spot, (2026, layout[0]["label"])).status == "reserved"
     assert pg_session.get(Spot, (2027, layout[0]["label"])).status == "free"
+    for number in (*range(43, 49), *range(102, 114)):
+        spot = pg_session.get(Spot, (2027, str(number)))
+        assert spot.status == "free" and not spot.rear_extension_allowed
+    for number in (38, 39, 42, 49):
+        assert pg_session.get(Spot, (2027, str(number))).rear_extension_allowed
     assert pg_session.get(SpotPosition, (2026, layout[0]["label"])).left == layout[0]["left"]
     assert pg_session.get(SpotPosition, (2027, layout[0]["label"])).left == layout[0]["left"]
     with pytest.raises(ValueError, match="already exists"):

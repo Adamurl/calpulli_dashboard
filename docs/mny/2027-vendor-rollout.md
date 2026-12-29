@@ -49,7 +49,7 @@ Frontage faces the public aisle. Each 10 feet of frontage consumes one numbered 
 | 30 × 10 | 3 | 0 |
 | 30 × 20 | 3 | 3 |
 
-Front-only numbers are 12–22, 47–48, 96–101 and 114–173. A front-only number can still be free. Of 176 numbered locations, 79 are front-only and 97 allow rear space. This count does not account for neighboring claims, shared rear space or physical clearance on event day.
+Front-only numbers are 12–22, 43–48 and 96–173, including both six-spot groups at 102–107 and 108–113. A front-only number can still be free. Of 176 numbered locations, 95 are front-only and 81 allow rear space. This count does not account for neighboring claims, shared rear space or physical clearance on event day.
 
 For the settled $950 purchase, the system requires 20 feet facing the aisle and 10 feet of depth. Keep the original application text. Verify mismatches before entering a payment. Other layouts require staff authorization. Partial, missing, waived, overpaid or contradictory totals need review. Only a positive, exactly settled invoice releases selection. Pricing and deadline priority remain staff decisions. The public guide explains the December 31, 2026 priority deadline. Verify the payment date separately.
 
