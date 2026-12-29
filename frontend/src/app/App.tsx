@@ -41,6 +41,7 @@ import {
   pages,
   mexicaNewYearPages,
   pagePath,
+  canonicalOutreachPath,
   outreachDetailPath,
   pageFromLocation,
   detailFromLocation,
@@ -227,10 +228,11 @@ function WorkspaceApp({ bookingPreview }: { bookingPreview: boolean }) {
         next === "Vendors"
           ? (vendorFromLocation() ?? defaultVendorRoute)
           : null;
-      const outreachDestination =
+      const outreachDestination = canonicalOutreachPath(
         location.pathname === "/login"
           ? (new URLSearchParams(location.search).get("next") ?? "")
-          : location.pathname;
+          : location.pathname,
+      );
       const jobId = new URLSearchParams(location.search).get("job");
       const jobQuery =
         jobId &&

@@ -40,6 +40,8 @@ Dependencies include [Gmail provider](email/gmail-provider.md), [OAuth](email/gm
 
 ## B04 Outreach operations and attachments
 
+The three vendor letters support [bulk review and progress](mny/outreach-operations.md#approve-and-process-a-batch). Migration 0029 and the private PDF copies are verified on Supabase. Live Gmail acceptance, mailbox reconciliation and unattended worker operation remain open.
+
 Status: custom-recipient backend tests, Gmail Settings connection, and email loading improvements done locally. Vendor template attachments and the [document library](mny/outreach-operations.md#reuse-a-document) are implemented. Migration 0025, private storage in `document_library/vendors/` and local key configuration are in place. Hosted configuration and live acceptance remain open.
 
 Shared templates, explicit saves, revisions, restricted rendering, controlled tests, durable approved jobs, bounded retries, uncertain outcomes, and vendor milestones are implemented. The December 4 request adds explicit production test sends to a staff-chosen single address while global test mode continues blocking bulk jobs. See [production testing](email/production-testing.md). The December 6 request adds a [Settings connection button](settings/README.md) with accurate live/demo states and skeletons for template lists, editor loading, recipients, and preview rendering. Local checks passed 569 backend and 46 browser tests. Deployment and real Google consent remain separate operations. Do not rerun the retired implementation prompt as new work.
@@ -125,6 +127,14 @@ Dependencies: B07.2 and Alembic revision 0023. The configured Supabase database 
 ### B07.4 Approve the 2027 vendor rollout
 
 Status: needs supervisor decision. Confirm the offered nonfood layouts, pricing by frontage and depth, rear canopy charges, legacy 10 × 15 and 10 × 30 requests, concessions, refunds and charge corrections. Define proof of payment, cutoff time, handling of late replies, conflicting claims, relocation priority and wave order. Confirm whether all payments after December 31, 2026 require regular selection, including returning vendors. Verify receipt dates and exceptions before automating this rule. Acceptance requires a reconciled staff ledger, resolution of prior claims and open invitations, a physical check for overlapping rear clearances and accessible aisles, and agreement across the form, guide and drafts. Depends on B04, B07 and B08. See the [rollout sequence](mny/2027-vendor-rollout.md).
+
+### B07.5 Clarify individual booth requests before payment
+
+Status: open. Help staff ask an accepted, unpaid vendor about unclear measurements or a change from last year without assuming intent. For example, a 20 × 10 request after a 10 × 10 booth could require a wider frontage or a rear extension.
+
+Acceptance: show the original request and verified prior dimensions separately in staff review. Let staff preview a question about width facing customers, depth, and any desired change. Handle missing or conflicting history without guessing. Keep prices, assignments and payments unchanged until confirmed. No automatic email.
+
+Depends on B07.4 and reliable vendor matching. See [vendor outreach](mny/2027-vendor-rollout.md).
 
 ## B08 Event workspace and map
 

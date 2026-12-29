@@ -1,19 +1,22 @@
 import hashlib
 import json
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import BigInteger, Row, Text, func, or_, select
+from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, defer
 
 from app.core.security import require_staff_access
 from app.db.session import get_session
+from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach import candidates, capabilities, read_records
-from app.modules.mny.outreach_job_models import OutreachDelivery, OutreachJob
+from app.modules.mny.outreach_job_models import OutreachDelivery, OutreachJob, VendorEvent
 from app.modules.mny.outreach_rendering import render_template
 from app.modules.mny.outreach_template_models import OutreachTemplate
 from app.modules.mny.vendor_events import add_vendor_event
@@ -45,7 +48,7 @@ class JobApproval(BaseModel):
 
 class JobRead(BaseModel):
     id: UUID
-    template_id: UUID
+    template_id: UUID | None
     template_revision: int
     event_year: int
     approved_by: UUID
@@ -66,10 +69,59 @@ class DeliveryRead(BaseModel):
     updated_at: datetime
 
 
-def advisory_lock(session: Session, identity: str) -> None:
+class JobSummary(JobRead):
+    template_name: str
+    last_sent_at: datetime | None
+
+
+class JobTotals(BaseModel):
+    recipients: int
+    sent: int
+    failed: int
+    uncertain: int
+    pending: int
+
+
+class JobPage(BaseModel):
+    items: list[JobSummary]
+    total: int
+    totals: JobTotals
+    has_pending: bool
+
+
+class DeliveryHistory(DeliveryRead):
+    recipient: str
+    vendor_name: str
+    message_id: str
+    subject: str | None
+    body_text: str | None
+
+
+class JobHistory(BaseModel):
+    job: JobSummary
+    items: list[DeliveryHistory]
+
+
+def lock_key(identity: str) -> int:
     digest = hashlib.sha256(identity.encode()).digest()
-    lock_key = int.from_bytes(digest[:8], byteorder="big", signed=True)
-    session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+    return int.from_bytes(digest[:8], byteorder="big", signed=True)
+
+
+def advisory_lock(session: Session, identity: str) -> None:
+    session.execute(select(func.pg_advisory_xact_lock(lock_key(identity))))
+
+
+def campaign_locks(session: Session, event_year: int, emails: list[str]) -> None:
+    # Acquire in the same email order as single sends and other batches, in one round trip.
+    keys = [lock_key(f"mny-outreach:{event_year}:{email}") for email in sorted(emails)]
+    ordered = (
+        func.unnest(array(keys, type_=BigInteger))
+        .table_valued("key", with_ordinality="position")
+        .render_derived()
+    )
+    session.execute(
+        select(func.pg_advisory_xact_lock(ordered.c.key)).order_by(ordered.c.position)
+    ).all()
 
 
 def campaign_lock(session: Session, event_year: int, email: str) -> None:
@@ -77,21 +129,24 @@ def campaign_lock(session: Session, event_year: int, email: str) -> None:
 
 
 def job_read(session: Session, job: OutreachJob) -> JobRead:
-    counts: dict[DeliveryState, int] = {
-        "queued": 0,
-        "claimed": 0,
-        "sent": 0,
-        "failed": 0,
-        "uncertain": 0,
-    }
-    for state, count in session.execute(
+    counts = session.execute(
         select(OutreachDelivery.status, func.count())
         .where(OutreachDelivery.job_id == job.id)
         .group_by(OutreachDelivery.status)
-    ):
-        counts[state] = count
+    )
+    return summarize(job, Counter(dict(counts.all())))
+
+
+def summarize(job: OutreachJob | Row, totals: Counter[DeliveryState]) -> JobRead:
+    counts: dict[DeliveryState, int] = {
+        "queued": totals["queued"],
+        "claimed": totals["claimed"],
+        "sent": totals["sent"],
+        "failed": totals["failed"],
+        "uncertain": totals["uncertain"],
+    }
     status = "complete"
-    if counts["failed"] or counts["uncertain"]:
+    if counts["failed"] or counts["uncertain"] or sum(counts.values()) != job.intended_count:
         status = "needs_attention"
     elif counts["claimed"]:
         status = "running"
@@ -145,8 +200,7 @@ def approve_job(session: Session, payload: JobApproval, actor_id: UUID) -> Outre
     if any(vendor_id not in ready for vendor_id in payload.vendor_ids):
         raise HTTPException(409, "The vendor selection changed. Review eligible recipients")
     emails = sorted(ready[vendor_id].email for vendor_id in payload.vendor_ids)
-    for email in emails:
-        campaign_lock(session, payload.event_year, email)
+    campaign_locks(session, payload.event_year, emails)
     records = read_records(session, payload.event_year)
     ready = {
         item.id: item for item in candidates(records, payload.event_year) if item.status == "ready"
@@ -159,6 +213,7 @@ def approve_job(session: Session, payload: JobApproval, actor_id: UUID) -> Outre
         select(OutreachDelivery.id)
         .where(
             OutreachDelivery.event_year == payload.event_year,
+            OutreachDelivery.campaign_key == "application_invitation",
             OutreachDelivery.normalized_email.in_(emails),
         )
         .limit(1)
@@ -186,6 +241,7 @@ def approve_job(session: Session, payload: JobApproval, actor_id: UUID) -> Outre
         approval_fingerprint=fingerprint,
         template_id=template.id,
         template_revision=template.revision,
+        template_name=template.name,
         event_year=payload.event_year,
         subject=template.subject,
         body_html=template.body_html,
@@ -243,10 +299,10 @@ def create_job(payload: JobApproval, request: Request, session: Db) -> JobRead:
 
 
 @jobs_router.get("/{job_id}")
-def get_job(job_id: UUID, session: Db) -> JobRead:
+def get_job(job_id: UUID, request: Request, session: Db) -> JobRead:
     try:
         job = session.get(OutreachJob, job_id, options=[defer(OutreachJob.attachments)])
-        if job is None:
+        if job is None or job.approved_by != request.state.user_id:
             raise HTTPException(404, "Job not found")
         return job_read(session, job)
     except SQLAlchemyError:
@@ -256,12 +312,20 @@ def get_job(job_id: UUID, session: Db) -> JobRead:
 @jobs_router.get("/{job_id}/items")
 def list_job_items(
     job_id: UUID,
+    request: Request,
     session: Db,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100000)] = 0,
 ):
     try:
-        if session.scalar(select(OutreachJob.id).where(OutreachJob.id == job_id)) is None:
+        if (
+            session.scalar(
+                select(OutreachJob.id).where(
+                    OutreachJob.id == job_id, OutreachJob.approved_by == request.state.user_id
+                )
+            )
+            is None
+        ):
             raise HTTPException(404, "Job not found")
         total = session.scalar(
             select(func.count())
@@ -281,5 +345,179 @@ def list_job_items(
             "limit": limit,
             "offset": offset,
         }
+    except SQLAlchemyError:
+        raise HTTPException(503, "Database unavailable") from None
+
+
+template_name = func.coalesce(
+    OutreachJob.template_name, OutreachTemplate.name + " (current name)", OutreachJob.letter_key
+)
+
+
+def approved_jobs(actor_id: UUID):
+    return (
+        select(
+            OutreachJob.id,
+            OutreachJob.template_id,
+            OutreachJob.template_revision,
+            OutreachJob.event_year,
+            OutreachJob.approved_by,
+            OutreachJob.approved_at,
+            OutreachJob.intended_count,
+            template_name.label("template_name"),
+        )
+        .outerjoin(OutreachTemplate, OutreachTemplate.id == OutreachJob.template_id)
+        .where(OutreachJob.approved_by == actor_id)
+    )
+
+
+@jobs_router.get("")
+def list_jobs(
+    request: Request,
+    session: Db,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0, le=100000)] = 0,
+    q: Annotated[str | None, Query(max_length=200, pattern=r"^[^\x00]*$")] = None,
+    outcome: Literal["failed", "uncertain", "pending", "sent"] | None = None,
+    sort: Literal["approved_at", "last_sent_at", "template_name"] = "approved_at",
+    direction: Literal["asc", "desc"] = "desc",
+) -> JobPage:
+    states = ("sent", "failed", "uncertain", "queued", "claimed")
+    counts = {state: func.count().filter(OutreachDelivery.status == state) for state in states}
+    query = (
+        approved_jobs(request.state.user_id)
+        .outerjoin(OutreachDelivery, OutreachDelivery.job_id == OutreachJob.id)
+        .add_columns(
+            *(count.label(state) for state, count in counts.items()),
+            func.max(OutreachDelivery.updated_at)
+            .filter(OutreachDelivery.status == "sent")
+            .label("last_sent_at"),
+        )
+        .group_by(OutreachJob.id, OutreachTemplate.id)
+    )
+    if search := (q or "").strip():
+        query = query.where(
+            or_(
+                template_name.icontains(search, autoescape=True),
+                OutreachJob.event_year.cast(Text).contains(search, autoescape=True),
+            )
+        )
+    # Read totals and page from the same snapshot while the worker updates deliveries.
+    batches = query.cte("searched_batches")
+    cols = batches.c
+    pending = cols.queued + cols.claimed
+    matches = select(batches)
+    if outcome:
+        matches = matches.where(
+            {
+                "pending": pending > 0,
+                "sent": cols.sent == cols.intended_count,
+                "uncertain": cols.uncertain > 0,
+                "failed": cols.failed > 0,
+            }[outcome]
+        )
+
+    # A pending batch may enter the outcome filter on the next poll.
+    has_pending = select(batches.c.id).where(pending > 0).exists()
+    matches = matches.cte("matching_jobs")
+    cols = matches.c
+    totals = select(
+        func.count().label("total"),
+        has_pending.label("has_pending"),
+        func.sum(cols.intended_count).label("recipients"),
+        func.sum(cols.sent).label("total_sent"),
+        func.sum(cols.failed).label("total_failed"),
+        func.sum(cols.uncertain).label("total_uncertain"),
+        func.sum(cols.queued + cols.claimed).label("pending"),
+    ).subquery()
+    field = func.lower(cols.template_name) if sort == "template_name" else cols[sort]
+    order = field.asc() if direction == "asc" else field.desc()
+    ranked = select(
+        matches,
+        func.row_number().over(order_by=[order.nulls_last(), cols.id.desc()]).label("position"),
+    ).subquery()
+    try:
+        rows = session.execute(
+            select(totals, ranked)
+            .outerjoin_from(totals, ranked, ranked.c.position.between(offset + 1, offset + limit))
+            .order_by(ranked.c.position)
+        ).all()
+        totals_row = rows[0]
+        return JobPage(
+            total=totals_row.total,
+            has_pending=totals_row.has_pending,
+            totals=JobTotals(
+                recipients=totals_row.recipients or 0,
+                sent=totals_row.total_sent or 0,
+                failed=totals_row.total_failed or 0,
+                uncertain=totals_row.total_uncertain or 0,
+                pending=totals_row.pending or 0,
+            ),
+            items=[
+                JobSummary(
+                    **summarize(row, Counter({s: getattr(row, s) for s in states})).model_dump(),
+                    template_name=row.template_name,
+                    last_sent_at=row.last_sent_at,
+                )
+                for row in rows
+                if row.id is not None
+            ],
+        )
+    except SQLAlchemyError:
+        raise HTTPException(503, "Database unavailable") from None
+
+
+@jobs_router.get("/{job_id}/history")
+def job_history(job_id: UUID, request: Request, session: Db) -> JobHistory:
+    try:
+        job = session.execute(
+            approved_jobs(request.state.user_id).where(OutreachJob.id == job_id)
+        ).one_or_none()
+        if job is None or job.approved_by != request.state.user_id:
+            raise HTTPException(404, "Job not found")
+        deliveries = session.execute(
+            select(
+                OutreachDelivery,
+                VendorApplication.business_name,
+                VendorApplication.contact_name,
+                func.coalesce(OutreachDelivery.subject, VendorEvent.details["subject"].astext),
+                func.coalesce(OutreachDelivery.body_text, VendorEvent.details["body_text"].astext),
+            )
+            .join(VendorApplication, VendorApplication.id == OutreachDelivery.vendor_id)
+            .outerjoin(
+                VendorEvent,
+                (OutreachDelivery.status == "sent")
+                & (OutreachDelivery.body_text.is_(None))
+                & (VendorEvent.details["archived_at"].astext.is_(None))
+                & (VendorEvent.vendor_id == OutreachDelivery.vendor_id)
+                & (
+                    VendorEvent.dedupe_key == "delivery:" + OutreachDelivery.id.cast(Text) + ":sent"
+                ),
+            )
+            .where(OutreachDelivery.job_id == job.id)
+            .order_by(OutreachDelivery.normalized_email)
+        )
+        items = [
+            DeliveryHistory(
+                **DeliveryRead.model_validate(item).model_dump(),
+                recipient=item.normalized_email,
+                vendor_name=business or contact or item.normalized_email,
+                message_id=item.message_id,
+                subject=subject,
+                body_text=body,
+            )
+            for item, business, contact, subject, body in deliveries
+        ]
+        summary = summarize(job, Counter(item.status for item in items))
+        return JobHistory(
+            job=JobSummary(
+                **summary.model_dump(),
+                template_name=job.template_name,
+                last_sent_at=max(
+                    (item.updated_at for item in items if item.status == "sent"), default=None
+                ),
+            ),
+            items=items,
+        )
     except SQLAlchemyError:
         raise HTTPException(503, "Database unavailable") from None

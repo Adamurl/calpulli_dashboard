@@ -45,6 +45,8 @@ async function mockApi(
         ? {}
         : (request.postDataJSON() as Record<string, unknown>);
     if (request.method() !== "GET") writes.push({ path, body });
+    if (path === "/jobs")
+      return route.fulfill({ json: { items: [], total: 0 } });
     if (path === "/templates" && request.method() === "GET") {
       await route.fulfill(
         options.fail

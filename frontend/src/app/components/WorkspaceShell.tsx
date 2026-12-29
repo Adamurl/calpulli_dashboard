@@ -10,6 +10,7 @@ import {
   Home,
   Inbox,
   Mail,
+  Send,
   Users,
   LayoutTemplate,
   Sun,
@@ -66,6 +67,8 @@ const icons = {
 const outreachHeadings = {
   template: { title: "Vendor Outreach", icon: Mail },
   segments: { title: "Segments", icon: Users },
+  history: { title: "Bulk send history", icon: Send },
+  batch: { title: "Bulk send details", icon: Send },
 } satisfies Record<
   OutreachNavigation["section"],
   { title: string; icon: typeof Mail }

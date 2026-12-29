@@ -1,12 +1,16 @@
 """The 2027 letters use the same placement checks as the automatic segments."""
 
+import hashlib
+import json
 import re
 from collections import Counter
 from dataclasses import dataclass
 from html import escape
 from typing import get_args
+from uuid import UUID
 
 from fastapi import HTTPException
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -19,6 +23,7 @@ from app.modules.mny.outreach import normalized_email
 from app.modules.mny.outreach_rendering import TOKEN
 from app.modules.mny.segments import (
     business_key,
+    delivery_claims,
     invitation_candidates,
     letter_members,
     placement_review,
@@ -77,11 +82,57 @@ def render_letter(template: Template, info: LetterDetails, origin: str) -> tuple
     return subject, TOKEN.sub(substitute, template.body_html)
 
 
+class RecipientPreview(BaseModel):
+    id: UUID
+    name: str
+    email: str
+    subject: str
+    body_html: str
+
+
+def digest(value: object) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def preview_recipient(
+    template: Template, vendor: VendorApplication, details: LetterDetails, base: str
+) -> RecipientPreview:
+    subject, html = render_letter(template, details, base)
+    return RecipientPreview(
+        id=vendor.id,
+        name=vendor.business_name or vendor.contact_name or normalized_email(vendor),
+        email=normalized_email(vendor),
+        subject=subject,
+        body_html=html,
+    )
+
+
 def recipients(
-    session: Session, key: LetterKey, segment_id: str | None = None
+    session: Session,
+    key: LetterKey,
+    segment_id: str | None = None,
+    *,
+    delivery_id: UUID | None = None,
+) -> list[tuple[VendorApplication, LetterDetails]]:
+    return [
+        (vendor, details)
+        for vendor, details in _eligible(session, key, segment_id, delivery_id=delivery_id)
+        if not any(
+            entry.get("status") in {"sending", "uncertain"}
+            for entry in vendor.responses.get("individual_email_sends", {}).values()
+        )
+    ]
+
+
+def _eligible(
+    session: Session,
+    key: LetterKey,
+    segment_id: str | None = None,
+    *,
+    delivery_id: UUID | None = None,
 ) -> list[tuple[VendorApplication, LetterDetails]]:
     if key == "application_invitation":
-        candidates = invitation_candidates(session)
+        candidates = invitation_candidates(session, delivery_id=delivery_id)
         included = letter_members(session, "apply", segment_id, {v.id for v in candidates})
         return [
             (v, LetterDetails(v.contact_name or "", v.business_name or ""))
@@ -109,9 +160,15 @@ def recipients(
             )
         )
     )
+    claimed_ids, claimed = delivery_claims(session, key, delivery_id)
+    eligible.difference_update(claimed_ids)
     results = []
     for vendor, _ in records:
-        if vendor.id not in eligible or labels.get(vendor.id):
+        if (
+            vendor.id not in eligible
+            or labels.get(vendor.id)
+            or normalized_email(vendor) in claimed
+        ):
             continue
         if any(
             entry.get("template_key") == key and entry.get("status") != "failed"

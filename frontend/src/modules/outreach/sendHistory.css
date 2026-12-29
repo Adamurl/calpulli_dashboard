@@ -1,0 +1,134 @@
+.request-stats.send-stats {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.request-stats.send-stats:has(.period-menu) {
+  grid-template-columns: 160px repeat(5, minmax(0, 1fr));
+}
+.send-stats .period-menu {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-inline: 10px;
+}
+.send-history-link,
+.send-stats-error,
+.batch-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.send-stats-error,
+.batch-heading {
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+.batch-heading h2 {
+  font-size: 16px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.send-stats small,
+.send-history td small {
+  display: block;
+  font-size: 11px;
+}
+.send-history td small {
+  margin-top: 3px;
+}
+.send-history .batch-name {
+  width: auto;
+  min-width: 235px;
+  position: sticky;
+  left: 0;
+}
+.send-history td.batch-name {
+  background: white;
+}
+.send-history tr:hover td.batch-name {
+  background: #f5f5f5;
+}
+.send-history th.batch-name {
+  z-index: 2;
+}
+.send-history .table-link,
+.send-history .send-reason {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.send-history .send-reason {
+  min-width: 175px;
+}
+.send-history .batch-time {
+  width: 195px;
+}
+.send-history .batch-count {
+  width: 86px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.send-history .batch-count:last-child {
+  padding-right: 18px;
+}
+.send-history [data-outcome="sent"] {
+  color: #146440;
+}
+.send-history [data-outcome="failed"] {
+  color: #aa2925;
+}
+.send-history [data-outcome="uncertain"] {
+  color: #8c5107;
+}
+.send-history .table-filter-bar {
+  flex-wrap: wrap;
+}
+.send-history .search-field input {
+  width: 100%;
+  min-width: 0;
+}
+.send-message {
+  overflow-wrap: anywhere;
+  padding: 16px 20px;
+  line-height: 1.6;
+}
+.send-message hr {
+  margin: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 760px) {
+  .request-stats.send-stats,
+  .request-stats.send-stats:has(.period-menu) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .send-stats .period-menu {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  .send-history .batch-name {
+    min-width: min(170px, 44vw);
+    max-width: 44vw;
+    padding-inline: 10px;
+  }
+  .send-history .batch-name small {
+    white-space: normal;
+  }
+  .send-history .batch-count {
+    padding-inline: 8px;
+  }
+  .send-history .table-filter-bar:has(.column-settings-trigger) .search-field {
+    order: 1;
+    flex-basis: 100%;
+    padding-bottom: 5px;
+  }
+  .send-history .column-settings-trigger {
+    margin-left: auto;
+  }
+  .send-history .batch-time {
+    white-space: normal;
+    min-width: 115px;
+  }
+}

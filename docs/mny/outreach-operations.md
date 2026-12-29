@@ -1,6 +1,6 @@
 # Operate vendor outreach
 
-Shared templates and approved delivery jobs use the application's PostgreSQL database. Review the target and apply migrations through 0025 before running the updated API and worker. Downgrading 0025 discards attachment data and outreach signatures. Local verification does not authorize a shared database migration or email delivery.
+Shared templates and approved delivery jobs use the application's PostgreSQL database. Review the target and apply migrations through 0029 before running the updated API and worker. Revision 0029 separates duplicate checks by letter. Its downgrade stops if the database contains named letter batches. Downgrading 0028 discards saved template names and per-delivery message snapshots. Downgrading 0025 discards attachment data and outreach signatures. Local verification does not authorize a shared database migration or email delivery.
 
 Revision 0015 adds templates. Revision 0016 adds jobs, deliveries, and milestones. Both migrations are additive and leave existing vendor records and historical outreach claims intact. Downgrading to 0014 drops these four new tables and their contents. Revision 0014 itself is forward-only. Verify the new round trip between 0014 and head on a disposable `_test` database rather than downgrading the existing history to base.
 
@@ -21,7 +21,7 @@ Use **Add attachments** for PDFs, Office documents, text, CSV, PNG, JPEG, GIF, W
 
 Save stores files with the staff-only template in PostgreSQL. Each attachment contains `name`, `content_type` and `content_base64`. Lists omit file content. Use the detail endpoint to retrieve it. Remove a file and save to exclude it from future sends. Already approved jobs retain their own copy of the signature and files. One-time composer files go to the provider with the message and do not update the template.
 
-The editor has no campaign approval panel. Custom templates offer **Send test email** with an event year and sample vendor. Both draft and saved tests include files and the selected signature. A draft test transmits the files without saving the template.
+The three 2027 vendor letters offer [bulk review](#approve-and-process-a-batch). Custom templates offer **Send test email** with an event year and sample vendor. Both draft and saved tests include files and the selected signature. A draft test transmits the files without saving the template.
 
 ## Reuse a document
 
@@ -49,9 +49,13 @@ By default, `EMAIL_TEST_MODE=true` restricts test delivery to `EMAIL_TEST_RECIPI
 
 ## Approve and process a batch
 
-Review the saved template revision, event year, and selected eligible vendors before approval. Approval records the staff actor, time, template snapshot, recipient selection, and idempotency key. A later template save cannot change approved content. Approval accepts at most 100 vendors per job.
+For the three 2027 letters, save edits and select a segment. Choose **Send** above **Fields**. Scroll through the list and click a name to review that vendor’s personalized email, attachments and links. Clicking a name changes the preview only. Every listed address receives a separate message. To change the audience, cancel and edit the segment. Approval accepts 1 to 100 vendors. For a larger list, make smaller segments.
 
-Run the separately managed worker from `backend/` after the deployment and delivery target have been authorized.
+Check the review box and confirm the displayed count. **View sending progress** opens the approved batch. Keep the dashboard tab open and awake until the batch finishes. Closing the dialog leaves processing active. If the tab closes, the approving staff member can reopen the pending batch in **Bulk send history** to resume. Check history after a connection error before approving anything else.
+
+The server checks the saved revision, audience, addresses, rendered content, signature and files against the preview. An edit after approval cannot change the approved snapshot. Each delivery rechecks eligibility, including payment, applications, segment membership and address changes. A changed recipient or message stops that delivery. Review any failure in history. The same email can receive different letters as eligibility changes. Custom invitations and the invitation to apply share one duplicate check.
+
+For unattended processing or custom jobs, run the separately managed worker from `backend/` after the deployment and delivery target have been authorized.
 
 ```bash
 uv run python -m app.modules.mny.outreach_worker
@@ -68,6 +72,27 @@ Sending an invitation does not accept the vendor. Major stage, operational payme
 
 New successful individual, outreach, and spot selection email events store the recipient, subject, and plain-text message in the staff-only event history. Staff can open the saved message from its Activity entry. Spot selection snapshots omit the private access link. Older events that did not save content cannot display a message; consult the sending mailbox for those. Provider acceptance does not prove delivery to the recipient.
 
+## Check bulk sends
+
+Supabase PostgreSQL stores each approved batch in `mny_outreach_jobs` and one row per intended recipient in `mny_outreach_deliveries`. Approval saves these together before sending starts. Retries update the same recipient row with its current status, total attempts, latest message and any error code. The vendor timeline in `mny_vendor_events` records queued and final outcomes. It does not keep a separate message copy for each retry.
+
+Open **Vendor Outreach → Bulk send history** at `/mexica-new-year/outreach/bulk-send-history`. The template page summarizes your latest ten approved batches across event years. History covers every batch approved by your signed-in staff account. Single emails, tests and manual Gmail sends are outside these totals.
+
+Search by template name or event year. Filter by outcome and use **Columns** to change the sort order or hide columns. The totals include all recipients in matching batches across every page. **Last sent** shows the latest recorded Gmail acceptance in Pacific time. A dash means no send has been confirmed for that batch.
+
+Open a template row to see the whole batch. Choose **All except sent** to find every recipient without confirmed acceptance. Search by vendor or email and select the address to see the last attempt, subject, plain text, reason and Message-ID. The page checks for changes every ten seconds while sends are pending.
+
+For a read-only demonstration, open `/tests/bulk-send-preview.html` on the local Vite development server. The sample data stays in the browser. The production build excludes the preview.
+
+| Outcome | What to check |
+| --- | --- |
+| Sent | Gmail accepted the message. Inbox placement and later bounces are unknown. |
+| Pending | Queued or sending. Check the worker and provider configuration if progress stalls. |
+| Failed | No more automatic attempts. Review the reason and attempt count. Zero attempts means the worker stopped before sending. |
+| Uncertain | Check the sender’s mailbox using the recipient, time and Message-ID before considering a resend. |
+
+Revision 0028 records the template name at approval and saves the most recent rendered message when a worker claims delivery. A stored message alone does not prove that the worker reached Gmail. Earlier batches display the current template name and the approved revision. Older successful sends can use saved, unarchived activity records. Missing messages are never recreated from edited templates.
+
 ## API reference
 
 All routes below require verified allowlisted staff access. Pagination uses bounded `limit` and `offset` parameters. Template and event tables have RLS enabled and browser-role access revoked.
@@ -82,6 +107,9 @@ All routes below require verified allowlisted staff access. Pagination uses boun
 | POST | `/api/v1/mny/outreach/render` | Render an unsaved draft for a representative vendor without saving. |
 | POST | `/api/v1/mny/outreach/templates/{id}/test` | Render the specified saved revision and send a controlled test. |
 | POST | `/api/v1/mny/outreach/test` | Send an explicitly labeled unsaved test without persisting it. |
+| GET | `/api/v1/mny/outreach/jobs` | List the signed-in approver’s batches, newest approvals first. Search with `q` (up to 200 characters), filter by `outcome` (`sent` for all sent, or `failed`, `uncertain`, `pending` for any match), and sort by `approved_at`, `last_sent_at` or `template_name` with `direction=asc` or `desc`. Returns paginated items, total batches and recipient totals. `has_pending` includes pending batches matching the search before the outcome filter. |
+| POST | `/api/v1/mny/outreach/jobs/{id}/process` | Process at most one due delivery for a named letter batch owned by the signed-in approver. Returns `pending` and `processed`. |
+| GET | `/api/v1/mny/outreach/jobs/{id}/history` | Return one batch and up to 100 recipient outcomes with saved message text. Other approvers receive 404. |
 | POST | `/api/v1/mny/outreach/jobs` | Approve a saved revision and eligible vendor selection with an idempotency key. |
 | GET | `/api/v1/mny/outreach/jobs/{id}` | Read progress and counts for each delivery state. |
 | GET | `/api/v1/mny/outreach/jobs/{id}/items` | Read paginated per-vendor outcomes without message content. |

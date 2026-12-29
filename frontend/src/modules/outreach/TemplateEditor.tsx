@@ -11,6 +11,7 @@ import { signatureOption } from "../vendors/components/VendorEmailBranding";
 import { EmailBody } from "./EmailBody";
 import { letterAudiences } from "./outreachApi";
 import { TemplateSegments, useTemplateSegments } from "./TemplateSegments";
+import { BulkSendDialog } from "./BulkSendDialog";
 import { LetterPreview } from "./LetterPreview";
 import { TestEmailDialog } from "./TestEmailDialog";
 import { emailFields } from "./templates";
@@ -21,11 +22,13 @@ export function TemplateEditor({
   isNew,
   discardNew,
   headerTarget,
+  openBatch,
   previous,
   next,
   hasPrevious,
   hasNext,
 }: {
+  openBatch: (id: string) => void;
   headerTarget?: HTMLElement | null;
   isNew: boolean;
   discardNew: () => void;
@@ -47,6 +50,7 @@ export function TemplateEditor({
   }
   const [fieldSearch, setFieldSearch] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const signature = signatureOption(template.signature);
@@ -242,6 +246,20 @@ export function TemplateEditor({
           </section>
         </div>
         <aside className="client-sidebar outreach-sidebar">
+          {letterAudiences.has(template.id) && (
+            <button
+              className="button primary bulk-send-button"
+              disabled={saving || reading || dirty || !picker.selected}
+              title={
+                dirty
+                  ? "Save changes before sending"
+                  : "Review the selected segment before sending"
+              }
+              onClick={() => setBulkOpen(true)}
+            >
+              <Send size={16} aria-hidden /> Send
+            </button>
+          )}
           <section aria-label="Personalization fields">
             {template.workflow ? (
               <>
@@ -388,6 +406,14 @@ export function TemplateEditor({
           template={template}
           dirty={dirty}
           close={() => setPreviewOpen(false)}
+        />
+      )}
+      {bulkOpen && picker.selected && (
+        <BulkSendDialog
+          template={savedTemplate}
+          segment={picker.selected}
+          close={() => setBulkOpen(false)}
+          openBatch={openBatch}
         />
       )}
       {testOpen && (

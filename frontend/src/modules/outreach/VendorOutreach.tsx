@@ -5,7 +5,13 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search, Plus, Users } from "lucide-react";
-import { pagePaths } from "../../app/navigation";
+import { canonicalOutreachPath, pagePaths } from "../../app/navigation";
+import {
+  RecentSends,
+  SendHistory,
+  SendDetails,
+  initialHistoryView,
+} from "./SendHistory";
 import { VendorSegments } from "./VendorSegments";
 import {
   Table,
@@ -52,19 +58,24 @@ const templateSortOptions = [
 ] as const;
 
 const outreachPath = pagePaths.Outreach;
+const historyRoute = "bulk-send-history";
 export type OutreachNavigation = {
   back: () => void;
-  section: "template" | "segments";
+  section: "template" | "segments" | "history" | "batch";
 };
 
 function isSegmentRoute(id: string | null) {
   return id === "segments" || !!id?.startsWith("segments/");
 }
 
+function isSendRoute(id: string | null) {
+  return id === historyRoute || !!id?.startsWith(historyRoute + "/");
+}
+
 function templateFromLocation() {
-  const path = window.location.pathname;
+  const path = canonicalOutreachPath(window.location.pathname);
   const route = path.slice(outreachPath.length + 1);
-  if (isSegmentRoute(route)) return route;
+  if (isSegmentRoute(route) || isSendRoute(route)) return route;
   return (
     /^\/mexica-new-year\/outreach\/templates\/([^/]+)$/.exec(
       window.location.pathname,
@@ -90,6 +101,9 @@ export function VendorOutreach({
     useState<OutreachTemplate | null>(null);
   const [activeId, setActiveId] = useState<string | null>(templateFromLocation);
   const showingSegments = isSegmentRoute(activeId);
+  const showingHistory = isSendRoute(activeId);
+  const skipTemplates = showingSegments || showingHistory;
+  const [historyView, setHistoryView] = useState(initialHistoryView);
   const [selectedTemplates, setSelectedTemplates] = useState<Set<string>>(
     new Set(),
   );
@@ -100,7 +114,7 @@ export function VendorOutreach({
     return () => window.removeEventListener("popstate", sync);
   }, []);
   useEffect(() => {
-    if (showingSegments) return;
+    if (skipTemplates) return;
     const controller = new AbortController();
     setLoading(true);
     setLoadError("");
@@ -119,11 +133,11 @@ export function VendorOutreach({
       },
     );
     return () => controller.abort();
-  }, [retry, showingSegments]);
+  }, [retry, skipTemplates]);
   useEffect(() => {
     setDetail((current) => (current?.id === activeId ? current : null));
     setDetailError("");
-    if (!activeId || activeId === "new" || showingSegments) return;
+    if (!activeId || activeId === "new" || skipTemplates) return;
     const controller = new AbortController();
     fetchTemplate(activeId, controller.signal).then(
       (item) => {
@@ -134,13 +148,14 @@ export function VendorOutreach({
       },
     );
     return () => controller.abort();
-  }, [activeId, detailRetry, showingSegments]);
+  }, [activeId, detailRetry, skipTemplates]);
   const navigateToTemplate = useCallback((id: string | null) => {
-    const path = isSegmentRoute(id)
-      ? `${outreachPath}/${id}`
-      : id
-        ? `${outreachPath}/templates/${id}`
-        : outreachPath;
+    const path =
+      isSegmentRoute(id) || isSendRoute(id)
+        ? `${outreachPath}/${id}`
+        : id
+          ? `${outreachPath}/templates/${id}`
+          : outreachPath;
     if (
       window.location.pathname === `${outreachPath}/segments/new` &&
       id?.startsWith("segments/")
@@ -162,16 +177,26 @@ export function VendorOutreach({
     onEditorChange?.(
       activeId
         ? {
-            section: showingSegments ? "segments" : "template",
+            section: showingSegments
+              ? "segments"
+              : activeId === historyRoute
+                ? "history"
+                : showingHistory
+                  ? "batch"
+                  : "template",
             back: () =>
               openTemplate(
-                activeId.startsWith("segments/") ? "segments" : null,
+                activeId.startsWith("segments/")
+                  ? "segments"
+                  : activeId.startsWith(historyRoute + "/")
+                    ? historyRoute
+                    : null,
               ),
           }
         : null,
     );
     return () => onEditorChange?.(null);
-  }, [activeId, onEditorChange, openTemplate, showingSegments]);
+  }, [activeId, onEditorChange, openTemplate, showingSegments, showingHistory]);
   function newTemplate() {
     const item: OutreachTemplate = {
       id: "new",
@@ -236,6 +261,18 @@ export function VendorOutreach({
     }
     return saved;
   }
+  if (showingHistory) {
+    const jobId = activeId?.split("/")[1];
+    return jobId ? (
+      <SendDetails key={jobId} id={jobId} />
+    ) : (
+      <SendHistory
+        view={historyView}
+        setView={setHistoryView}
+        open={(id) => openTemplate(historyRoute + "/" + id)}
+      />
+    );
+  }
   if (showingSegments)
     return (
       <VendorSegments
@@ -247,6 +284,14 @@ export function VendorOutreach({
     );
   return (
     <div className={activeId ? "outreach-page" : "list-page outreach-page"}>
+      {!activeId && (
+        <RecentSends
+          open={() => {
+            setHistoryView(initialHistoryView);
+            openTemplate(historyRoute);
+          }}
+        />
+      )}
       {!activeId &&
         headerTarget &&
         createPortal(
@@ -269,6 +314,7 @@ export function VendorOutreach({
             <TemplateEditor
               key={active.id}
               template={active}
+              openBatch={(id) => openTemplate(historyRoute + "/" + id)}
               update={update}
               isNew={pendingTemplate?.id === active.id}
               discardNew={() => {

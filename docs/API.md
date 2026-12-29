@@ -165,11 +165,13 @@ Staff can edit the `payment` template under `/api/v1/mny/vendor-templates`. Its 
 
 Under staff-only `/api/v1/mny/vendor-templates/{key}`, the keys `booth_reminder`, `application_invitation` and `returning_spot` support these operations.
 
+- `GET /bulk-preview?segment_id=…` returns the eligible recipients with individual rendered messages, attachment names, signature, provider readiness, revision and review fingerprint. It sends nothing.
+- `POST /bulk-send` takes `segment_id`, `revision`, `fingerprint`, a UUID `idempotency_key` and `approved: true`. A changed preview returns 409. Approval queues up to 100 separate deliveries. Only the approving staff member can view the batch or advance it via `POST /api/v1/mny/outreach/jobs/{id}/process`. See [bulk operations](mny/outreach-operations.md#approve-and-process-a-batch).
 - `POST /sample` accepts an edited subject and HTML body and renders a fictional preview with local public links. No delivery or template write occurs.
 - `GET /recipients` returns eligible vendor IDs, years, names and email addresses for individual review.
 - `GET /draft?vendor_id=…&event_year=…` uses the saved template, attached files and configured public origin. Invitations use the 2026 source record and describe the 2027 celebration. The other two letters require a 2027 record.
 - `POST /api/v1/mny/vendors/{id}/email?event_year=…` rechecks the recipient, revision, rendered subject and body, payment and placement eligibility as applicable. Application invitations share the existing outreach campaign lock and history.
 
-Pass the chosen `segment_id` as a query parameter to `/recipients` and `/draft`, then in the JSON body of the individual email request. Omitting it uses the letter’s automatic audience. A custom list narrows that audience and preserves exclusions. A missing or out-of-scope list returns 404. An incompatible automatic list or a vendor who lost eligibility before delivery results in a conflict. The separate bulk campaign workflow does not use the template picker.
+Pass the chosen `segment_id` as a query parameter to `/recipients` and `/draft`, then in the JSON body of the individual email request. Omitting it uses the letter’s automatic audience. A custom list narrows that audience and preserves exclusions. A missing or out-of-scope list returns 404. An incompatible automatic list or a vendor who lost eligibility before delivery results in a conflict. Named letter batches require an explicit segment. Custom outreach campaigns use a separate approval route.
 
 See the [staff walkthrough](mny/2027-vendor-rollout.md#reviewing-the-three-letters) for the review and delivery sequence.

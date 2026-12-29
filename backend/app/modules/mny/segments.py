@@ -256,15 +256,26 @@ def placement_review(
     return records, labels, members
 
 
-def invitation_candidates(session: Session) -> list[VendorApplication]:
+def delivery_claims(
+    session: Session, campaign: str, delivery_id: UUID | None
+) -> tuple[set[UUID], set[str]]:
+    rows = session.execute(
+        select(OutreachDelivery.vendor_id, OutreachDelivery.normalized_email).where(
+            OutreachDelivery.event_year == 2027,
+            OutreachDelivery.campaign_key == campaign,
+            OutreachDelivery.id != delivery_id,
+        )
+    ).all()
+    return {row.vendor_id for row in rows}, {row.normalized_email for row in rows}
+
+
+def invitation_candidates(
+    session: Session, *, delivery_id: UUID | None = None
+) -> list[VendorApplication]:
     records = [
         v for v in read_records(session, 2027) if v.responses.get("test_fixture") is not True
     ]
-    claimed = set(
-        session.scalars(
-            select(OutreachDelivery.normalized_email).where(OutreachDelivery.event_year == 2027)
-        )
-    )
+    claimed_ids, claimed = delivery_claims(session, "application_invitation", delivery_id)
     accepted = set(
         session.scalars(
             select(VendorApplication.id).where(
@@ -281,6 +292,7 @@ def invitation_candidates(session: Session) -> list[VendorApplication]:
     for candidate in candidates(records, 2027):
         if (
             candidate.id not in accepted
+            or candidate.id in claimed_ids
             or candidate.email in claimed
             or candidate.status != "ready"
         ):

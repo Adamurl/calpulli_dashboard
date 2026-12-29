@@ -160,7 +160,9 @@ def test_batch_of_100_resumes_and_reports_each_delivery(job_setup, staff_auth):
         assert len({message.recipient_email for message in provider.messages}) == 100
 
 
-@pytest.mark.parametrize("path", ["", f"/{uuid4()}", f"/{uuid4()}/items"])
+@pytest.mark.parametrize(
+    "path", ["", "?limit=10", f"/{uuid4()}", f"/{uuid4()}/items", f"/{uuid4()}/history"]
+)
 def test_job_routes_require_staff(staff_auth, path):
     app = create_app(
         Settings(
@@ -488,3 +490,181 @@ def test_worker_sends_approved_signature_and_files_after_template_changes(job_se
     assert "<strong>Approved team</strong>" in message.body_html
     assert message.inline_logo is not None
     assert [item.model_dump() for item in message.attachments] == [PDF]
+
+
+@pytest.mark.integration
+def test_private_history_shows_mixed_results_and_saved_attempts(job_setup, staff_auth):
+    factory, settings, seed = job_setup
+    vendors = [seed() for _ in range(4)]
+    _, template, payload = vendors[0]
+    job_id = approve(
+        factory, payload.model_copy(update={"vendor_ids": [v.id for v, _, _ in vendors]})
+    )
+    provider = Provider([ProviderError("rejected", "Private provider error", False)])
+    start = datetime.now(UTC)
+    assert run_once(factory, provider, settings, now=start)
+    assert run_once(factory, provider, settings, now=start)
+    with factory() as session, session.begin():
+        claim = claim_delivery(session, start)
+        assert claim is not None
+        session.get(OutreachTemplate, template.id).name = "Renamed"
+        for vendor, _, _ in vendors:
+            session.get(VendorApplication, vendor.id).contact_name = "Changed"
+    assert run_once(
+        factory,
+        provider,
+        settings.model_copy(update={"email_test_mode": True}),
+        now=start + CLAIM_LIFETIME + timedelta(seconds=1),
+    )
+
+    _, _, second = seed()
+    newer = approve(factory, second)
+    _, _, other = seed()
+    with factory() as session, session.begin():
+        other_id = approve_job(session, other, uuid4()).id
+
+    config = Settings(_env_file=None, **(settings.model_dump() | staff_auth("staff-token")))
+    route = "/api/v1/mny/outreach/jobs"
+    with TestClient(create_app(config), headers=HEADERS) as client:
+        latest = client.get(f"{route}?limit=1").json()
+        assert latest["total"] == 2
+        assert latest["totals"] == {
+            "recipients": 5,
+            "sent": 1,
+            "failed": 1,
+            "uncertain": 1,
+            "pending": 2,
+        }
+        assert latest["items"][0]["last_sent_at"] is None
+        assert client.get(route, params={"outcome": "sent"}).json()["total"] == 0
+        assert client.get(route, params={"outcome": "pending"}).json()["total"] == 2
+        for outcome in ("failed", "uncertain"):
+            filtered = client.get(route, params={"outcome": outcome}).json()
+            assert filtered["total"] == 1
+            assert filtered["items"][0]["id"] == str(job_id)
+            assert filtered["totals"] == {
+                "recipients": 4,
+                "sent": 1,
+                "failed": 1,
+                "uncertain": 1,
+                "pending": 1,
+            }
+        assert [item["id"] for item in latest["items"]] == [str(newer)]
+        assert client.get(f"{route}/{other_id}/history").status_code == 404
+        page = client.get(f"{route}?limit=1&offset=1")
+        assert '"recipient"' not in page.text and "body_text" not in page.text
+        (summary,) = page.json()["items"]
+        assert summary["template_name"] == "Invitation"
+        assert summary["counts"] == {
+            "sent": 1,
+            "failed": 1,
+            "uncertain": 1,
+            "queued": 1,
+            "claimed": 0,
+        }
+        assert summary["status"] == "needs_attention"
+        response = client.get(f"{route}/{job_id}/history")
+        assert response.headers["cache-control"] == "private, no-store"
+        assert "Private provider error" not in response.text
+        assert response.json()["job"] == summary
+        items = {item["status"]: item for item in response.json()["items"]}
+        assert summary["last_sent_at"] == items["sent"]["updated_at"]
+        assert items["queued"]["subject"] is None
+        assert items["queued"]["body_text"] is None
+        assert items["failed"]["error_code"] == "provider_rejected"
+        assert items["uncertain"]["error_code"] == "claim_expired"
+        for status, message in zip(
+            ["failed", "sent", "uncertain"], [*provider.messages, claim.message], strict=True
+        ):
+            assert items[status]["message_id"] == message.message_id
+            assert items[status]["recipient"] == message.recipient_email
+            assert items[status]["subject"] == message.subject
+            assert items[status]["body_text"] == message.body_text
+            assert items[status]["vendor_name"] == "Fictional business"
+
+
+@pytest.mark.integration
+def test_history_falls_back_to_recorded_sent_event_for_legacy_job(job_setup, staff_auth):
+    factory, settings, seed = job_setup
+    _, _, payload = seed()
+    job_id = approve(factory, payload)
+    provider = Provider()
+    assert run_once(factory, provider, settings)
+    with factory() as session, session.begin():
+        session.get(OutreachJob, job_id).template_name = None
+        delivery = session.scalar(select(OutreachDelivery).where(OutreachDelivery.job_id == job_id))
+        delivery.subject = delivery.body_text = None
+    config = Settings(_env_file=None, **(settings.model_dump() | staff_auth("staff-token")))
+    with TestClient(create_app(config), headers=HEADERS) as client:
+        history = client.get(f"/api/v1/mny/outreach/jobs/{job_id}/history").json()
+        assert history["job"]["template_name"] == "Invitation (current name)"
+        assert history["items"][0]["subject"] == provider.messages[0].subject
+        assert history["items"][0]["body_text"] == provider.messages[0].body_text
+
+        with factory() as session, session.begin():
+            event = session.scalar(
+                select(VendorEvent).where(VendorEvent.dedupe_key == f"delivery:{delivery.id}:sent")
+            )
+            event.details = {**event.details, "archived_at": datetime.now(UTC).isoformat()}
+        archived = client.get(f"/api/v1/mny/outreach/jobs/{job_id}/history").json()
+        assert archived["items"][0]["body_text"] is None
+        assert archived["items"][0]["subject"] is None
+
+
+@pytest.mark.integration
+def test_history_search_sort_and_pagination_use_full_filtered_set(job_setup, staff_auth):
+    factory, settings, seed = job_setup
+    _, template, payload = seed()
+    vendor, _, _ = seed()
+    first = approve(
+        factory, payload.model_copy(update={"vendor_ids": [*payload.vendor_ids, vendor.id]})
+    )
+    provider = Provider()
+    start = datetime.now(UTC)
+    assert run_once(factory, provider, settings, now=start)
+    assert run_once(factory, provider, settings, now=start + timedelta(minutes=1))
+
+    _, _, payload = seed()
+    second = approve(factory, payload)
+    with factory() as session, session.begin():
+        session.get(OutreachJob, first).template_name = None
+        session.get(OutreachTemplate, template.id).name = "Autumn 50%_sale"
+        session.get(OutreachJob, second).template_name = "Winter 50xxsale"
+        delivery = session.scalar(select(OutreachDelivery).where(OutreachDelivery.job_id == second))
+        delivery.status = "claimed"
+
+    config = Settings(_env_file=None, **(settings.model_dump() | staff_auth("staff-token")))
+    route = "/api/v1/mny/outreach/jobs"
+    with TestClient(create_app(config), headers=HEADERS) as client:
+        all_jobs = client.get(route, params={"q": "2027", "sort": "last_sent_at"}).json()
+        assert [item["id"] for item in all_jobs["items"]] == [str(first), str(second)]
+        assert datetime.fromisoformat(all_jobs["items"][0]["last_sent_at"]) == start + timedelta(
+            minutes=1
+        )
+        assert all_jobs["totals"]["pending"] == 1
+        no_failures = client.get(route, params={"outcome": "failed"}).json()
+        assert no_failures["total"] == 0
+        assert no_failures["has_pending"] is True
+        assert client.get(route, params={"q": "Autumn"}).json()["has_pending"] is False
+        for params in [
+            {"q": " AUTUMN "},
+            {"q": "%_"},
+            {"outcome": "sent"},
+            {"sort": "template_name", "direction": "asc", "limit": 1},
+        ]:
+            result = client.get(route, params=params).json()
+            assert [item["id"] for item in result["items"]] == [str(first)]
+        empty_page = client.get(route, params={"offset": 2}).json()
+        assert empty_page["items"] == []
+        assert empty_page["totals"] == all_jobs["totals"]
+        assert empty_page["total"] == 2
+        unmatched = client.get(route, params={"q": "2024"}).json()
+        assert unmatched["total"] == 0
+        assert not any(unmatched["totals"].values())
+        for params in [
+            {"q": "a" * 201},
+            {"sort": "unknown"},
+            {"direction": "bad"},
+            {"outcome": "bad"},
+        ]:
+            assert client.get(route, params=params).status_code == 422

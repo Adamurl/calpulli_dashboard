@@ -366,6 +366,15 @@
           },
         ]
       : [];
+    const preview = parameters.has("bulk-send-preview")
+      ? await import("./bulkSendPreview.ts")
+      : null;
+    if (preview) {
+      const style = document.createElement("style");
+      style.textContent =
+        '.topbar-right::after { content: "Sample data"; color: #775009; background: #fff0ce; padding: 4px 8px; border-radius: 6px; font-size: 11px; }';
+      document.head.append(style);
+    }
     const browserFetch = window.fetch.bind(window);
     window.fetch = async (input, options = {}) => {
       const url = new URL(
@@ -383,6 +392,13 @@
             headers: { "Content-Type": "application/json" },
           }),
         );
+      if (preview && url.pathname !== "/api/v1/auth/me") {
+        if ((options.method || "GET") !== "GET") return reply(405, {});
+        if (url.pathname === "/api/v1/mny/vendor-templates")
+          return reply(200, vendorTemplates);
+        const sample = preview.previewResponse(url);
+        return sample ? reply(200, sample) : reply(404, {});
+      }
       if (url.pathname.startsWith("/api/gmail/"))
         return browserFetch(input, options);
       if (!url.pathname.startsWith("/api/v1/"))

@@ -1,10 +1,22 @@
 # Verification record
 
+## 2026-12-29 Named vendor letter batches
+
+Verified upgrade to 0029, schema comparison, downgrade to 0028 and re-upgrade on isolated PostgreSQL. All 766 backend tests passed, including a complete 78-recipient invitation run with simulated delivery, changed eligibility, concurrent duplicate protection and approver-only progress. Ruff, the frontend build and 38 focused Chrome checks passed. Docker was unavailable locally.
+
+After authorization, applied 0029 to the configured Calpulli project. Verified RLS and browser role restrictions for jobs, deliveries and vendor email templates. No jobs or deliveries existed at migration time. Both PDFs were uploaded to the private vendor library and verified byte for byte. Saved the reminder with both attachments and preserved its custom wording and signature. A read-only preview using the updated code and configured database rendered 78 invitations, 18 reminders and 4 returning-vendor letters. No real emails were queued or sent by these checks.
+
 ## 2026-12-29 Vendor release candidate
 
 The isolated candidate excluded ongoing bulk send history work and retained the schema through 0028. The fresh PostgreSQL upgrade and schema comparison passed, along with Ruff, 754 backend tests, frontend formatting and build, 62 navigation assertions and 113 focused Chrome tests. Browser checks used fictional records and simulated delivery. The built guide and attachment had identical SHA-256 hashes. Docker was unavailable locally for Compose validation.
 
 The approved correction to one existing 2027 authorization was verified separately. The confirmed spot permits a rear extension. Readback confirmed one front spot at 20 feet deep with unchanged payment data, assignment and invitation. A completed booking cannot select additional spots. No email was sent.
+
+## 2026-12-29 Bulk send table and preview
+
+On a fresh local PostgreSQL database, Alembic found no schema drift and 754 backend tests passed. After updating automatic status checks for filtered batches, all 34 focused outreach and database access tests passed again. Ruff, the frontend build, changed-file formatting, 62 navigation assertions and 32 Chrome tests passed.
+
+Checked the [local preview](mny/outreach-operations.md#check-bulk-sends) on desktop and mobile. The preview used seven fictional batches and made no API requests during the tested flow. Browser tests also covered old links, search, filtered totals, automatic updates and a last page that disappears as sends finish. No production deployment, Supabase writes or email delivery were part of this UI change.
 
 ## 2026-12-29 Supabase bulk send storage
 
@@ -15,6 +27,12 @@ Before and after the migration there were zero bulk jobs and zero delivery rows.
 ## 2026-12-29 Template recipient segments
 
 All 753 backend tests passed using a dedicated PostgreSQL test database. Coverage includes rejecting incompatible segments, respecting automatic exclusions in custom lists and stopping delivery after a membership change. Ruff, Prettier and the frontend build passed. All 21 focused Chrome tests passed, including inline membership editing, draft preservation, narrow screens, first-save selection and individual review with simulated delivery. Checked the three defaults in the local preview with fictional contacts. The staff directory check was read-only. No live delivery, membership updates or deployment occurred.
+
+## 2026-12-29 Vendor bulk send history
+
+The full backend suite passed 753 tests on isolated PostgreSQL. After refining older message handling, all 26 outreach job tests passed on a second fresh database. The tests cover 100 simulated recipients, concurrent workers, retries, interrupted sends, mixed outcomes, saved messages and access by approver. Migration 0028 passed upgrade, schema comparison, downgrade to 0027 and re-upgrade. Locked sync and Ruff passed.
+
+The frontend build, focused formatting checks and 23 Chrome tests passed. All three history tests passed again after the failure wording changed. The browser used synthetic data, including a mobile refresh from queued to sent. No live delivery, shared migration or deployment was performed.
 
 ## 2026-12-29 Vendor Outreach letters
 

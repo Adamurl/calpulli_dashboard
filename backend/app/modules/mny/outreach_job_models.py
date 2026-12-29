@@ -21,14 +21,21 @@ class OutreachJob(Base):
     __tablename__ = "mny_outreach_jobs"
     __table_args__ = (
         CheckConstraint("event_year BETWEEN 2001 AND 9999", name="year_range"),
-        CheckConstraint("template_revision > 0", name="positive_revision"),
+        CheckConstraint(
+            "(template_id IS NOT NULL AND letter_key IS NULL AND template_revision > 0) OR "
+            "(template_id IS NULL AND letter_key IS NOT NULL AND template_revision >= 0 AND "
+            "letter_key IN ('application_invitation', 'booth_reminder', 'returning_spot'))",
+            name="template_source",
+        ),
         CheckConstraint("intended_count BETWEEN 1 AND 100", name="recipient_count"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     idempotency_key: Mapped[UUID] = mapped_column(unique=True)
     approval_fingerprint: Mapped[str]
-    template_id: Mapped[UUID] = mapped_column(ForeignKey("mny_outreach_templates.id"))
+    template_id: Mapped[UUID | None] = mapped_column(ForeignKey("mny_outreach_templates.id"))
+    letter_key: Mapped[str | None] = mapped_column(Text)
+    segment_id: Mapped[str | None] = mapped_column(Text)
     template_revision: Mapped[int]
     template_name: Mapped[str | None] = mapped_column(Text)
     event_year: Mapped[int]
@@ -44,7 +51,13 @@ class OutreachJob(Base):
 class OutreachDelivery(Base):
     __tablename__ = "mny_outreach_deliveries"
     __table_args__ = (
-        UniqueConstraint("event_year", "normalized_email", name="uq_mny_outreach_campaign_email"),
+        UniqueConstraint(
+            "event_year", "normalized_email", "campaign_key", name="uq_mny_outreach_campaign_email"
+        ),
+        CheckConstraint(
+            "campaign_key IN ('application_invitation', 'booth_reminder', 'returning_spot')",
+            name="campaign_allowed",
+        ),
         CheckConstraint(
             "status IN ('queued', 'claimed', 'sent', 'failed', 'uncertain')", name="status_allowed"
         ),
@@ -58,6 +71,10 @@ class OutreachDelivery(Base):
     vendor_id: Mapped[UUID] = mapped_column(ForeignKey("mny_vendors.id"))
     event_year: Mapped[int]
     normalized_email: Mapped[str]
+    campaign_key: Mapped[str] = mapped_column(
+        Text, default="application_invitation", server_default="application_invitation"
+    )
+    review_hash: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str]
     attempts: Mapped[int] = mapped_column(default=0)
     message_id: Mapped[str]

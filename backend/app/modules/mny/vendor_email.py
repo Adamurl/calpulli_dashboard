@@ -117,7 +117,7 @@ def send_vendor_email(
     message_id = f"<{payload.request_id.hex}@calpulli.invalid>"
     try:
         with factory() as session, session.begin():
-            if template_key == "application_invitation":
+            if template_key in LETTERS:
                 campaign_lock(session, 2027, payload.recipient)
             vendor = session.scalar(
                 select(VendorApplication)
