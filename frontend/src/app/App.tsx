@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import PublicMap from "../modules/vendor-booking/PublicMap";
 import { VendorBookingPage } from "../modules/vendor-booking/VendorBookingPage";
 import {
   allowWorkspaceNavigation,
@@ -94,6 +95,7 @@ type ApiAccess =
   | { kind: "denied"; accessToken: string; message: string };
 const apiUserSchema = z.object({ id: z.uuid() });
 export function App() {
+  if (/^\/vendor-map\/?$/.test(location.pathname)) return <PublicMap />;
   if (location.pathname === "/vendor-spots") return <VendorBookingPage />;
   if (passwordRecovery) return <PasswordReset />;
   if (location.pathname === "/forgot-password") return <ForgotPassword />;

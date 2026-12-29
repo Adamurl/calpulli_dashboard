@@ -29,6 +29,7 @@ const spotsSchema = z.object({
       id: z.string(),
       label: z.string().nullable(),
       status: z.string(),
+      rear_extension_allowed: z.boolean().optional(),
       price: z.number().finite().nullable(),
       vendors: z.array(
         z.object({
@@ -264,6 +265,11 @@ export function SpotAssignments({
           <div className="spot-map-toolbar">
             <div className="spot-map-heading">
               <h3>Emma Prusch Park map</h3>
+              {year === 2027 && (
+                <a href="/vendor-map" target="_blank" rel="noreferrer">
+                  Public map ↗
+                </a>
+              )}
               <PreviewCard.Root open={helpOpen} onOpenChange={setHelpOpen}>
                 <PreviewCard.Trigger
                   render={<button type="button" />}
@@ -495,6 +501,22 @@ export function SpotAssignments({
                       </div>
                       {selectedSpot && (
                         <>
+                          <div>
+                            {year === 2027 &&
+                              /^\d+$/.test(selectedSpot.label ?? "") && (
+                                <>
+                                  <dt>Rear extension</dt>
+                                  <dd>
+                                    {selectedSpot.rear_extension_allowed ===
+                                    undefined
+                                      ? "Unverified"
+                                      : selectedSpot.rear_extension_allowed
+                                        ? "Allowed"
+                                        : "Front only"}
+                                  </dd>
+                                </>
+                              )}
+                          </div>
                           <div>
                             <dt>Vendor</dt>
                             <dd>
