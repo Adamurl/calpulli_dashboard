@@ -62,39 +62,46 @@ def payment_page(pdf: Canvas, spanish: bool) -> None:
         "behind every spot. A red outline means no rear extension.",
         355,
     )
+    pdf.saveState()
+    pdf.translate(558, 622)
+    pdf.scale(0.78, 0.78)
+    pdf.translate(-558, -622)
     sample_map(pdf)
+    pdf.restoreState()
     pdf.setFont(ITALIC, 9)
-    pdf.drawCentredString(494, 555, "Ejemplo del mapa" if spanish else "Sample map")
+    pdf.drawCentredString(508, 568, "Ejemplo del mapa" if spanish else "Sample map")
 
     pdf.setFont(BOLD, 11)
-    pdf.drawString(
-        54, 529, "2.  MIDE TU PUESTO" if spanish else "2.  MEASURE YOUR BOOTH"
-    )
+    pdf.drawString(54, 548, "2.  TAMAÑOS DE PUESTO" if spanish else "2.  BOOTH SIZES")
     y = paragraph(
         pdf,
-        512,
-        "Mide primero el frente que da al público (la línea negra). Luego mide el fondo, "
-        "desde el frente hasta la parte de atrás. "
+        531,
+        "Elige el frente que da al público (la línea negra) y el fondo que necesitas. "
         "Todo tu puesto debe caber en el espacio que pagues."
         if spanish
-        else "Measure the width facing customers first (the black line). Then measure the depth "
-        "from front to back. Your entire display must fit in the space you pay for.",
+        else "Choose the width facing customers (the black line) and the depth you need. "
+        "Your entire display must fit in the space you pay for.",
     )
     booth_diagrams(pdf, y - 32, spanish, tuple((w, d) for w, d, *_ in RATES))
 
-    y -= 92
+    y -= 87
     pdf.setFont(BOLD, 11)
-    pdf.drawString(54, y, "3.  BUSCA TU PRECIO" if spanish else "3.  FIND YOUR PRICE")
+    pdf.drawString(
+        54,
+        y,
+        "3.  PRECIOS Y FECHAS DE PAGO"
+        if spanish
+        else "3.  BOOTH PRICES & PAYMENT DATES",
+    )
     y = paragraph(
         pdf,
         y - 17,
-        "Busca las medidas de tu puesto a la izquierda. "
-        "Sigue esa fila hasta la columna de la fecha en que pagas."
+        "El precio depende del tamaño de tu puesto y de la fecha en que pagues."
         if spanish
-        else "Find your booth size on the left. Follow that row to the column for the day you pay.",
+        else "Your price depends on your booth size and when you pay.",
     )
     y = price_table(pdf, spanish, y - 7)
-    y -= 26
+    y -= 22
     pdf.setFont(BOLD, 11)
     pdf.drawString(54, y, "4.  PAGA POR ZELLE" if spanish else "4.  PAY BY ZELLE")
     y -= 17
@@ -116,20 +123,34 @@ def payment_page(pdf: Canvas, spanish: bool) -> None:
         else "In the Zelle note, include your business name exactly as it appears on your "
         "application and the booth size you want (width × depth).",
     )
-    y -= 13
+    y -= 10
     pdf.setFont(BOLD, 11)
     pdf.drawString(54, y, "TU UBICACIÓN" if spanish else "YOUR BOOTH LOCATION")
     y = paragraph(
         pdf,
         y - 17,
-        "Te enviaremos un correo más adelante para elegir tu lugar. Si vendiste el año pasado, "
-        "puedes pedir el mismo lugar o elegir otro. "
-        "Para tener prioridad, paga el total a más tardar "
-        "el 31 de diciembre de 2026. Si amplías o giras tu puesto, quizá necesites otro lugar."
+        "Si regresas y pagas el total a más tardar el 31 de diciembre de 2026, puedes "
+        "conservar tu lugar de 2026 o elegir otro. Si amplías o giras tu puesto, quizá "
+        "necesites otro lugar."
         if spanish
-        else "We’ll email you later about choosing a spot. Returning vendors can request "
-        "last year’s spot or choose a new one. Pay in full by December 31, 2026, for priority. "
-        "If you expand or change your booth’s orientation, you may need a different spot.",
+        else "Returning vendors who pay in full by December 31, 2026, can keep their 2026 "
+        "spot or choose a new one. A larger booth or a different layout may require a move.",
+    )
+    y = paragraph(
+        pdf,
+        y - 3,
+        "Si es tu primera vez en Mexica New Year, pagar pronto te da más oportunidades "
+        "de elegir un buen lugar antes de que otros vendedores lo ocupen."
+        if spanish
+        else "If you’re new to Mexica New Year, paying early gives you a better chance to choose "
+        "a prime spot before other vendors claim it.",
+    )
+    y = paragraph(
+        pdf,
+        y - 3,
+        "Más adelante te enviaremos un correo sobre cómo elegir tu lugar."
+        if spanish
+        else "We will email you at a later date about spot selection.",
     )
     if y < 54:
         raise ValueError("Payment guide exceeds one page per language")
