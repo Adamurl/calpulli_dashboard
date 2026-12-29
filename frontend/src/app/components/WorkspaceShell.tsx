@@ -41,7 +41,10 @@ import { LiveDetail } from "../../modules/presentations/pages/PresentationDetail
 import { Clients } from "../../modules/clients/pages/ClientsPage";
 import { LiveTemplates } from "../../modules/templates/pages/TemplatesPage";
 import { Modal } from "../../shared/components/WorkspacePrimitives";
-import { VendorOutreach } from "../../modules/outreach/VendorOutreach";
+import {
+  VendorOutreach,
+  type OutreachNavigation,
+} from "../../modules/outreach/VendorOutreach";
 import { ContactMessages } from "../../modules/email/components/ContactMessagesPanel";
 import { LiveHome } from "../../modules/home/pages/HomePage";
 import { SettingsPage } from "../../modules/settings/pages/SettingsPage";
@@ -60,6 +63,14 @@ const icons = {
   Emails: Mail,
   Settings,
 } satisfies Record<Page, typeof Home>;
+const outreachHeadings = {
+  template: { title: "Vendor Outreach", icon: Mail },
+  segments: { title: "Segments", icon: Users },
+} satisfies Record<
+  OutreachNavigation["section"],
+  { title: string; icon: typeof Mail }
+>;
+
 export function LiveWorkspace({
   session,
   page,
@@ -176,9 +187,8 @@ export function LiveWorkspace({
     (ids: string[]) => setIndexOrder(ids),
     [],
   );
-  const [templateNavigation, setTemplateNavigation] = useState<{
-    back: () => void;
-  } | null>(null);
+  const [templateNavigation, setTemplateNavigation] =
+    useState<OutreachNavigation | null>(null);
   const currentIndex = detail ? indexOrder.indexOf(detail) : -1;
   const previousId = currentIndex > 0 ? indexOrder[currentIndex - 1] : null;
   const nextId =
@@ -195,7 +205,11 @@ export function LiveWorkspace({
     setMobile(false);
     window.scrollTo(0, 0);
   }
-  const Icon = icons[detail ? "Presentations" : page];
+  const outreach = outreachHeadings[templateNavigation?.section ?? "template"];
+  const Icon =
+    page === "Outreach"
+      ? outreach.icon
+      : icons[detail ? "Presentations" : page];
   const detailView = detail ? (
     <LiveDetail
       key={detail}
@@ -301,7 +315,7 @@ export function LiveWorkspace({
                         : page === "Assignments"
                           ? "Spot Assignments"
                           : page === "Outreach"
-                            ? "Vendor Outreach"
+                            ? outreach.title
                             : page}
                   </h1>
                 </div>

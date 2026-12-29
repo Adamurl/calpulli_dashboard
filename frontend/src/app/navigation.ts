@@ -41,6 +41,8 @@ function pageFromPath(path: string | null): Page | undefined {
     (path ? aliases.get(path) : undefined)
   );
 }
+export const outreachDetailPath =
+  /^\/mexica-new-year\/outreach\/(?:templates\/[^/]+|segments(?:\/[a-z0-9-]+)?)$/;
 export function pageFromLocation(
   current: Pick<Location, "pathname" | "search" | "hash"> = window.location,
 ): Page {
@@ -54,8 +56,7 @@ export function pageFromLocation(
       ? new URLSearchParams(current.search).get("next")
       : current.pathname;
   if (vendorFromLocation(current)) return "Vendors";
-  if (path && /^\/mexica-new-year\/outreach\/templates\/[^/]+$/.test(path))
-    return "Outreach";
+  if (path && outreachDetailPath.test(path)) return "Outreach";
   return (
     pageFromPath(path) ??
     (detailFromLocation(current) ? "Presentations" : "Home")

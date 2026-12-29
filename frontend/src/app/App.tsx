@@ -41,6 +41,7 @@ import {
   pages,
   mexicaNewYearPages,
   pagePath,
+  outreachDetailPath,
   pageFromLocation,
   detailFromLocation,
   defaultVendorRoute,
@@ -242,10 +243,7 @@ function WorkspaceApp({ bookingPreview }: { bookingPreview: boolean }) {
         ? vendorPath(nextVendor)
         : nextDetail
           ? `/presentations/${nextDetail}`
-          : next === "Outreach" &&
-              /^\/mexica-new-year\/outreach\/templates\/[^/]+$/.test(
-                outreachDestination,
-              )
+          : next === "Outreach" && outreachDetailPath.test(outreachDestination)
             ? `${outreachDestination}${jobQuery}`
             : pagePath(next);
       const destination = signedIn

@@ -1,0 +1,47 @@
+.segment-directory :is(th, td):first-child {
+  width: 55%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.segment-directory :is(th, td):last-child {
+  text-align: right;
+}
+.segment-directory .table-link {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+.segment-row {
+  cursor: pointer;
+}
+.segment-title {
+  margin: 0;
+  font-size: 13px;
+  max-width: min(45vw, 480px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vendor-segments .vendor-table :is(th, td):first-child {
+  width: 48px;
+}
+.segment-tools {
+  margin-bottom: 8px;
+}
+.segment-tools input {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  width: min(100%, 320px);
+  font-size: 12px;
+  padding: 8px 10px;
+}
+.vendor-segments [role="alert"] {
+  color: #a22;
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .segment-directory :is(th, td) {
+    padding: 9px 6px;
+  }
+}
