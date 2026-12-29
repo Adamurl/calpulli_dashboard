@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.mny.booking_access_models import BookingInvitation
 from app.modules.mny.booking_email import LetterKey, Template, contact_label
-from app.modules.mny.booth_payment import paid_pair, recorded_cents
+from app.modules.mny.booth_payment import paid_pair
 from app.modules.mny.categories import imported_category
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach import normalized_email
@@ -42,20 +42,14 @@ class LetterDetails:
     contact: str
     business: str
     numbers: tuple[str, ...] = ()
-    paid_cents: int = 0
 
 
-SAMPLE = LetterDetails("Marisol", "Example Studio", ("23", "24"), 95000)
+SAMPLE = LetterDetails("Marisol", "Example Studio", ("23", "24"))
 
 
 def render_letter(template: Template, info: LetterDetails, origin: str) -> tuple[str, str]:
-    returning = template.key == "returning_spot"
-    spot_label = "spot" if len(info.numbers) == 1 else "spots"
-    map_url = origin + "/vendor-map"
-    if returning:
-        map_url += "?spots=" + ",".join(info.numbers)
     links = {
-        "map_link": (map_url, "Vendor Map"),
+        "map_link": (origin + "/vendor-map", "Vendor Map"),
         "guide_link": (origin + "/vendor-guide-2027.pdf", "Open the bilingual vendor guide (PDF)"),
         "application_link": (APPLICATION, "Apply for a 2027 vendor booth"),
     }
@@ -63,8 +57,7 @@ def render_letter(template: Template, info: LetterDetails, origin: str) -> tuple
         "contact_name": contact_label(info.contact),
         "vendor_name": info.business.strip() or "your business",
         "event_year": "2027",
-        "amount_paid": f"${info.paid_cents / 100:,.2f}",
-        "previous_spots": spot_label + " " + ", ".join(f"#{n}" for n in info.numbers),
+        "previous_spots": ", ".join(f"#{n}" for n in info.numbers),
     }
 
     def substitute(match: re.Match[str]) -> str:
@@ -73,9 +66,7 @@ def render_letter(template: Template, info: LetterDetails, origin: str) -> tuple
             return f'<a href="{escape(url)}">{title}</a>'
         return escape(values[match[1]])
 
-    subject = template.subject.replace("{event_year}", "2027").replace(
-        "{previous_spots}", values["previous_spots"]
-    )
+    subject = template.subject.replace("{event_year}", "2027")
     return subject, TOKEN.sub(substitute, template.body_html)
 
 
@@ -205,7 +196,6 @@ def _eligible(
                     contact,
                     business,
                     tuple(sorted(numbers, key=int)),
-                    recorded_cents(vendor) or 0,
                 ),
             )
         )

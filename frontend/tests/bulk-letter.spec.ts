@@ -37,11 +37,7 @@ async function setup(page: Page, key = "booth_reminder") {
     revision: 0,
     fingerprint: "f".repeat(64),
     attachment_names:
-      segment === "unpaid"
-        ? ["Vendor Pricing & Payment Guide.pdf"]
-        : segment === "paid"
-          ? ["Guide.pdf"]
-          : [],
+      segment === "unpaid" ? ["Vendor Pricing & Payment Guide.pdf"] : [],
   };
   const requests: unknown[] = [];
   const controls = {
@@ -319,7 +315,11 @@ test("reopening a pending letter batch resumes work and stops on expired access"
 }) => {
   const controls = await setup(page, "returning_spot");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByRole("dialog").getByText("Guide.pdf")).toBeVisible();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByText("I verified payment dates, booth sizes and previous spots."),
+  ).toBeVisible();
   controls.interrupted = true;
   await page.goto("/tests/live-fixture.html?letter-preview&path=" + jobPath);
   await expect(page.getByRole("alert")).toContainText("stopped processing");

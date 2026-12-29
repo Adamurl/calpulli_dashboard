@@ -114,10 +114,14 @@ DEFAULTS = {
             "29th Annual Mexica New Year celebration, <strong>March 12–14, {event_year}</strong>, "
             "at Emma Prusch Park in San José.</p>"
             "<p>Returning vendors who pay in full by <strong>December 31, 2026</strong> "
-            "get priority when we review requests for last year’s spot. After that, "
-            "we’ll offer the remaining spots on a first-come, first-served basis.</p>"
+            "have the option to keep their 2026 booth location. If you expand your booth or "
+            "change its orientation, we may not be able to offer you the same spot you had "
+            "last year.</p>"
+            "<p>After the deadline, we’ll offer the remaining spots on a first-come, "
+            "first-served basis.</p>"
             "<p><strong>{application_link}</strong></p>"
-            "<p>If you’ve already applied, you don’t need to apply again.</p>",
+            "<p>If you’ve already applied, you don’t need to apply again.</p>"
+            f"<p>{THANK_YOU} for being part of our community.</p>",
             fields=(*LETTER_FIELDS, "application_link"),
             required=("application_link",),
             signature=Signature(logo=False, role=DEFAULT_SIGNATURE.role),
@@ -125,25 +129,27 @@ DEFAULTS = {
         Template(
             key="returning_spot",
             name="Returning vendor spot preference",
-            subject="Mexica New Year {event_year} | Keep your 2026 {previous_spots}?",
+            subject="Mexica New Year {event_year} | Would you like to keep last year’s spot?",
             body_html=SALUTATION
-            + "<p><strong>Your 2026 {previous_spots}</strong><br>{map_link}</p>"
-            "<p>We’re using the same spot map for {event_year} as we did in 2026. "
-            "Please reply with one of these two options.</p>"
+            + "<p>Thank you for your payment for <strong>{vendor_name}</strong>. "
+            "We’re writing to confirm whether you’d like to keep the same spot you had "
+            "last year at Mexica New Year.</p>"
+            "<p><strong>Your 2026 spots</strong><br>{previous_spots}</p>"
+            "<p>View the {map_link} for reference.</p>"
+            "<p>Please reply with one of these two options.</p>"
             "<p><strong>KEEP MY LOCATION</strong><br>"
-            "We’ll review your request and email you when we confirm your location. "
-            "If we can’t accommodate your request, we’ll contact you directly.</p>"
-            "<p><strong>CHOOSE DIFFERENT SPOT</strong><br>"
-            "Once all returning vendors have decided and we’ve confirmed their placements, "
-            "we’ll email you a private link and a step-by-step guide to choosing a new spot "
-            "from the remaining spots that fit your booth.</p>"
-            "<p>Thank you for your payment of <strong>{amount_paid}</strong> for "
-            "<strong>{vendor_name}</strong>. We look forward to seeing you in San José!</p>"
-            "<p>Please see the attached <strong>Vendor Guide</strong> for an overview of "
-            "the process in English and Spanish.</p>",
-            fields=(*LETTER_FIELDS, "amount_paid", "previous_spots"),
-            required=("amount_paid", "previous_spots", "map_link"),
-            attachments=[GUIDE],
+            "We’ll review your request and email you to confirm your location. "
+            "If you requested more spots than last year, we may not be able to fit your "
+            "booth in the same location. If that happens, we’ll email you directly to "
+            "discuss other options.</p>"
+            "<p><strong>CHOOSE A DIFFERENT SPOT</strong><br>"
+            "If you decide to choose a different spot, we’ll email you a private link once "
+            "all returning vendors have decided and we’ve confirmed their placements. "
+            "That email will include a step-by-step guide to choosing a new spot from the "
+            "remaining locations that fit your booth.</p>"
+            f"<p>{THANK_YOU} for being part of our community.</p>",
+            fields=(*LETTER_FIELDS, "previous_spots"),
+            required=("previous_spots", "map_link"),
         ),
         Template(
             key="approval",
@@ -282,8 +288,6 @@ def template_content(
 def validate_edit(key: TemplateKey, edit: TemplateEdit) -> str:
     template = DEFAULTS[key]
     literal = edit.subject.replace("{event_year}", "")
-    if key == "returning_spot":
-        literal = literal.replace("{previous_spots}", "")
     if not edit.subject.isprintable() or "{" in literal or "}" in literal:
         raise ValueError("Use only supported subject fields")
     if "{event_year}" in edit.subject and "event_year" not in template.fields:

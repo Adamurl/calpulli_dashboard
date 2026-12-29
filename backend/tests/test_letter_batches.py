@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from app.integrations.supabase_auth import AuthenticatedUser
-from app.modules.mny.booking_email import GUIDE, PAYMENT_GUIDE
+from app.modules.mny.booking_email import PAYMENT_GUIDE
 from app.modules.mny.segment_models import SegmentSelection, VendorSegment
 from app.modules.mny.spot_inventory import Spot
 from app.modules.mny.vendor_letters import APPLICATION
@@ -181,9 +181,9 @@ def test_named_letters_keep_distinct_claims_and_deliver_reviewed_files(batch_cli
         "staff_details": {"payment_paid_cents": 95000, "payment_subtotal_cents": 95000},
     }
     pg_session.flush()
-    preference = deliver(RETURNING, "paid", current, (GUIDE,))
-    assert "$950.00" in preference.body_text
-    assert ORIGIN + "/vendor-map?spots=23,24" in preference.body_text
+    preference = deliver(RETURNING, "paid", current, ())
+    assert "$" not in preference.body_text and "#23, #24" in preference.body_text
+    assert ORIGIN + "/vendor-map" in preference.body_text and "?spots=" not in preference.body_text
     assert len(messages) == 3
     assert client.get(JOBS).json()["totals"]["sent"] == 3
 

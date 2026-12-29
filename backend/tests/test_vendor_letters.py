@@ -33,18 +33,20 @@ def test_outreach_names_are_independent_of_priority():
     ]
 
 
-@pytest.mark.parametrize(
-    ("numbers", "label"), [(("23",), "spot #23"), (("23", "24"), "spots #23, #24")]
-)
+@pytest.mark.parametrize(("numbers", "label"), [(("23",), "#23"), (("23", "24"), "#23, #24")])
 def test_returning_vendor_reply_options(numbers, label):
     template = DEFAULTS["returning_spot"]
     assert "booth_layout" not in template.fields
-    subject, body = render_letter(template, LetterDetails("Alex", "Studio", numbers, 95000), ORIGIN)
-    assert "2026 " + label in subject
-    link = ORIGIN + "/vendor-map?spots=" + ",".join(numbers)
-    assert body.index("Your 2026 " + label) < body.index(link) < body.index("KEEP MY LOCATION")
+    subject, body = render_letter(template, LetterDetails("Alex", "Studio", numbers), ORIGIN)
+    assert "#" not in subject and "2027" in subject
+    assert "amount_paid" not in template.fields and "$" not in body
+    spots = "Your 2026 spots</strong><br>" + label
+    link = f'<a href="{ORIGIN}/vendor-map">Vendor Map</a>'
+    assert body.index("Thank you for your payment") < body.index(spots) < body.index(link)
+    assert body.index(link) < body.index("KEEP MY LOCATION")
+    assert "more spots than last year" in body and "email you directly" in body
     assert "<strong>KEEP MY LOCATION</strong>" in body
-    assert "<strong>CHOOSE DIFFERENT SPOT</strong>" in body
+    assert "<strong>CHOOSE A DIFFERENT SPOT</strong>" in body
     assert "all returning vendors have decided" in body
     assert "ft deep" not in body and "booth_layout" not in body
 
@@ -62,7 +64,7 @@ def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_
             expected = {
                 "application_invitation": [],
                 "booth_reminder": [PAYMENT_GUIDE],
-                "returning_spot": [GUIDE],
+                "returning_spot": [],
             }[key]
             assert template.attachments == expected
             path = f"{ROOT}/{key}/sample"
@@ -77,6 +79,11 @@ def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_
             assert ("attached" in body.lower()) == bool(expected)
             if key == "application_invitation":
                 assert "first-come, first-served" in body and "December 31, 2026" in body
+                assert "have the option to keep their 2026 booth location" in body
+                assert "change its orientation" in body
+                assert body.endswith(
+                    "<strong>Tlazocamati</strong> (thank you) for being part of our community.</p>"
+                )
                 assert body.count("href=") == 1
             assert ".pdf" not in body.lower()
             if key != "application_invitation":
@@ -104,7 +111,7 @@ def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_
                 assert "December 31, 2026" in body
                 assert "We’ll email you at a later date about spot selection." in body
             assert "2027" in result["subject"]
-            assert ("?spots=23,24" in result["body_html"]) == (key == "returning_spot")
+            assert "?spots=" not in body
             assert (APPLICATION in result["body_html"]) == (key == "application_invitation")
             payload["body_html"] += "<script>bad()</script>"
             assert client.post(path, json=payload, headers=HEADERS).status_code == 422
@@ -170,7 +177,7 @@ def test_reminder_segment_narrows_eligible_recipients(pg_session, staff_auth):
 
 
 @pytest.mark.integration
-def test_paid_location_rechecked_before_delivery_with_guide_only(pg_session, staff_auth):
+def test_paid_location_rechecked_before_delivery_without_attachments(pg_session, staff_auth):
     past = applicant("studio", 2026)
     past.responses["legacy_vendor"] = {"spot_numbers": ["24", "23"]}
     current = applicant("studio", paid=95000)
@@ -192,11 +199,11 @@ def test_paid_location_rechecked_before_delivery_with_guide_only(pg_session, sta
         params = {"vendor_id": current.id, "event_year": 2027, "segment_id": "paid"}
         assert client.get(path + "/recipients").json()[0]["id"] == str(current.id)
         result = client.get(path + "/draft", params=params).json()
-        assert result["attachment_names"] == [GUIDE.name]
+        assert result["attachment_names"] == []
         body = result["body_html"]
-        assert "Ana &lt;Example&gt;" in body and "$950.00" in body
-        assert "2026 spots #23, #24" in result["subject"]
-        assert "Your 2026 spots #23, #24" in body and ORIGIN + "/vendor-map?spots=23,24" in body
+        assert "Ana &lt;Example&gt;" in body and "$" not in body
+        assert "#" not in result["subject"]
+        assert "#23, #24" in body and "?spots=" not in body
         assert "selection_link" not in body
         send = f"/api/v1/mny/vendors/{current.id}/email?event_year=2027"
         data = {
@@ -221,10 +228,10 @@ def test_paid_location_rechecked_before_delivery_with_guide_only(pg_session, sta
         assert client.post(send, json=data).json() == {"status": "sent"}
         assert client.post(send, json=data | {"request_id": str(uuid4())}).status_code == 409
         (message,) = captured
-        assert message.attachments == (GUIDE,)
-        assert "Vendor Guide" in message.body_text and "Booth Pricing" not in message.body_text
+        assert not message.attachments
+        assert "Vendor Guide" not in message.body_text and "Booth Pricing" not in message.body_text
         assert ".pdf" not in message.body_text.lower()
-        assert ORIGIN + "/vendor-map?spots=23,24" in message.body_text
+        assert ORIGIN + "/vendor-map" in message.body_text and "?spots=" not in message.body_text
 
 
 @pytest.mark.integration
