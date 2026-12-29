@@ -1,14 +1,16 @@
 """Templates shared by staff previews and vendor email delivery."""
 
 import re
+from base64 import b64encode
 from datetime import UTC, datetime
 from html import escape
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from app.core.email_attachments import Attachments, parse_attachments
+from app.core.email_attachments import Attachment, Attachments, parse_attachments
 from app.modules.mny.outreach_rendering import TOKEN, canonical_markup, plain_text
 from app.modules.mny.outreach_template_models import VendorEmailTemplate
 from app.modules.mny.vendor_branding import (
@@ -19,9 +21,13 @@ from app.modules.mny.vendor_branding import (
     verification_message,
 )
 
-TemplateKey = Literal[
-    "approval", "declined", "individual", "payment", "selection", "verification", "receipt"
-]
+LetterKey = Literal["booth_reminder", "application_invitation", "returning_spot"]
+TemplateKey = (
+    LetterKey
+    | Literal[
+        "approval", "declined", "individual", "payment", "selection", "verification", "receipt"
+    ]
+)
 
 
 class TemplateEdit(BaseModel):
@@ -54,9 +60,92 @@ COMMUNITY_THANKS = (
     f"<p>{THANK_YOU} for sharing your work and helping us create a welcoming space "
     "for our community to celebrate Mexica New Year.</p>"
 )
+GUIDE = Attachment(
+    name="Mexica New Year 2027 Vendor Guide.pdf",
+    content_type="application/pdf",
+    content_base64=b64encode(Path(__file__).with_name("vendor-guide-2027.pdf").read_bytes()).decode(
+        "ascii"
+    ),
+)
+GUIDE_LINKS = (
+    "<p>{map_link} · {guide_link}</p>"
+    "<p>The attached guide is available in English and Spanish. "
+    "Viewing the map doesn’t reserve a spot.</p>"
+)
+LETTER_FIELDS = ("contact_name", "vendor_name", "event_year", "guide_link", "map_link")
 DEFAULTS = {
     item.key: item
     for item in (
+        Template(
+            key="booth_reminder",
+            name="Booth payment reminder",
+            subject="Mexica New Year {event_year} | Early pricing ends December 31",
+            body_html=SALUTATION
+            + "<p>We’re looking forward to welcoming <strong>{vendor_name}</strong> to "
+            "Mexica New Year in San José, March 12–14, {event_year}. We’ve accepted your "
+            "application and haven’t yet recorded your payment.</p>"
+            "<p><strong>Early pricing ends December 31, 2026.</strong> Returning vendors who "
+            "pay in full by then receive priority when we review requests for last year’s "
+            "location. We can’t guarantee a specific spot.</p>"
+            "<p>Before you pay, please reply with your <strong>frontage</strong> "
+            "(the width facing visitors along the aisle) and <strong>depth</strong> "
+            "(how far your booth extends back). Here are two examples.</p>"
+            "<ul><li><strong>10 ft wide × 20 ft deep</strong> uses one numbered spot "
+            "with a rear extension, available only in certain locations.</li>"
+            "<li><strong>20 ft wide × 10 ft deep</strong> uses two adjacent aisle spots.</li></ul>"
+            "<p>We’ll check the fit and confirm your total and payment instructions. "
+            "A change in size may require a new location. If you’ve already paid, "
+            "please reply with the payment date so we can check. Please don’t pay twice.</p>"
+            + GUIDE_LINKS
+            + COMMUNITY_THANKS,
+            fields=LETTER_FIELDS,
+            required=("map_link", "guide_link"),
+            attachments=[GUIDE],
+        ),
+        Template(
+            key="application_invitation",
+            name="Invitation to apply",
+            subject="Join us in San José | Mexica New Year {event_year} vendor application",
+            body_html=SALUTATION
+            + "<p>We’d love to welcome <strong>{vendor_name}</strong> back for the "
+            "29th Annual Mexica New Year celebration, <strong>March 12–14, {event_year}</strong>, "
+            "at Emma Prusch Park in San José.</p>"
+            "<p>We haven’t found a {event_year} application under this email address. "
+            "If you’d like to join us, please start here.</p>"
+            "<p><strong>{application_link}</strong></p>"
+            "<p><strong>Early pricing ends December 31, 2026.</strong> Please wait for "
+            "acceptance and confirmation of your booth size and price before paying. "
+            "Full payment by that date gives returning vendors priority when we review "
+            "requests for last year’s spot. We can’t guarantee a specific location.</p>"
+            "<p>If you’ve already applied, please reply with the business name and email "
+            "you used so we can find your application. You don’t need to apply again.</p>"
+            + GUIDE_LINKS
+            + COMMUNITY_THANKS,
+            fields=(*LETTER_FIELDS, "application_link"),
+            required=("application_link", "map_link", "guide_link"),
+            attachments=[GUIDE],
+        ),
+        Template(
+            key="returning_spot",
+            name="Returning vendor spot preference",
+            subject="Mexica New Year {event_year} | Keep your 2026 {previous_spots}?",
+            body_html=SALUTATION
+            + "<p><strong>Your 2026 {previous_spots}</strong><br>{map_link}</p>"
+            "<p>We’re using the same spot map for {event_year} as we did in 2026. "
+            "Please reply with one of these two options.</p>"
+            "<p><strong>KEEP MY LOCATION</strong><br>"
+            "We’ll review your request and email you when we confirm your location. "
+            "If we can’t accommodate your request, we’ll contact you directly.</p>"
+            "<p><strong>CHOOSE DIFFERENT SPOT</strong><br>"
+            "Once all returning vendors have decided and we’ve confirmed their placements, "
+            "we’ll send a private link to choose from the remaining spots that fit your booth.</p>"
+            "<p>Thank you for your payment of <strong>{amount_paid}</strong> for "
+            "<strong>{vendor_name}</strong>. We look forward to seeing you in San José!</p>"
+            "<p>{guide_link}</p>",
+            fields=(*LETTER_FIELDS, "amount_paid", "previous_spots"),
+            required=("amount_paid", "previous_spots", "map_link", "guide_link"),
+            attachments=[GUIDE],
+        ),
         Template(
             key="approval",
             name="Application approval",
@@ -194,8 +283,10 @@ def template_content(
 def validate_edit(key: TemplateKey, edit: TemplateEdit) -> str:
     template = DEFAULTS[key]
     literal = edit.subject.replace("{event_year}", "")
+    if key == "returning_spot":
+        literal = literal.replace("{previous_spots}", "")
     if not edit.subject.isprintable() or "{" in literal or "}" in literal:
-        raise ValueError("Only the event year can be inserted in a subject")
+        raise ValueError("Use only supported subject fields")
     if "{event_year}" in edit.subject and "event_year" not in template.fields:
         raise ValueError("This subject does not support the event year")
     body = canonical_markup(edit.body_html)

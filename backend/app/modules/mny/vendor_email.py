@@ -15,14 +15,19 @@ from app.core.email_address import valid_recipient
 from app.core.email_attachments import Attachments, parse_attachments
 from app.core.security import require_staff_access
 from app.integrations.gmail import OutgoingEmail, ProviderError
-from app.modules.mny.booking_email import read_template
+from app.modules.mny.booking_access import origin
+from app.modules.mny.booking_email import LetterKey, read_template
 from app.modules.mny.models import VendorApplication
+from app.modules.mny.outreach import remember
+from app.modules.mny.outreach_jobs import campaign_lock
 from app.modules.mny.outreach_rendering import canonical_markup, plain_text
 from app.modules.mny.outreach_worker import live_provider_ready
+from app.modules.mny.segments import SegmentId
 from app.modules.mny.sent_email import sent_preview
 from app.modules.mny.stage import VendorStage, vendor_stage
 from app.modules.mny.vendor_branding import Signature, vendor_body
 from app.modules.mny.vendor_events import add_vendor_event
+from app.modules.mny.vendor_letters import LETTERS, recipient_letter
 from app.modules.mny.vendor_templates import require_pending_placement
 
 router = APIRouter(
@@ -35,8 +40,9 @@ class VendorEmailSend(BaseModel):
     request_id: UUID
     attachments: Attachments = Field(default_factory=list)
     signature: Signature | None = None
-    template_key: Literal["individual", "approval", "declined", "payment"] | None = None
+    template_key: LetterKey | Literal["individual", "approval", "declined", "payment"] | None = None
     template_revision: int | None = Field(default=None, ge=0)
+    segment_id: SegmentId | None = None
     purpose: Literal["approval", "individual"] = "individual"
     recipient: str = Field(min_length=3, max_length=320)
     subject: str = Field(min_length=1, max_length=500)
@@ -76,6 +82,8 @@ def send_vendor_email(
     if not live_provider_ready(request.app.state.settings, provider):
         raise HTTPException(503, "Live Gmail delivery is unavailable")
     template_key = payload.template_key or payload.purpose
+    if payload.segment_id is not None and template_key not in LETTERS:
+        raise HTTPException(422, "This template does not support segments")
     if (template_key == "approval") != (payload.purpose == "approval"):
         raise HTTPException(422, "Approval requires the approval template")
     override_signature = "signature" in payload.model_fields_set
@@ -90,6 +98,7 @@ def send_vendor_email(
                 "subject": payload.subject,
                 "body_html": payload.body_html,
                 "purpose": payload.purpose,
+                **({"segment_id": payload.segment_id} if payload.segment_id is not None else {}),
                 **(payload.model_dump(include={"signature"}) if override_signature else {}),
                 **(
                     {"attachments": [item.model_dump() for item in payload.attachments]}
@@ -108,6 +117,8 @@ def send_vendor_email(
     message_id = f"<{payload.request_id.hex}@calpulli.invalid>"
     try:
         with factory() as session, session.begin():
+            if template_key == "application_invitation":
+                campaign_lock(session, 2027, payload.recipient)
             vendor = session.scalar(
                 select(VendorApplication)
                 .where(
@@ -143,6 +154,15 @@ def send_vendor_email(
                 payload.template_revision is not None or template.attachments
             ) and payload.template_revision != template.revision:
                 raise HTTPException(409, "Template changed. Reopen the draft before sending.")
+            if template_key in LETTERS:
+                expected = recipient_letter(
+                    session, template, vendor, origin(request), payload.segment_id
+                )
+                if (payload.subject, payload.body_html) != (
+                    expected[0],
+                    canonical_markup(expected[1]),
+                ):
+                    raise HTTPException(409, "Vendor details changed. Review the latest draft.")
             try:
                 attachments = parse_attachments(template.attachments + payload.attachments)
             except ValueError:
@@ -154,10 +174,14 @@ def send_vendor_email(
                 "fingerprint": fingerprint,
                 "actor_id": str(request.state.user_id),
                 "purpose": payload.purpose,
+                **({"segment_id": payload.segment_id} if payload.segment_id is not None else {}),
                 "message_id": message_id,
+                **({"template_key": template_key} if template_key in LETTERS else {}),
                 "created_at": datetime.now(UTC).isoformat(),
             }
             vendor.responses = {**vendor.responses, "individual_email_sends": entries}
+            if template_key == "application_invitation":
+                remember(vendor, 2027, "sending", message_id=message_id)
             recipient_name = vendor.contact_name or ""
     except SQLAlchemyError:
         raise HTTPException(503, "Database unavailable") from None
@@ -200,6 +224,8 @@ def send_vendor_email(
                 "updated_at": datetime.now(UTC).isoformat(),
             }
             vendor.responses = {**vendor.responses, "individual_email_sends": entries}
+            if template_key == "application_invitation":
+                remember(vendor, 2027, "delivery_unknown" if status == "uncertain" else status)
             add_vendor_event(
                 session,
                 vendor,

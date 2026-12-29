@@ -23,6 +23,9 @@ PDF = {"name": "instructions.pdf", "content_type": "application/pdf", "content_b
 
 def test_template_defaults_and_required_fields():
     assert set(DEFAULTS) == {
+        "booth_reminder",
+        "application_invitation",
+        "returning_spot",
         "approval",
         "declined",
         "individual",

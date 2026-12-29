@@ -12,8 +12,10 @@ from sqlalchemy.orm import Session, defer
 from app.core.security import require_staff_access
 from app.db.session import get_session
 from app.modules.mny.booking import assigned_count, uses_footprint
+from app.modules.mny.booking_access import origin
 from app.modules.mny.booking_email import (
     DEFAULTS,
+    LetterKey,
     Template,
     TemplateEdit,
     TemplateKey,
@@ -26,8 +28,17 @@ from app.modules.mny.booking_email import (
 )
 from app.modules.mny.booth_payment import payment_status
 from app.modules.mny.models import VendorApplication
+from app.modules.mny.outreach import normalized_email
 from app.modules.mny.outreach_template_models import VendorEmailTemplate
+from app.modules.mny.segments import SegmentId
 from app.modules.mny.stage import VendorStage, vendor_stage
+from app.modules.mny.vendor_letters import (
+    LETTERS,
+    SAMPLE,
+    recipient_letter,
+    recipients,
+    render_letter,
+)
 
 router = APIRouter(
     prefix="/mny/vendor-templates", tags=["mny"], dependencies=[Depends(require_staff_access)]
@@ -116,13 +127,48 @@ def require_pending_placement(session: Session, vendor: VendorApplication) -> No
         raise HTTPException(409, "Check acceptance, full payment and spot assignment first")
 
 
+@router.post("/{key}/sample")
+def sample_letter(key: LetterKey, payload: TemplateEdit):
+    try:
+        template = DEFAULTS[key].model_copy(
+            update={
+                "subject": payload.subject,
+                "body_html": validate_edit(key, payload),
+            }
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    subject, html = render_letter(template, SAMPLE, "")
+    return {"subject": subject, "body_html": html}
+
+
+@router.get("/{key}/recipients")
+def letter_recipients(key: LetterKey, session: Db, segment_id: SegmentId | None = None):
+    try:
+        return [
+            {
+                "id": v.id,
+                "email": normalized_email(v),
+                "name": v.business_name or v.contact_name or v.email,
+                "year": v.event_year,
+            }
+            for v, _ in recipients(session, key, segment_id)
+        ]
+    except SQLAlchemyError:
+        raise HTTPException(503, "Unable to load eligible vendors") from None
+
+
 @router.get("/{key}/draft")
 def vendor_draft(
-    key: Literal["approval", "declined", "individual", "payment"],
+    key: LetterKey | Literal["approval", "declined", "individual", "payment"],
+    request: Request,
     vendor_id: UUID,
     event_year: int,
     session: Db,
+    segment_id: SegmentId | None = None,
 ):
+    if segment_id is not None and key not in LETTERS:
+        raise HTTPException(422, "This template does not support segments")
     try:
         vendor = session.scalar(
             select(VendorApplication).where(
@@ -134,14 +180,17 @@ def vendor_draft(
         if key == "payment":
             require_pending_placement(session, vendor)
         template = read_template(session, key)
-        subject, html = draft(
-            template,
-            {
-                "contact_name": contact_label(vendor.contact_name),
-                "vendor_name": (vendor.business_name or "").strip() or "your business",
-                "event_year": str(vendor.event_year),
-            },
-        )
+        if key in LETTERS:
+            subject, html = recipient_letter(session, template, vendor, origin(request), segment_id)
+        else:
+            subject, html = draft(
+                template,
+                {
+                    "contact_name": contact_label(vendor.contact_name),
+                    "vendor_name": (vendor.business_name or "").strip() or "your business",
+                    "event_year": str(vendor.event_year),
+                },
+            )
         return {
             "subject": subject,
             "body_html": html,

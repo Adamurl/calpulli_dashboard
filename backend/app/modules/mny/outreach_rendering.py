@@ -100,10 +100,17 @@ class _EditorMarkup(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self.variables:
             _tokens(data)
-        if ("{selection_link}" in data or "{verification_code}" in data) and any(
-            parent.href for parent in self.stack
-        ):
-            raise ValueError("Keep private links and verification codes outside links")
+        if any(
+            field in data
+            for field in (
+                "{selection_link}",
+                "{verification_code}",
+                "{guide_link}",
+                "{map_link}",
+                "{application_link}",
+            )
+        ) and any(parent.href for parent in self.stack):
+            raise ValueError("Keep generated links and verification codes outside links")
         self.stack[-1].children.append(data)
 
     def handle_comment(self, data: str) -> None:
