@@ -60,18 +60,18 @@ COMMUNITY_THANKS = (
     f"<p>{THANK_YOU} for sharing your work and helping us create a welcoming space "
     "for our community to celebrate Mexica New Year.</p>"
 )
-GUIDE = Attachment(
-    name="Mexica New Year 2027 Vendor Guide.pdf",
-    content_type="application/pdf",
-    content_base64=b64encode(Path(__file__).with_name("vendor-guide-2027.pdf").read_bytes()).decode(
-        "ascii"
-    ),
-)
-GUIDE_LINKS = (
-    "<p>{map_link} · {guide_link}</p>"
-    "<p>The attached guide is available in English and Spanish. "
-    "Viewing the map doesn’t reserve a spot.</p>"
-)
+
+
+def vendor_pdf(filename: str, title: str) -> Attachment:
+    return Attachment(
+        name=f"Mexica New Year 2027 {title}.pdf",
+        content_type="application/pdf",
+        content_base64=b64encode(Path(__file__).with_name(filename).read_bytes()).decode("ascii"),
+    )
+
+
+GUIDE = vendor_pdf("vendor-guide-2027.pdf", "Vendor Guide")
+PRICING = vendor_pdf("vendor-pricing-2027.pdf", "Booth Pricing")
 LETTER_FIELDS = ("contact_name", "vendor_name", "event_year", "guide_link", "map_link")
 DEFAULTS = {
     item.key: item
@@ -79,28 +79,30 @@ DEFAULTS = {
         Template(
             key="booth_reminder",
             name="Booth payment reminder",
-            subject="Mexica New Year {event_year} | Early pricing ends December 31",
+            subject="Mexica New Year {event_year} | Please confirm your booth size before paying",
             body_html=SALUTATION
-            + "<p>We’re looking forward to welcoming <strong>{vendor_name}</strong> to "
-            "Mexica New Year in San José, March 12–14, {event_year}. We’ve accepted your "
-            "application and haven’t yet recorded your payment.</p>"
+            + "<p>We’ve accepted <strong>{vendor_name}</strong> for Mexica New Year in San José, "
+            "March 12–14, {event_year}. We haven’t recorded a payment yet.</p>"
+            "<p><strong>Before you pay, please review both attached PDFs.</strong> "
+            "The <strong>Booth Pricing</strong> sheet shows the cost of each size by payment date. "
+            "The <strong>Vendor Guide</strong> explains how the spaces fit together. "
+            "Both are available in English and Spanish.</p>"
+            "<p>Please reply with the size you want, even if it’s different from your application. "
+            "Tell us how many feet will face customers along the aisle and how far back "
+            "your booth will extend.</p>"
+            "<ul><li><strong>20 ft wide × 10 ft deep</strong> gives you two spots side by side "
+            "along the aisle.</li>"
+            "<li><strong>10 ft wide × 20 ft deep</strong> gives you one spot along the aisle "
+            "with a rear extension. Only some locations allow this.</li></ul>"
+            "<p>If you’re unsure, tell us what you’d like to display. We’ll check what fits "
+            "and confirm the total and payment instructions before you pay.</p>"
             "<p><strong>Early pricing ends December 31, 2026.</strong> Returning vendors who "
             "pay in full by then receive priority when we review requests for last year’s "
-            "location. We can’t guarantee a specific spot.</p>"
-            "<p>Before you pay, please reply with your <strong>frontage</strong> "
-            "(the width facing visitors along the aisle) and <strong>depth</strong> "
-            "(how far your booth extends back). Here are two examples.</p>"
-            "<ul><li><strong>10 ft wide × 20 ft deep</strong> uses one numbered spot "
-            "with a rear extension, available only in certain locations.</li>"
-            "<li><strong>20 ft wide × 10 ft deep</strong> uses two adjacent aisle spots.</li></ul>"
-            "<p>We’ll check the fit and confirm your total and payment instructions. "
-            "A change in size may require a new location. If you’ve already paid, "
-            "please reply with the payment date so we can check. Please don’t pay twice.</p>"
-            + GUIDE_LINKS
-            + COMMUNITY_THANKS,
+            "location. A change in size may require a new location.</p>"
+            "<p>If you’ve already paid, please reply with the payment date so we can check. "
+            "Please don’t pay twice.</p>" + COMMUNITY_THANKS,
             fields=LETTER_FIELDS,
-            required=("map_link", "guide_link"),
-            attachments=[GUIDE],
+            attachments=[GUIDE, PRICING],
         ),
         Template(
             key="application_invitation",
@@ -110,20 +112,14 @@ DEFAULTS = {
             + "<p>We’d love to welcome <strong>{vendor_name}</strong> back for the "
             "29th Annual Mexica New Year celebration, <strong>March 12–14, {event_year}</strong>, "
             "at Emma Prusch Park in San José.</p>"
-            "<p>We haven’t found a {event_year} application under this email address. "
-            "If you’d like to join us, please start here.</p>"
+            "<p>Returning vendors who pay in full by <strong>December 31, 2026</strong> "
+            "get priority when we review requests for last year’s spot. After that, "
+            "we’ll offer the remaining spots on a first-come, first-served basis.</p>"
             "<p><strong>{application_link}</strong></p>"
-            "<p><strong>Early pricing ends December 31, 2026.</strong> Please wait for "
-            "acceptance and confirmation of your booth size and price before paying. "
-            "Full payment by that date gives returning vendors priority when we review "
-            "requests for last year’s spot. We can’t guarantee a specific location.</p>"
-            "<p>If you’ve already applied, please reply with the business name and email "
-            "you used so we can find your application. You don’t need to apply again.</p>"
-            + GUIDE_LINKS
-            + COMMUNITY_THANKS,
+            "<p>If you’ve already applied, you don’t need to apply again.</p>",
             fields=(*LETTER_FIELDS, "application_link"),
-            required=("application_link", "map_link", "guide_link"),
-            attachments=[GUIDE],
+            required=("application_link",),
+            signature=Signature(logo=False, role=DEFAULT_SIGNATURE.role),
         ),
         Template(
             key="returning_spot",
@@ -141,9 +137,10 @@ DEFAULTS = {
             "we’ll send a private link to choose from the remaining spots that fit your booth.</p>"
             "<p>Thank you for your payment of <strong>{amount_paid}</strong> for "
             "<strong>{vendor_name}</strong>. We look forward to seeing you in San José!</p>"
-            "<p>{guide_link}</p>",
+            "<p>Please see the attached <strong>Vendor Guide</strong> for spot selection "
+            "instructions in English and Spanish.</p>",
             fields=(*LETTER_FIELDS, "amount_paid", "previous_spots"),
-            required=("amount_paid", "previous_spots", "map_link", "guide_link"),
+            required=("amount_paid", "previous_spots", "map_link"),
             attachments=[GUIDE],
         ),
         Template(

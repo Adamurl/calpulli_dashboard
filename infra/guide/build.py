@@ -128,15 +128,30 @@ SPANISH = [
 ]
 
 
-def booth_diagrams(pdf: Canvas, y: float, spanish: bool) -> None:
+GUIDE_SIZES = ((10, 10), (10, 20), (20, 10), (20, 20), (30, 10), (30, 20))
+
+
+def booth_diagrams(
+    pdf: Canvas,
+    y: float,
+    spanish: bool,
+    sizes: tuple[tuple[int, int], ...] = GUIDE_SIZES,
+) -> None:
     pdf.saveState()
-    for index, (front, depth) in enumerate(
-        ((1, 1), (1, 2), (2, 1), (2, 2), (3, 1), (3, 2))
-    ):
-        center = 96 + 84 * index
-        left = center - front * 9
-        for col in range(front):
-            for row in range(depth):
+    spacing = 504 / len(sizes)
+    for index, (width, depth) in enumerate(sizes):
+        center = 54 + spacing * (index + 0.5)
+        left = center - width * 0.9
+        # A 15-foot frontage has no whole-number spot count.
+        if width == 15:
+            pdf.setStrokeGray(0.38)
+            pdf.setLineWidth(0.7)
+            pdf.setFillGray(1)
+            pdf.roundRect(left + 1, y, 25, 16, 3, fill=1)
+            pdf.setFillGray(0.1)
+        columns = width // 10 if width % 10 == 0 else 0
+        for col in range(columns):
+            for row in range(depth // 10):
                 x = left + col * 18
                 bottom = y + row * 18
                 pdf.setStrokeGray(0.38)
@@ -148,9 +163,9 @@ def booth_diagrams(pdf: Canvas, y: float, spanish: bool) -> None:
                 pdf.drawCentredString(x + 9, bottom + 4.5, "+" if row else str(col + 1))
         pdf.setStrokeGray(0.1)
         pdf.setLineWidth(2)
-        pdf.line(left, y - 3, left + 18 * front, y - 3)
+        pdf.line(left, y - 3, left + 1.8 * width, y - 3)
         pdf.setFont(BOLD, 10)
-        pdf.drawCentredString(center, y - 16, f"{front * 10} × {depth * 10}")
+        pdf.drawCentredString(center, y - 16, f"{width} × {depth}")
     pdf.setFont(REGULAR, 10)
     pdf.drawString(
         54, y - 34, "Frente × fondo (pies)" if spanish else "Width × depth (ft)"
@@ -163,11 +178,11 @@ def booth_diagrams(pdf: Canvas, y: float, spanish: bool) -> None:
     pdf.restoreState()
 
 
-def handout(pdf: Canvas, spanish: bool) -> None:
+def page_header(pdf: Canvas, spanish: bool, title: str) -> None:
     header = Path(__file__).with_name("document-header.jpg")
     pdf.drawImage(str(header), 54, 666, width=504, height=94.5)
     pdf.setFont(BOLD, 14)
-    pdf.drawString(54, 642, "GUÍA PARA VENDEDORES" if spanish else "VENDOR GUIDE")
+    pdf.drawString(54, 642, title)
     pdf.setFont(REGULAR, 10)
     pdf.drawRightString(
         558,
@@ -175,6 +190,9 @@ def handout(pdf: Canvas, spanish: bool) -> None:
         "San José, 12 al 14 de marzo de 2027" if spanish else "Español en la página 2",
     )
 
+
+def handout(pdf: Canvas, spanish: bool) -> None:
+    page_header(pdf, spanish, "GUÍA PARA VENDEDORES" if spanish else "VENDOR GUIDE")
     y = 615
     for step, (heading, body) in enumerate(SPANISH if spanish else ENGLISH, 1):
         pdf.setFont(BOLD, 11)
@@ -205,6 +223,10 @@ def handout(pdf: Canvas, spanish: bool) -> None:
 
     if y < 54:
         raise ValueError("Vendor guide exceeds one page per language")
+    page_footer(pdf, spanish)
+
+
+def page_footer(pdf: Canvas, spanish: bool) -> None:
     pdf.setStrokeGray(0.75)
     pdf.setLineWidth(0.6)
     pdf.line(54, 53, 558, 53)

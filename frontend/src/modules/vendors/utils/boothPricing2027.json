@@ -1,0 +1,51 @@
+[
+  {
+    "width": 10,
+    "depth": 10,
+    "december": 500,
+    "january": 550,
+    "february": 600
+  },
+  {
+    "width": 10,
+    "depth": 20,
+    "december": 700,
+    "january": 750,
+    "february": 800
+  },
+  {
+    "width": 15,
+    "depth": 10,
+    "december": 750,
+    "january": 855,
+    "february": 900
+  },
+  {
+    "width": 20,
+    "depth": 10,
+    "december": 950,
+    "january": 1050,
+    "february": 1200
+  },
+  {
+    "width": 20,
+    "depth": 20,
+    "december": 1350,
+    "january": 1450,
+    "february": 1600
+  },
+  {
+    "width": 30,
+    "depth": 10,
+    "december": 1400,
+    "january": 1550,
+    "february": 1700
+  },
+  {
+    "width": 30,
+    "depth": 20,
+    "december": 2000,
+    "january": 2150,
+    "february": 2300
+  }
+]

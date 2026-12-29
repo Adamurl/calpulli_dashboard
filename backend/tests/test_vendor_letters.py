@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from app.db.session import get_session
-from app.modules.mny.booking_email import DEFAULTS, GUIDE
+from app.modules.mny.booking_email import DEFAULTS, GUIDE, PRICING
 from app.modules.mny.spot_inventory import Spot
 from app.modules.mny.vendor_letters import (
     APPLICATION,
@@ -49,20 +49,40 @@ def test_returning_vendor_reply_options(numbers, label):
     assert "ft deep" not in body and "booth_layout" not in body
 
 
-def test_approved_guide_is_attached_and_samples_are_staff_only(staff_auth):
-    public_file = Path(__file__).parents[2] / "frontend/public/vendor-guide-2027.pdf"
-    assert b64decode(GUIDE.content_base64) == public_file.read_bytes()
+def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_auth):
+    root = Path(__file__).parents[2]
+    guide = root / "frontend/public/vendor-guide-2027.pdf"
+    pricing = root / "backend/app/modules/mny/vendor-pricing-2027.pdf"
+    assert b64decode(GUIDE.content_base64) == guide.read_bytes()
+    assert b64decode(PRICING.content_base64) == pricing.read_bytes()
+    assert GUIDE.content_base64 != PRICING.content_base64
     with TestClient(outreach_app(staff_auth)) as client:
         for key in LETTERS:
             template = DEFAULTS[key]
-            assert template.attachments == [GUIDE]
+            expected = {
+                "application_invitation": [],
+                "booth_reminder": [GUIDE, PRICING],
+                "returning_spot": [GUIDE],
+            }[key]
+            assert template.attachments == expected
             path = f"{ROOT}/{key}/sample"
             payload = template.model_dump(include={"subject", "body_html"})
             assert client.post(path, json=payload).status_code == 401
             assert client.get(f"{ROOT}/{key}/recipients").status_code == 401
             result = client.post(path, json=payload, headers=HEADERS).json()
             assert "{" not in result["body_html"]
-            assert "/vendor-guide-2027.pdf" in result["body_html"]
+            body = result["body_html"]
+            assert ("Vendor Guide" in body) == (GUIDE in expected)
+            assert ("Booth Pricing" in body) == (PRICING in expected)
+            assert ("attached" in body.lower()) == bool(expected)
+            if key == "application_invitation":
+                assert "first-come, first-served" in body and "December 31, 2026" in body
+                assert body.count("href=") == 1
+            assert ".pdf" not in body.lower()
+            assert ("/vendor-map" in body) == (key == "returning_spot")
+            if key == "booth_reminder":
+                assert "href=" not in body and "Before you pay" in body
+                assert "20 ft wide × 10 ft deep" in body and "10 ft wide × 20 ft deep" in body
             assert "2027" in result["subject"]
             assert ("?spots=23,24" in result["body_html"]) == (key == "returning_spot")
             assert (APPLICATION in result["body_html"]) == (key == "application_invitation")
@@ -130,7 +150,7 @@ def test_reminder_segment_narrows_eligible_recipients(pg_session, staff_auth):
 
 
 @pytest.mark.integration
-def test_paid_location_rechecked_before_delivery_with_guide(pg_session, staff_auth):
+def test_paid_location_rechecked_before_delivery_with_guide_only(pg_session, staff_auth):
     past = applicant("studio", 2026)
     past.responses["legacy_vendor"] = {"spot_numbers": ["24", "23"]}
     current = applicant("studio", paid=95000)
@@ -152,6 +172,7 @@ def test_paid_location_rechecked_before_delivery_with_guide(pg_session, staff_au
         params = {"vendor_id": current.id, "event_year": 2027, "segment_id": "paid"}
         assert client.get(path + "/recipients").json()[0]["id"] == str(current.id)
         result = client.get(path + "/draft", params=params).json()
+        assert result["attachment_names"] == [GUIDE.name]
         body = result["body_html"]
         assert "Ana &lt;Example&gt;" in body and "$950.00" in body
         assert "2026 spots #23, #24" in result["subject"]
@@ -181,6 +202,8 @@ def test_paid_location_rechecked_before_delivery_with_guide(pg_session, staff_au
         assert client.post(send, json=data | {"request_id": str(uuid4())}).status_code == 409
         (message,) = captured
         assert message.attachments == (GUIDE,)
+        assert "Vendor Guide" in message.body_text and "Booth Pricing" not in message.body_text
+        assert ".pdf" not in message.body_text.lower()
         assert ORIGIN + "/vendor-map?spots=23,24" in message.body_text
 
 
@@ -266,6 +289,7 @@ def test_invitation_rechecks_new_applications_and_records_delivery(pg_session, s
         ).json()["id"]
         params = {"vendor_id": old.id, "event_year": 2026, "segment_id": segment}
         draft = client.get(path + "/draft", params=params).json()
+        assert draft["attachment_names"] == []
         assert "2027" in draft["subject"] and APPLICATION in draft["body_html"]
         send = f"/api/v1/mny/vendors/{old.id}/email?event_year=2026"
         payload = {
@@ -294,6 +318,9 @@ def test_invitation_rechecks_new_applications_and_records_delivery(pg_session, s
         pg_session.flush()
         assert client.post(send, json=payload).json() == {"status": "sent"}
         assert len(captured) == 1
+        assert not captured[0].attachments
+        assert captured[0].body_html.count("href=") == 1
+        assert APPLICATION in captured[0].body_html
         assert client.get(path + "/recipients").json() == []
         pg_session.refresh(old)
         assert old.responses["outreach"]["2027"]["status"] == "sent"
