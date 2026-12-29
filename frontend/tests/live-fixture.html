@@ -279,6 +279,11 @@
       ["approval", "Application approval", "Application accepted"],
       ["declined", "Application denial", "Application update"],
       ["individual", "Individual vendor email", "Mexica New Year {event_year}"],
+      [
+        "payment",
+        "Payment confirmation",
+        "Payment confirmed for Mexica New Year {event_year}",
+      ],
       ["selection", "Spot selection invitation", "Choose your vendor spots"],
       [
         "verification",
@@ -412,7 +417,10 @@
           ...record,
           ...attachments,
           body_html: record.body_html.replace("{contact_name}", "Example"),
-          subject: record.subject.replace("{event_year}", "2026"),
+          subject: record.subject.replace(
+            "{event_year}",
+            url.searchParams.get("event_year") || "2026",
+          ),
         });
       }
       if (
@@ -422,6 +430,8 @@
         return reply(200, {
           status: window.fixture.vendorEmailStatus || "sent",
         });
+      if (parameters.has("paid-pair") && url.pathname.endsWith("/events"))
+        return reply(200, { items: [], total: 0, limit: 50, offset: 0 });
       if (url.pathname.startsWith("/api/v1/mny/booking/staff/")) {
         if (url.pathname.endsWith("/invite")) {
           await delay(window.fixture.inviteDelay, options.signal, calls.at(-1));
@@ -859,7 +869,9 @@
           email: "fixture@example.invalid",
           phone: null,
           ...vendor,
-          ...(vendor.category === "FOOD" ? { booth_payment_status: null } : {}),
+          ...(vendor.category?.toUpperCase() === "FOOD"
+            ? { booth_payment_status: null }
+            : {}),
           previous_id: candidates[position - 1]?.id ?? null,
           next_id: candidates[position + 1]?.id ?? null,
           follower_response: historic ? null : "About 5k",

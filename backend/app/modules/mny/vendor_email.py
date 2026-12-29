@@ -23,6 +23,7 @@ from app.modules.mny.sent_email import sent_preview
 from app.modules.mny.stage import VendorStage, vendor_stage
 from app.modules.mny.vendor_branding import Signature, vendor_body
 from app.modules.mny.vendor_events import add_vendor_event
+from app.modules.mny.vendor_templates import require_pending_placement
 
 router = APIRouter(
     prefix="/mny/vendors", tags=["mny"], dependencies=[Depends(require_staff_access)]
@@ -34,7 +35,7 @@ class VendorEmailSend(BaseModel):
     request_id: UUID
     attachments: Attachments = Field(default_factory=list)
     signature: Signature | None = None
-    template_key: Literal["individual", "approval", "declined"] | None = None
+    template_key: Literal["individual", "approval", "declined", "payment"] | None = None
     template_revision: int | None = Field(default=None, ge=0)
     purpose: Literal["approval", "individual"] = "individual"
     recipient: str = Field(min_length=3, max_length=320)
@@ -135,6 +136,8 @@ def send_vendor_email(
                 }
             if any(item.get("status") in {"sending", "uncertain"} for item in entries.values()):
                 raise HTTPException(409, "A previous email needs review before sending again")
+            if template_key == "payment":
+                require_pending_placement(session, vendor)
             template = read_template(session, template_key)
             if (
                 payload.template_revision is not None or template.attachments

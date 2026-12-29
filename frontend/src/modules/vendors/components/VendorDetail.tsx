@@ -203,7 +203,7 @@ export function VendorRecord({
   const [notice, setNotice] = useState("");
   const [letterOpen, setLetterOpen] = useState(false);
   const [letterKey, setLetterKey] = useState<
-    "approval" | "individual" | "declined"
+    "approval" | "individual" | "declined" | "payment"
   >("individual");
   const [editingLetter, setEditingLetter] = useState(false);
   const approvalDraft = letterKey === "approval";
@@ -1065,6 +1065,18 @@ export function VendorRecord({
                       align="end"
                       aria-label="Payment actions"
                     >
+                      {vendor.event_year === 2027 &&
+                        vendor.stage === "accepted" &&
+                        vendor.booth_payment_status === "paid" &&
+                        !hasAssignedSpots && (
+                          <DropdownMenuItem
+                            className="dropdown-menu-item"
+                            disabled={!contactEmail}
+                            onClick={() => openLetter("payment")}
+                          >
+                            Review payment email
+                          </DropdownMenuItem>
+                        )}
                       <DropdownMenuItem
                         className="dropdown-menu-item"
                         onClick={() => openPayment("partial")}
@@ -1439,7 +1451,13 @@ export function VendorRecord({
       )}
       {letterOpen && (
         <Modal
-          title={approvalDraft ? "Review approval email" : "Email vendor"}
+          title={
+            approvalDraft
+              ? "Review approval email"
+              : letterKey === "payment"
+                ? "Review payment email"
+                : "Email vendor"
+          }
           close={() => setLetterOpen(false)}
           busy={letterSending}
           wide

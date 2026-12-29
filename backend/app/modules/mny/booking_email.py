@@ -19,7 +19,9 @@ from app.modules.mny.vendor_branding import (
     verification_message,
 )
 
-TemplateKey = Literal["approval", "declined", "individual", "selection", "verification", "receipt"]
+TemplateKey = Literal[
+    "approval", "declined", "individual", "payment", "selection", "verification", "receipt"
+]
 
 
 class TemplateEdit(BaseModel):
@@ -90,6 +92,20 @@ DEFAULTS = {
             "<p>If your contact information has changed or you have a question for our "
             "vendor team, please reply here so we can follow up with you.</p>"
             f"<p>{THANK_YOU} for staying in touch.</p>",
+        ),
+        Template(
+            key="payment",
+            name="Payment confirmation",
+            subject="Payment confirmed for Mexica New Year {event_year}",
+            body_html=SALUTATION + "<p>Thank you! We’ve received the full vendor payment for "
+            "<strong>{vendor_name}</strong> for Mexica New Year {event_year}.</p>"
+            "<p>If you already received a spot selection link, please follow the instructions "
+            "and deadline in that email. Otherwise, please wait for another email with your "
+            "booth location or instructions to choose a spot.</p>"
+            "<p>If you paid after December 31, 2026, please expect to choose from the available "
+            "spots through the regular selection process. We can’t guarantee last year’s "
+            "location.</p>"
+            "<p>If you have any questions, please reply to this email.</p>",
         ),
         Template(
             key="selection",

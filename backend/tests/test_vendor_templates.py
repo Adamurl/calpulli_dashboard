@@ -26,6 +26,7 @@ def test_template_defaults_and_required_fields():
         "approval",
         "declined",
         "individual",
+        "payment",
         "selection",
         "verification",
         "receipt",
@@ -264,3 +265,49 @@ def test_approval_files_are_reviewed_bounded_and_sent_once(pg_session, staff_aut
             "signature": draft["signature"],
             "attachment_names": [PDF["name"], extra["name"]],
         }
+
+
+@pytest.mark.integration
+def test_payment_confirmation_requires_settlement_at_preview_and_send(pg_session, staff_auth):
+    app = outreach_app(staff_auth, **GMAIL_CONFIG)
+    record = vendor(year=2027, email="paid@example.org", category="ARTS_CRAFTS")
+    record.source = "form_csv"
+    record.responses = {"decision": {"status": "accepted"}}
+    pg_session.add(record)
+    pg_session.flush()
+    app.dependency_overrides[get_session] = lambda: pg_session
+    path = API + "/payment/draft"
+    params = {"vendor_id": record.id, "event_year": 2027}
+    captured = []
+    with TestClient(app, headers=HEADERS) as client:
+        app.state.session_factory = sessionmaker(
+            bind=pg_session.connection(), join_transaction_mode="create_savepoint"
+        )
+        app.state.email_provider = SimpleNamespace(
+            provider_name="gmail", send_email=captured.append
+        )
+        assert client.get(path, params=params).status_code == 409
+        record.responses = {
+            **record.responses,
+            "staff_details": {"payment_paid_cents": 50000, "payment_subtotal_cents": 50000},
+        }
+        pg_session.flush()
+        draft = client.get(path, params=params).json()
+        assert draft["subject"] == "Payment confirmed for Mexica New Year 2027"
+        assert "December 31" in draft["body_html"] and "another email" in draft["body_html"]
+        assert "deadline in that email" in draft["body_html"]
+        assert "selection_link" not in draft["body_html"]
+        record.responses = {"decision": {"status": "accepted"}}
+        pg_session.flush()
+        response = client.post(
+            f"/api/v1/mny/vendors/{record.id}/email?event_year=2027",
+            json={
+                "request_id": str(uuid4()),
+                "recipient": record.email,
+                "template_key": "payment",
+                "subject": draft["subject"],
+                "body_html": draft["body_html"],
+            },
+        )
+        assert response.status_code == 409
+        assert not captured

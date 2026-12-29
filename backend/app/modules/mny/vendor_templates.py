@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, defer
 
 from app.core.security import require_staff_access
 from app.db.session import get_session
+from app.modules.mny.booking import assigned_count, uses_footprint
 from app.modules.mny.booking_email import (
     DEFAULTS,
     Template,
@@ -23,8 +24,10 @@ from app.modules.mny.booking_email import (
     template_content,
     validate_edit,
 )
+from app.modules.mny.booth_payment import payment_status
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.outreach_template_models import VendorEmailTemplate
+from app.modules.mny.stage import VendorStage, vendor_stage
 
 router = APIRouter(
     prefix="/mny/vendor-templates", tags=["mny"], dependencies=[Depends(require_staff_access)]
@@ -102,9 +105,20 @@ def save_vendor_template(
         raise HTTPException(503, "Unable to save vendor template") from None
 
 
+def require_pending_placement(session: Session, vendor: VendorApplication) -> None:
+    if (
+        not uses_footprint(vendor)
+        or payment_status(vendor) != "paid"
+        or session.scalar(select(vendor_stage()).where(VendorApplication.id == vendor.id))
+        != VendorStage.ACCEPTED
+        or assigned_count(session, vendor.event_year, vendor.id)
+    ):
+        raise HTTPException(409, "Check acceptance, full payment and spot assignment first")
+
+
 @router.get("/{key}/draft")
 def vendor_draft(
-    key: Literal["approval", "declined", "individual"],
+    key: Literal["approval", "declined", "individual", "payment"],
     vendor_id: UUID,
     event_year: int,
     session: Db,
@@ -117,6 +131,8 @@ def vendor_draft(
         )
         if vendor is None:
             raise HTTPException(404, "Vendor not found")
+        if key == "payment":
+            require_pending_placement(session, vendor)
         template = read_template(session, key)
         subject, html = draft(
             template,

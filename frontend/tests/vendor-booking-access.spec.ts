@@ -224,7 +224,7 @@ test("vendor mail sends a link, one-off signature and attachments without approv
   });
 });
 
-test("MNY owns all six vendor templates and saves required fields, files and signatures", async ({
+test("MNY owns all seven vendor templates and saves required fields, files and signatures", async ({
   page,
 }) => {
   await page.goto("/tests/live-fixture.html?path=/presentations/templates");
@@ -235,7 +235,10 @@ test("MNY owns all six vendor templates and saves required fields, files and sig
     route.fulfill({ json: { items: [], total: 0, limit: 100, offset: 0 } }),
   );
   await page.goto("/tests/live-fixture.html?path=/mexica-new-year/outreach");
-  await expect(page.locator("tbody .table-link")).toHaveCount(6);
+  await expect(page.locator("tbody .table-link")).toHaveCount(7);
+  await expect(
+    page.getByRole("button", { name: "Payment confirmation", exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Application on hold")).toHaveCount(0);
   const open = () =>
     page.getByRole("button", { name: "Spot selection invitation" }).click();
@@ -643,4 +646,25 @@ test("verified payment keeps the invoice even for partial payments", async ({
     payment_subtotal_cents: 95000,
     payment_paid_cents: 30000,
   });
+});
+
+test("staff can preview a 2027 payment confirmation without sending an invitation", async ({
+  page,
+}) => {
+  await mockVendorActivity(page);
+  await page.goto(
+    "/tests/live-fixture.html?imported-approval&paid-pair&path=/mexica-new-year/applications/33333333-3333-4333-8333-000000000002",
+  );
+  await page.getByRole("button", { name: "Payment actions" }).click();
+  await page.getByRole("menuitem", { name: "Review payment email" }).click();
+  const dialog = page.getByRole("dialog", { name: "Review payment email" });
+  await expect(
+    dialog.getByText("Payment confirmed for Mexica New Year 2027"),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() =>
+      window.fixture.calls.filter((c) => c.method === "POST"),
+    ),
+  ).toEqual([]);
 });
