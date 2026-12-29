@@ -30,6 +30,7 @@ class OutreachJob(Base):
     approval_fingerprint: Mapped[str]
     template_id: Mapped[UUID] = mapped_column(ForeignKey("mny_outreach_templates.id"))
     template_revision: Mapped[int]
+    template_name: Mapped[str | None] = mapped_column(Text)
     event_year: Mapped[int]
     subject: Mapped[str]
     body_html: Mapped[str] = mapped_column(Text)
@@ -61,6 +62,8 @@ class OutreachDelivery(Base):
     attempts: Mapped[int] = mapped_column(default=0)
     message_id: Mapped[str]
     provider_message_id: Mapped[str | None]
+    subject: Mapped[str | None] = mapped_column(Text, deferred=True)
+    body_text: Mapped[str | None] = mapped_column(Text, deferred=True)
     error_code: Mapped[str | None]
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
