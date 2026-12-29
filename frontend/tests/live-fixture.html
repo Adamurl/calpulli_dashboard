@@ -679,6 +679,14 @@
                 ],
               }
             : {
+                ...(parameters.has("waived-fee")
+                  ? {
+                      staff_details: {
+                        payment_paid_cents: 0,
+                        payment_subtotal_cents: 0,
+                      },
+                    }
+                  : {}),
                 booth_size_requested: "10 x 10",
                 merchandise: "Handmade baskets",
                 tribal_affiliation: "Fixture community",
@@ -748,6 +756,8 @@
           previous_id: candidates[position - 1]?.id ?? null,
           next_id: candidates[position + 1]?.id ?? null,
           follower_response: historic ? null : "About 5k",
+          approval_email_sent:
+            historic || (parameters.has("imported-approval") && position === 2),
           responses,
         });
       }

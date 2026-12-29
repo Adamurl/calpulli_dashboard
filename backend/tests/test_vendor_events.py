@@ -206,3 +206,58 @@ def test_history_restores_known_signature_and_excludes_archived_attempts(pg_sess
     assert selection["signature"]["logo"] is True
     assert "<ol>" in selection["body_html"]
     assert "Calpulli Tonalehqueh" not in selection["body_html"]
+
+
+@pytest.mark.integration
+def test_vendor_detail_recognizes_only_active_sent_approvals_for_this_application(
+    pg_session, event_client
+):
+    vendor, other = seed(pg_session), seed(pg_session)
+    route = f"/api/v1/mny/vendors/{vendor.id}?event_year=2027"
+    vendor.responses = {"decision": {"status": "accepted"}}
+    approval = {"purpose": "approval"}
+    for target, kind, details in (
+        (other, "email_sent", approval),
+        (vendor, "email_sent", {**approval, "archived_at": "2026-12-25T00:00:00Z"}),
+        (vendor, "email_sent", {"purpose": "individual"}),
+        (vendor, "email_failed", approval),
+        (vendor, "email_uncertain", approval),
+    ):
+        add_vendor_event(pg_session, target, kind, actor_kind="import", details=details)
+    pg_session.commit()
+    before = event_client.get(route, headers=HEADERS).json()
+    assert before["stage"] == "accepted"
+    assert before["approval_email_sent"] is False
+
+    add_vendor_event(pg_session, vendor, "email_sent", actor_kind="import", details=approval)
+    pg_session.commit()
+    after = event_client.get(route, headers=HEADERS).json()
+    assert after["approval_email_sent"] is True
+    assert after["responses"] == before["responses"]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("legacy", "sends", "expected"),
+    [
+        ({"acceptance_email_sent": True}, {}, True),
+        ({"acceptance_email_sent_at": "2026-12-25T00:00:00Z"}, {}, True),
+        ({}, {"first": {"purpose": "approval", "status": "sent"}}, True),
+        (
+            {"acceptance_email_sent": False, "acceptance_email_sent_at": " "},
+            {
+                "first": {"purpose": "approval", "status": "uncertain"},
+                "second": {"purpose": "individual", "status": "sent"},
+            },
+            False,
+        ),
+    ],
+)
+def test_vendor_detail_preserves_approval_history_in_responses(
+    pg_session, event_client, legacy, sends, expected
+):
+    vendor = seed(pg_session)
+    vendor.responses = {"legacy_vendor": legacy, "individual_email_sends": sends}
+    pg_session.commit()
+    response = event_client.get(f"/api/v1/mny/vendors/{vendor.id}?event_year=2027", headers=HEADERS)
+    assert response.json()["approval_email_sent"] is expected

@@ -239,13 +239,7 @@ export function VendorRecord({
   const accepted = timestamp(legacy.acceptance_email_sent_at);
   const [approvalSentNow, setApprovalSentNow] = useState(false);
   useEffect(() => setApprovalSentNow(false), [vendor.id]);
-  const approvalRecorded = Object.values(
-    record(vendor.responses.individual_email_sends),
-  ).some(
-    (item) =>
-      record(item).purpose === "approval" && record(item).status === "sent",
-  );
-  const approvalSent = Boolean(accepted || approvalRecorded || approvalSentNow);
+  const approvalSent = vendor.approval_email_sent || approvalSentNow;
   const importedNotes = [
     ...new Set(
       [
@@ -839,7 +833,7 @@ export function VendorRecord({
               <h3>{statusDisplay.label}</h3>
             </div>
             <div className="vendor-decision-actions">
-              {!selectionStep && (
+              {!(vendor.stage === "accepted" && approvalSent) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     className="icon-button"
@@ -849,45 +843,39 @@ export function VendorRecord({
                     <MoreHorizontal size={17} aria-hidden="true" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent aria-label="Application actions">
-                    {!approvalSent && (
-                      <DropdownMenuItem
-                        className="dropdown-menu-item"
-                        disabled={
-                          saving ||
-                          vendor.stage === "accepted" ||
-                          stageDraft === "accepted"
-                        }
-                        onClick={() => setStageDraft("accepted")}
-                      >
-                        Accepted
-                      </DropdownMenuItem>
-                    )}
-                    {!approvalSent && (
-                      <DropdownMenuItem
-                        className="dropdown-menu-item"
-                        disabled={
-                          saving ||
-                          vendor.stage === "hold" ||
-                          stageDraft === "hold"
-                        }
-                        onClick={() => setStageDraft("hold")}
-                      >
-                        Hold
-                      </DropdownMenuItem>
-                    )}
-                    {!approvalSent && (
-                      <DropdownMenuItem
-                        className="dropdown-menu-item"
-                        disabled={
-                          saving ||
-                          vendor.stage === "declined" ||
-                          stageDraft === "declined"
-                        }
-                        onClick={() => setStageDraft("declined")}
-                      >
-                        Denied
-                      </DropdownMenuItem>
-                    )}
+                    <DropdownMenuItem
+                      className="dropdown-menu-item"
+                      disabled={
+                        saving ||
+                        vendor.stage === "accepted" ||
+                        stageDraft === "accepted"
+                      }
+                      onClick={() => setStageDraft("accepted")}
+                    >
+                      Accepted
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="dropdown-menu-item"
+                      disabled={
+                        saving ||
+                        vendor.stage === "hold" ||
+                        stageDraft === "hold"
+                      }
+                      onClick={() => setStageDraft("hold")}
+                    >
+                      Hold
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="dropdown-menu-item"
+                      disabled={
+                        saving ||
+                        vendor.stage === "declined" ||
+                        stageDraft === "declined"
+                      }
+                      onClick={() => setStageDraft("declined")}
+                    >
+                      Denied
+                    </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}

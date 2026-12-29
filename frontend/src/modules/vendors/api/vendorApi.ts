@@ -80,6 +80,7 @@ export const vendorStatsSchema = z.object({
 });
 export const vendorDetailSchema = vendorSummarySchema.extend({
   assumed_paid_in_full: z.boolean().optional(),
+  approval_email_sent: z.boolean(),
   email: z.string().nullable(),
   phone: z.string().nullable(),
   follower_response: z.string().nullable(),

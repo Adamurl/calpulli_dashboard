@@ -14,6 +14,46 @@ async function openVendor(page: Page) {
   );
   await page.getByRole("link", { name: "Archived Vendor" }).click();
 }
+
+test("an imported approval advances the review card to payment without resending", async ({
+  page,
+}) => {
+  await mockVendorActivity(page);
+  await page.goto(
+    "/tests/live-fixture.html?imported-approval&path=/mexica-new-year/applications/33333333-3333-4333-8333-000000000002",
+  );
+  const review = page.getByRole("region", { name: "Application review" });
+  await expect(review.getByRole("heading")).toHaveText("Payment due");
+  await expect(review.getByRole("button", { name: "Send email" })).toHaveCount(
+    0,
+  );
+  await review.getByRole("button", { name: "Update payment" }).click();
+  await expect(page.getByLabel("Total amount paid")).toBeVisible();
+  const writes = await page.evaluate(() =>
+    window.fixture.calls.filter((call) => call.method !== "GET"),
+  );
+  expect(writes).toHaveLength(0);
+});
+
+test("a settled imported approval goes directly to spot selection", async ({
+  page,
+}) => {
+  await mockVendorActivity(page);
+  await page.goto(
+    "/tests/live-fixture.html?imported-approval&waived-fee&path=/mexica-new-year/applications/33333333-3333-4333-8333-000000000002",
+  );
+  const review = page.getByRole("region", { name: "Application review" });
+  await expect(review.getByRole("heading")).toHaveText(
+    "Ready for spot selection",
+  );
+  await expect(
+    review.getByRole("button", { name: "Send selection email" }),
+  ).toBeVisible();
+  await expect(
+    review.getByRole("button", { name: "Update payment" }),
+  ).toHaveCount(0);
+});
+
 test("staff can authorize spots and send in one action", async ({ page }) => {
   await openVendor(page);
   await page.getByRole("button", { name: "Send selection email" }).click();

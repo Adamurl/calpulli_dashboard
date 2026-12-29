@@ -108,6 +108,7 @@ class VendorDetail(VendorSummary):
     previous_id: UUID | None
     next_id: UUID | None
     assumed_paid_in_full: bool
+    approval_email_sent: bool
 
 
 ProfileText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
@@ -484,6 +485,23 @@ def vendor_record(
     return record
 
 
+def _approval_in_responses(responses: dict[str, Any]) -> bool:
+    legacy = responses.get("legacy_vendor")
+    if isinstance(legacy, dict):
+        sent_at = legacy.get("acceptance_email_sent_at")
+        if legacy.get("acceptance_email_sent") is True or (
+            isinstance(sent_at, str) and sent_at.strip()
+        ):
+            return True
+    sends = responses.get("individual_email_sends")
+    return isinstance(sends, dict) and any(
+        isinstance(send, dict)
+        and send.get("purpose") == "approval"
+        and send.get("status") == "sent"
+        for send in sends.values()
+    )
+
+
 def vendor_detail(record: VendorApplication, session: Session) -> VendorDetail:
     order = (VendorApplication.business_name, VendorApplication.id)
     neighbors = (
@@ -495,12 +513,24 @@ def vendor_detail(record: VendorApplication, session: Session) -> VendorDetail:
         .where(VendorApplication.event_year == record.event_year)
         .subquery()
     )
-    previous_id, next_id, stage, assumed_paid = session.execute(
+    approval_event = (
+        select(VendorEvent.id)
+        .where(
+            VendorEvent.vendor_id == record.id,
+            VendorEvent.event_year == record.event_year,
+            VendorEvent.kind == "email_sent",
+            VendorEvent.details["purpose"].astext == "approval",
+            VendorEvent.details["archived_at"].astext.is_(None),
+        )
+        .exists()
+    )
+    previous_id, next_id, stage, assumed_paid, approval_sent = session.execute(
         select(
             neighbors.c.previous_id,
             neighbors.c.next_id,
             vendor_stage(),
             historical_spot_assumption(),
+            approval_event,
         )
         .select_from(neighbors)
         .join(VendorApplication, VendorApplication.id == neighbors.c.id)
@@ -519,6 +549,7 @@ def vendor_detail(record: VendorApplication, session: Session) -> VendorDetail:
         previous_id=previous_id,
         next_id=next_id,
         assumed_paid_in_full=bool(assumed_paid),
+        approval_email_sent=approval_sent or _approval_in_responses(record.responses),
     )
 
 

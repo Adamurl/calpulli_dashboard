@@ -4,6 +4,12 @@ const index = "/mexica-new-year/vendors";
 const archive = "44444444-4444-4444-8444-444444444444";
 const historical = `${index}/${archive}?event_year=2026`;
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/mny/vendors/*/events?*", (route) =>
+    route.fulfill({ json: { items: [], total: 0, limit: 50, offset: 0 } }),
+  );
+});
+
 test("section editors save contact and online presence independently", async ({
   page,
 }) => {
@@ -118,14 +124,26 @@ test("vendor detail saves decisions and normalized types without sending letters
     `/tests/live-fixture.html?path=${encodeURIComponent(`${index}/${id}`)}`,
   );
   const review = page.getByRole("region", { name: "Application review" });
+  const save = page
+    .getByRole("region", { name: "Unsaved changes" })
+    .getByRole("button", { name: "Save" });
   await review.getByRole("button", { name: "Accept", exact: true }).click();
+  await save.click();
+  await expect(review.getByRole("heading")).toHaveText(
+    "Approval email pending",
+  );
   await expect(
-    review.getByRole("heading", { name: "Accepted", exact: true }),
+    review.getByRole("button", { name: "Send email" }),
   ).toBeVisible();
-  await review.getByRole("button", { name: "Deny", exact: true }).click();
+  await review
+    .getByRole("button", { name: "More application actions" })
+    .click();
+  await page.getByRole("menuitem", { name: "Denied", exact: true }).click();
+  await save.click();
+  await expect(review.getByRole("heading")).toHaveText("Denied");
   await expect(
-    review.getByRole("heading", { name: "Denied", exact: true }),
-  ).toBeVisible();
+    review.getByRole("button", { name: "Update payment" }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: /^Vendor type:/ }).click();
   await page.getByRole("menuitemradio", { name: "Food", exact: true }).click();
   await expect(
@@ -148,21 +166,14 @@ test("vendor detail saves decisions and normalized types without sending letters
     category: "Food",
     expected_category: "Craft",
   });
-  await review.getByRole("button", { name: "Send letter" }).click();
   await expect(
-    page.getByRole("menuitem", { name: "Send acceptance letter" }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole("menuitem", { name: "Send denial letter" }),
-  ).toBeDisabled();
+    review.getByRole("button", { name: "Send email" }),
+  ).toBeVisible();
 });
 
 test("Hold keeps the vendor category and can be replaced by an acceptance decision", async ({
   page,
 }) => {
-  await page.route("**/mny/vendors/*/events?*", (route) =>
-    route.fulfill({ json: { items: [], total: 0, limit: 50, offset: 0 } }),
-  );
   const id = "33333333-3333-4333-8333-000000000000";
   await page.goto(
     `/tests/live-fixture.html?path=${encodeURIComponent(`${index}/${id}`)}`,
