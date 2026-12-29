@@ -129,7 +129,7 @@ def _eligible(
     delivery_id: UUID | None = None,
 ) -> list[tuple[VendorApplication, LetterDetails]]:
     if key == "application_invitation":
-        candidates = invitation_candidates(session, delivery_id=delivery_id)
+        candidates = invitation_candidates(session, segment_id=segment_id, delivery_id=delivery_id)
         included = letter_members(session, "apply", segment_id, {v.id for v in candidates})
         return [
             (v, LetterDetails(v.contact_name or "", v.business_name or ""))

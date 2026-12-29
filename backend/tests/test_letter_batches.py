@@ -6,6 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.integrations.supabase_auth import AuthenticatedUser
 from app.modules.mny.booking_email import GUIDE, PAYMENT_GUIDE
+from app.modules.mny.segment_models import SegmentSelection, VendorSegment
 from app.modules.mny.spot_inventory import Spot
 from app.modules.mny.vendor_letters import APPLICATION
 from tests.test_mny_outreach import GMAIL_CONFIG, HEADERS, outreach_app
@@ -49,6 +50,90 @@ def queue(client, path, approval):
     response = client.post(f"{path}/bulk-send", json=approval)
     assert response.is_success, response.text
     return response.json()
+
+
+def test_reviewed_invitation_uses_selected_history_and_rechecks_applications(
+    batch_client, pg_session
+):
+    client = batch_client
+    shared = applicant("shared", 2026)
+    other = applicant("other", 2026)
+    other.email = shared.email
+    unknown = applicant("uncertain", 2026)
+    unknown.source = "legacy_vendor"
+    unknown.responses = {}
+    both = applicant("both", 2026)
+    duplicate = applicant("second", 2026)
+    duplicate.email = both.email
+    food = applicant("food", 2026)
+    food.category = "FOOD"
+    held = applicant("held", 2026)
+    held.responses["decision"]["status"] = "hold"
+    applied = applicant("applied", 2026)
+    current = applicant("applied")
+    current.email = "updated@example.org"
+    ordinary = applicant("regular", 2026)
+    selected = [shared, unknown, food, held, applied, both, duplicate]
+    key = f"invite-reviewed-{uuid4()}"
+    pg_session.add_all(
+        [*selected, other, ordinary, current, VendorSegment(id=key, name="Reviewed")]
+    )
+    pg_session.flush()
+    pg_session.add_all(SegmentSelection(segment_id=key, vendor_id=v.id) for v in selected)
+    pg_session.flush()
+
+    def audience(segment):
+        return {row["id"] for row in preview(client, INVITATION, segment)[0]["recipients"]}
+
+    assert audience("apply") == {str(ordinary.id)}
+    assert audience(key) == {str(shared.id), str(unknown.id)}
+    directory = client.get(SEGMENTS, params={"audience": "invitation"}).json()
+    saved = next(s for s in directory["segments"] if s["id"] == key)
+    assert set(saved["member_ids"]) == audience(key)
+    path = f"{SEGMENTS}/{key}/members/{unknown.id}?audience=invitation"
+    assert client.put(path, json={"included": False}).status_code == 204
+    assert audience(key) == {str(shared.id)}
+    assert client.put(path, json={"included": True}).status_code == 422
+
+    _, approval = preview(client, INVITATION, key)
+    job = queue(client, INVITATION, approval)
+    pg_session.add(applicant("shared"))
+    pg_session.flush()
+    assert client.post(f"{JOBS}/{job['id']}/process").is_success
+    assert not client.app.state.email_provider.messages
+
+
+def test_reminders_use_approved_current_contacts_after_yearly_changes(batch_client, pg_session):
+    prior = applicant("weaver", 2026)
+    prior.responses["legacy_vendor"] = {"spot_numbers": ["23"]}
+    renamed = applicant("weaver", paid=0)
+    renamed.business_name = "New Studio"
+    moved = applicant("potter", paid=0)
+    moved.email = "new@example.org"
+    food = applicant("bakery", 2026)
+    food.category = "FOOD"
+    reclassified = applicant("bakery", paid=0)
+    invalid = applicant("invalid", paid=0)
+    invalid.email = "invalid"
+    pg_session.add_all(
+        [
+            prior,
+            renamed,
+            applicant("potter", 2026),
+            moved,
+            food,
+            reclassified,
+            invalid,
+            applicant("duplicate", paid=0),
+            applicant("duplicate", paid=0),
+        ]
+    )
+    pg_session.flush()
+
+    review, _ = preview(batch_client, REMINDER, "unpaid")
+    assert {(r["id"], r["email"]) for r in review["recipients"]} == {
+        (str(v.id), v.email) for v in (renamed, moved, reclassified)
+    }
 
 
 def test_named_letters_keep_distinct_claims_and_deliver_reviewed_files(batch_client, pg_session):

@@ -124,8 +124,14 @@ export function VendorSegments({
     );
   const included = new Set(current?.member_ids);
   const excluded = new Set(current?.excluded_ids);
+  const invitations = segments.find((s) => s.id === "apply");
+  const selectable = invitations
+    ? new Set([...invitations.member_ids, ...invitations.excluded_ids])
+    : null;
   const filtered = contacts
     .filter((c) => {
+      if ((creating || showOthers) && selectable && !selectable.has(c.id))
+        return false;
       const inView =
         creating ||
         (showOthers

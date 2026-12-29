@@ -29,7 +29,22 @@ async function setup(page: Page, key = "booth_reminder") {
       member_ids: [ids[0]],
     },
   ];
-  if (!invitation)
+  if (invitation) {
+    const reviewed = {
+      ...contacts[0],
+      id: "44444444-4444-4444-8444-444444444443",
+      name: "Reviewed Studio",
+      email: "reviewed@example.org",
+    };
+    contacts.push(reviewed);
+    segments.push({
+      ...automatic,
+      id: "invite-reviewed-sample",
+      name: "Reviewed invitations",
+      automatic: false,
+      member_ids: [reviewed.id],
+    });
+  } else
     segments.push({
       ...automatic,
       id: "paid",
@@ -154,6 +169,7 @@ test("new, edit and view stay inside the template and preserve an unsaved draft"
   await page.getByRole("menuitem", { name: "New segment" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Segment name").fill("Early invitations");
+  await expect(dialog.getByText("Reviewed Studio")).toHaveCount(0);
   await dialog.getByLabel("Select vendor Sample Craft").check();
   await dialog.getByRole("button", { name: "Create segment (1)" }).click();
   await expect(picker).toContainText("Early invitations");
@@ -164,11 +180,20 @@ test("new, edit and view stay inside the template and preserve an unsaved draft"
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Filter segment vendors" }).click();
   await page.getByRole("menuitemradio", { name: "Add vendors" }).click();
+  await expect(dialog.getByText("Reviewed Studio")).toHaveCount(0);
   await dialog.getByLabel("Select vendor Sample Arts").check();
   await dialog.getByRole("button", { name: "Add to segment" }).click();
   await expect(dialog.getByText("Early invitations (2)")).toBeVisible();
   await dialog.getByRole("button", { name: "Use segment" }).click();
   await expect(picker).toContainText("2");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "View segments" }).click();
+  await dialog.getByRole("button", { name: "Reviewed invitations" }).click();
+  await expect(
+    dialog.getByRole("link", { name: "Reviewed Studio" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Use segment" }).click();
+  await expect(picker).toContainText("Reviewed invitations");
   await menu.click();
   await page.getByRole("menuitem", { name: "View segments" }).click();
   await dialog.getByRole("button", { name: "First wave" }).click();

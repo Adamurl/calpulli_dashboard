@@ -35,6 +35,7 @@ Audience = Literal["current", "invitation"]
 SegmentId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,64}$")]
 AUTOMATIC = get_args(Group) + ("apply",)
 INVITATION_PREFIX = "invite-"
+REVIEWED_INVITATION_PREFIX = "invite-reviewed-"
 Database = Annotated[Session, Depends(get_session)]
 
 
@@ -137,10 +138,18 @@ def build_segments(
         ) > 0 and stage != VendorStage.ACCEPTED
         if stage != VendorStage.ACCEPTED and not payment_without_acceptance:
             continue
+        status = payment_status(vendor)
+        alerts = []
         historical = past.get(email)
+        if (name and names[2026, name] and not historical) or (
+            historical and business_key(historical) != name
+        ):
+            if status == "unpaid":
+                historical = None
+            else:
+                alerts.append("Check the cross-year match. The business name or email changed.")
         previous = labels.get(historical.id, []) if historical else []
         assigned = labels.get(vendor.id, [])
-        alerts = []
         if historical and historical.id in conflicting_assignments:
             alerts.append("The 2026 spot records disagree. Verify the previous assignment.")
         if payment_without_acceptance:
@@ -151,14 +160,9 @@ def build_segments(
             alerts.append("Check the contact email.")
         if emails[year, email] > 1 or emails[2026, email] > 1 or (name and names[year, name] > 1):
             alerts.append("Multiple records share a business name or email. Check for duplicates.")
-        if (name and names[2026, name] and not historical) or (
-            historical and business_key(historical) != name
-        ):
-            alerts.append("Check the cross-year match. The business name or email changed.")
         group: Group = "review"
         count = vendor.authorized_spots or 0
         depth = vendor.authorized_depth_ft or 0
-        status = payment_status(vendor)
         if status == "partial":
             alerts.append("Partial payment. Resolve the balance before assigning a spot.")
         elif status == "review":
@@ -270,34 +274,46 @@ def delivery_claims(
 
 
 def invitation_candidates(
-    session: Session, *, delivery_id: UUID | None = None
+    session: Session, *, segment_id: str | None = None, delivery_id: UUID | None = None
 ) -> list[VendorApplication]:
     records = [
         v for v in read_records(session, 2027) if v.responses.get("test_fixture") is not True
     ]
     claimed_ids, claimed = delivery_claims(session, "application_invitation", delivery_id)
-    accepted = set(
+    prior = [v for v in records if v.event_year == 2026]
+    stages = [VendorStage.ACCEPTED]
+    if segment_id and segment_id.startswith(REVIEWED_INVITATION_PREFIX):
+        # Only a reconciled import can identify the intended record behind a shared inbox.
+        selected = set(
+            session.scalars(
+                select(SegmentSelection.vendor_id).where(SegmentSelection.segment_id == segment_id)
+            )
+        )
+        prior = [v for v in prior if v.id in selected]
+        stages.append(VendorStage.UNKNOWN)
+    allowed = set(
         session.scalars(
             select(VendorApplication.id).where(
-                VendorApplication.event_year == 2026, vendor_stage() == VendorStage.ACCEPTED
+                VendorApplication.event_year == 2026, vendor_stage().in_(stages)
             )
         )
     )
-    prior = {v.id: v for v in records if v.event_year == 2026}
-    emails = Counter(normalized_email(v) for v in prior.values())
-    names = Counter(
-        business_key(v) for v in records if v.event_year in (2026, 2027) and business_key(v)
-    )
+    emails = Counter(normalized_email(v) for v in prior)
+    by_email = {normalized_email(v): v for v in prior}
+    names = Counter(business_key(v) for v in prior if business_key(v))
+    names.update(business_key(v) for v in records if v.event_year == 2027 and business_key(v))
     results = []
     for candidate in candidates(records, 2027):
+        vendor = by_email.get(candidate.email)
         if (
-            candidate.id not in accepted
+            vendor is None
+            or vendor.id not in allowed
+            or vendor.id in claimed_ids
             or candidate.id in claimed_ids
             or candidate.email in claimed
             or candidate.status != "ready"
         ):
             continue
-        vendor = prior[candidate.id]
         category, hold = imported_category(vendor.category)
         if (
             not category
@@ -367,6 +383,17 @@ def _audience_records(
 
 def _directory(session: Session, audience: Audience) -> Directory:
     records, matches = _audience_records(session, audience)
+    selected = defaultdict(set)
+    for entry in session.scalars(select(SegmentSelection)):
+        selected[entry.segment_id].add(entry.vendor_id)
+    if audience == "invitation":
+        by_id = {v.id: v for v in records}
+        for key in selected:
+            if key.startswith(REVIEWED_INVITATION_PREFIX):
+                reviewed = invitation_candidates(session, segment_id=key)
+                matches[key] = {v.id for v in reviewed}
+                by_id.update((v.id, v) for v in reviewed)
+        records = list(by_id.values())
     contacts = [
         Contact(
             id=v.id,
@@ -377,18 +404,17 @@ def _directory(session: Session, audience: Audience) -> Directory:
         )
         for v in records
     ]
-    selected = defaultdict(set)
-    for entry in session.scalars(select(SegmentSelection)):
-        selected[entry.segment_id].add(entry.vendor_id)
     segments = []
     for segment in session.scalars(select(VendorSegment).order_by(VendorSegment.created_at.desc())):
         if _audience(segment.id) != audience:
             continue
-        automatic = segment.id in matches
+        automatic = segment.id in AUTOMATIC
         choices = selected[segment.id]
         eligible = matches.get(segment.id, set())
         included = eligible - choices if automatic else choices
-        excluded = eligible & choices
+        if not automatic and audience == "invitation":
+            included = choices & matches.get(segment.id, matches["apply"])
+        excluded = eligible & choices if automatic else set()
         segments.append(
             Segment(
                 id=segment.id,
@@ -476,7 +502,7 @@ def set_memberships(
             _, matches = _audience_records(session, audience)
             if not ids.issubset(matches[segment_id]):
                 raise HTTPException(409, "Vendor no longer matches this segment")
-        else:
+        elif body.included or not segment_id.startswith(REVIEWED_INVITATION_PREFIX):
             _validate_vendors(session, ids, audience)
         if body.included != automatic:
             session.execute(
