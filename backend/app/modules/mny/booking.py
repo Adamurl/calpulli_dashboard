@@ -154,6 +154,8 @@ def spot_neighbors(session: Session, event_year: int) -> dict[str, str]:
         second = numbered.get((prefix, number + 1))
         if not first or not second:
             continue
+        if event_year == 2027 and not prefix and number in PARK_ROW_ENDS:
+            continue
         a, b = positions[first], positions[second]
         if a and b:
             # The park map spaces booths up to 1.42 widths apart, with aisles over 1.5.
@@ -167,7 +169,7 @@ def spot_neighbors(session: Session, event_year: int) -> dict[str, str]:
     return neighbors
 
 
-# The test workspace renders numbered booths from the bundled park map without DB positions.
+# Consecutive markers across these 2027 aisles are not side by side.
 PARK_ROW_ENDS = {
     11,
     15,
@@ -360,8 +362,9 @@ def confirm_spots(
     session.flush()
 
 
-def availability(session: Session, event_year: int, vendor_id: UUID) -> list[dict]:
-    _authorized_count(session, event_year, vendor_id)
+def availability(session: Session, event_year: int, vendor_id: UUID | None) -> list[dict]:
+    if vendor_id is not None:
+        _authorized_count(session, event_year, vendor_id)
     now = _now(session)
     assignment_rows = list(
         session.execute(
@@ -402,6 +405,10 @@ def availability(session: Session, event_year: int, vendor_id: UUID) -> list[dic
                 "id": spot.id,
                 "label": spot.label,
                 "state": state,
+                "reserved": spot.id in assignments
+                or bool(allocation and allocation.state == "confirmed")
+                or spot.status.lower() in ("paid", "reserved"),
+                "rear_extension_allowed": spot.rear_extension_allowed,
                 "expires_at": allocation.expires_at if state == "your_hold" else None,
             }
         )

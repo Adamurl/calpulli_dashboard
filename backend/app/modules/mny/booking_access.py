@@ -33,6 +33,7 @@ from app.modules.mny.booking_email import (
     verification_body,
 )
 from app.modules.mny.models import VendorApplication
+from app.modules.mny.public_map import map_geometry
 from app.modules.mny.sent_email import sent_preview
 from app.modules.mny.stage import VendorStage, vendor_stage
 from app.modules.mny.vendor_branding import VendorBody
@@ -605,7 +606,6 @@ def selection_deadline(invitation):
 @router.get("/spots")
 def list_spots(request: Request, response: Response):
     from app.modules.mny.booking import BookingError, availability, spot_neighbors
-    from app.modules.mny.spot_inventory import SpotMap, SpotPosition
 
     response.headers["Cache-Control"] = "no-store"
     try:
@@ -614,16 +614,7 @@ def list_spots(request: Request, response: Response):
             rows = availability(session, invitation.event_year, vendor.id)
             reserved = [row["id"] for row in rows if row["state"] == "your_reservation"]
             neighbors = spot_neighbors(session, invitation.event_year)
-            layout = session.get(SpotMap, invitation.event_year)
-            positions = {
-                position.spot_id: {
-                    key: getattr(position, key)
-                    for key in ("left", "top", "width", "height", "rotation")
-                }
-                for position in session.scalars(
-                    select(SpotPosition).where(SpotPosition.event_year == invitation.event_year)
-                )
-            }
+            bounds, positions = map_geometry(session, invitation.event_year)
             status = {
                 "your_hold": "mine_held",
                 "your_reservation": "mine_reserved",
@@ -636,9 +627,8 @@ def list_spots(request: Request, response: Response):
                 if invitation.selection_expires_at
                 else None,
                 "server_now": session.scalar(select(func.clock_timestamp())),
-                "bounds": {key: getattr(layout, key) for key in ("left", "top", "width", "height")}
-                if layout
-                else None,
+                "bounds": bounds,
+                "authorized_depth_ft": vendor.authorized_depth_ft,
                 "session_expires_at": invitation.session_expires_at,
                 "vendor_name": vendor.business_name or "Vendor",
                 "event_year": invitation.event_year,
@@ -652,6 +642,7 @@ def list_spots(request: Request, response: Response):
                     {
                         "id": row["id"],
                         "label": row["label"],
+                        "rear_extension_allowed": row["rear_extension_allowed"],
                         "next_spot_id": neighbors.get(row["id"]),
                         "position": positions.get(row["id"]),
                         "status": status[row["state"]],

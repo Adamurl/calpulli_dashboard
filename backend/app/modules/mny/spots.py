@@ -34,6 +34,7 @@ class SpotVendor(BaseModel):
 
 
 class SpotRead(SpotFields):
+    rear_extension_allowed: bool = False
     vendors: list[SpotVendor]
 
 
@@ -43,7 +44,7 @@ class SpotList(BaseModel):
     spots: list[SpotRead]
 
 
-@router.get("")
+@router.get("", response_model_exclude_unset=True)
 def list_spots(
     session: Annotated[Session, Depends(get_session)],
     event_year: Annotated[int, Query(ge=2000, le=9999)],
@@ -91,7 +92,16 @@ def list_spots(
     for spot, vendor_id, business_name, category in rows:
         if spot.id not in spots:
             spots[spot.id] = SpotRead(
-                id=spot.id, label=spot.label, status=spot.status, price=spot.price, vendors=[]
+                id=spot.id,
+                label=spot.label,
+                status=spot.status,
+                price=spot.price,
+                **(
+                    {"rear_extension_allowed": spot.rear_extension_allowed}
+                    if event_year == 2027
+                    else {}
+                ),
+                vendors=[],
             )
         if vendor_id is not None:
             spots[spot.id].vendors.append(

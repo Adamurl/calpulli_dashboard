@@ -8,6 +8,7 @@ from app.modules.mny.booking_access import router as booking_access_router
 from app.modules.mny.outreach import router as mny_outreach_router
 from app.modules.mny.outreach_jobs import jobs_router
 from app.modules.mny.outreach_templates import router as outreach_templates_router
+from app.modules.mny.public_map import router as public_map_router
 from app.modules.mny.router import router as mny_router
 from app.modules.mny.spots import router as mny_spots_router
 from app.modules.mny.vendor_documents import router as vendor_documents_router
@@ -23,6 +24,7 @@ router.include_router(health_router)
 router.include_router(presentations_router)
 router.include_router(mny_router)
 router.include_router(booking_access_router)
+router.include_router(public_map_router)
 router.include_router(mny_outreach_router)
 router.include_router(outreach_templates_router)
 router.include_router(jobs_router)
