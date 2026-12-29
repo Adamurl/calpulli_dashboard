@@ -438,7 +438,10 @@
         }
         if (options.method === "PUT") {
           const payload = JSON.parse(options.body);
-          window.fixture.bookingAccess = { ...payload, assigned_count: 0 };
+          window.fixture.bookingAccess = {
+            ...payload,
+            assigned_count: payload.assign_labels?.length ?? 0,
+          };
         }
         await delay(window.fixture.bookingDelay, options.signal, calls.at(-1));
         const selection = vendorTemplates.find(
@@ -449,6 +452,13 @@
           paid: false,
           assigned_count: 0,
           ...window.fixture.bookingAccess,
+          ...(parameters.has("paid-pair")
+            ? {
+                footprint_required: true,
+                paid_pair: true,
+                payment_verified: true,
+              }
+            : {}),
           preview: {
             ...selection,
             editable_body_html: selection.body_html,

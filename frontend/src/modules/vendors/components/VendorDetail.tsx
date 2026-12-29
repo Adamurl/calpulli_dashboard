@@ -928,6 +928,13 @@ export function VendorRecord({
                   eventYear={vendor.event_year}
                   email={vendor.email}
                   requestedCount={requestedCount}
+                  onAssigned={(labels) => {
+                    setVendor((current) => ({
+                      ...current,
+                      assigned_spot_labels: labels,
+                    }));
+                    onSaved();
+                  }}
                 />
               )}
               {!stageDraft &&

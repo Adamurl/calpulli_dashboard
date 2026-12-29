@@ -574,6 +574,47 @@ test("sent history matches the preview size and shows the saved signature once",
   );
 });
 
+test("a paid pair can be placed manually without sending a selection link", async ({
+  page,
+}) => {
+  await mockVendorActivity(page);
+  await page.goto(
+    "/tests/live-fixture.html?imported-approval&paid-pair&path=/mexica-new-year/applications/33333333-3333-4333-8333-000000000002",
+  );
+  await page.getByRole("button", { name: "Send selection email" }).click();
+  const wave = page.getByRole("dialog", { name: "Send selection email" });
+  await expect(
+    wave.getByRole("button", { name: "Send email", exact: true }),
+  ).toBeDisabled();
+  await expect(wave.getByText(/Your paid booth has 20 feet/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "More selection actions" }).click();
+  await page.getByRole("menuitem", { name: "Authorized spots" }).click();
+  const dialog = page.getByRole("dialog", { name: "Authorized spots" });
+  await expect(dialog.getByLabel("Spot count")).toHaveText("2");
+  await expect(dialog.getByLabel("Decrease spots")).toBeDisabled();
+  await expect(dialog.getByLabel("Booth depth")).toHaveValue("10");
+  await expect(dialog.getByLabel("Booth depth")).toBeDisabled();
+  const numbers = dialog.getByLabel(/Assign numbered spots/);
+  await numbers.fill("23");
+  const assign = dialog.getByRole("button", { name: "Assign spots" });
+  await expect(assign).toBeDisabled();
+  await numbers.fill("23, 24");
+  page.once("dialog", (d) => d.accept());
+  await assign.click();
+  await expect(page.getByText(/Spots assigned. Review/)).toBeVisible();
+  const writes = await page.evaluate(() =>
+    window.fixture.calls.filter((c) => c.method !== "GET"),
+  );
+  expect(writes.map((w) => w.method)).toEqual(["PUT"]);
+  expect(JSON.parse(writes[0].body)).toEqual({
+    paid: true,
+    quantity: 2,
+    depth_ft: 10,
+    assign_labels: ["23", "24"],
+  });
+});
+
 test("verified payment keeps the invoice even for partial payments", async ({
   page,
 }) => {

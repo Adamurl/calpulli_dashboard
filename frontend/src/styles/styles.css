@@ -6170,3 +6170,21 @@ input[type="checkbox"]:indeterminate::after {
   outline: 2px solid #a3a3a3;
   outline-offset: 2px;
 }
+
+.booth-access {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+  padding: 14px;
+  background: #f6f7f6;
+  border-radius: 12px;
+}
+.booth-access :is(select, input:not([type="checkbox"])) {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  margin: 4px 0;
+  border: 1px solid #bbb;
+  background: white;
+  border-radius: 6px;
+}

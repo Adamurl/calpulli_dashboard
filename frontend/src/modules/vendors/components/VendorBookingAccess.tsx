@@ -35,6 +35,10 @@ const uncertainMessage =
   "Delivery unconfirmed. Check Gmail Sent before trying again.";
 
 const bookingAccessSchema = z.object({
+  footprint_required: z.boolean().optional(),
+  payment_verified: z.boolean().optional(),
+  paid_pair: z.boolean().optional(),
+  depth_ft: z.union([z.literal(10), z.literal(20)]).nullish(),
   quantity: z.number().int().nonnegative(),
   paid: z.boolean(),
   assigned_count: z.number().int().nonnegative(),
@@ -61,14 +65,19 @@ export function VendorBookingAccess({
   eventYear,
   email,
   requestedCount,
+  onAssigned,
 }: {
   vendorId: string;
   eventYear: number;
   email: string | null;
   requestedCount: number | null;
+  onAssigned: (labels: string[]) => void;
 }) {
   const [access, setAccess] = useState<BookingAccess | null>(null);
   const [count, setCount] = useState(1);
+  const [depth, setDepth] = useState<number | null>(null);
+  const [labels, setLabels] = useState("");
+  const [waveReady, setWaveReady] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -96,10 +105,24 @@ export function VendorBookingAccess({
   const minimum = Math.max(1, access?.assigned_count ?? 0);
   const fullyAssigned =
     mode === "send" && access !== null && count <= access.assigned_count;
+  const numbered = labels.trim() ? labels.trim().split(/[,\s]+/) : [];
+  const manual =
+    mode === "edit" && access?.footprint_required && numbered.length > 0;
+  const maximum = access?.footprint_required ? 3 : 100;
+  const summary =
+    access?.footprint_required && depth
+      ? `Your paid booth has ${count * 10} feet of frontage facing the public aisle and is ${depth} feet deep. Choose ${count} numbered ${count === 1 ? "spot." : "spots side by side."}`
+      : "";
   const validCount =
+    (!access?.footprint_required ||
+      (access.payment_verified && depth && (mode !== "send" || waveReady))) &&
+    (!manual ||
+      (numbered.length === count &&
+        new Set(numbered).size === count &&
+        numbered.every((n) => /^[1-9][0-9]{0,2}$/.test(n)))) &&
     Number.isInteger(count) &&
     count >= minimum &&
-    count <= 100 &&
+    count <= maximum &&
     !fullyAssigned;
   const path =
     `/api/v1/mny/booking/staff/${vendorId}?event_year=${eventYear}` as const;
@@ -113,12 +136,15 @@ export function VendorBookingAccess({
         const result = bookingAccessSchema.parse(await response.json());
         if (controller.signal.aborted) return;
         setAccess(result);
+        setDepth(result.paid_pair ? 10 : (result.depth_ft ?? null));
         setCount(
-          Math.max(
-            1,
-            result.assigned_count,
-            Math.min(100, result.quantity || requestedCount || 1),
-          ),
+          result.paid_pair
+            ? 2
+            : Math.max(
+                1,
+                result.assigned_count,
+                Math.min(100, result.quantity || requestedCount || 1),
+              ),
         );
       } catch {
         if (!controller.signal.aborted)
@@ -136,6 +162,8 @@ export function VendorBookingAccess({
       toast.add({ type: "error", title: uncertainMessage });
       return;
     }
+    setWaveReady(false);
+    setLabels("");
     setEditing(false);
     setReading(false);
     setFiles([]);
@@ -165,14 +193,36 @@ export function VendorBookingAccess({
       else setError(message);
     }
     try {
-      if (!access.paid || count !== access.quantity) {
+      if (
+        manual &&
+        !window.confirm(
+          `Assign ${numbered.join(", ")} now? This closes any active selection link. No email will be sent.`,
+        )
+      )
+        return;
+      if (
+        !access.paid ||
+        count !== access.quantity ||
+        manual ||
+        (access.footprint_required && depth !== access.depth_ft)
+      ) {
         const response = await apiFetch(path, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ quantity: count, paid: true }),
+          body: JSON.stringify({
+            quantity: count,
+            paid: true,
+            ...(access.footprint_required ? { depth_ft: depth } : {}),
+            ...(manual ? { assign_labels: numbered } : {}),
+          }),
         });
         const result = bookingAccessSchema.parse(await response.json());
-        if (!result.paid || result.quantity !== count) {
+        if (
+          !result.paid ||
+          result.quantity !== count ||
+          (access.footprint_required && result.depth_ft !== depth) ||
+          (manual && result.assigned_count !== count)
+        ) {
           saveError(
             "The spot count could not be confirmed. Reopen the dialog and try again.",
           );
@@ -185,12 +235,19 @@ export function VendorBookingAccess({
         await invite(access.preview.revision, toastId);
       } else {
         setMode(null);
-        setNotice("Spot selection access saved.");
+        if (manual) onAssigned(numbered);
+        setNotice(
+          manual
+            ? "Spots assigned. Review the confirmation draft in Vendor Outreach → Segments. No email sent."
+            : "Spot selection access saved.",
+        );
       }
     } catch (failure) {
       saveError(
         failure instanceof ApiError && failure.status === 409
-          ? "This change conflicts with current reservations. Resolve assignments first. To suspend link access, use Revoke selection access."
+          ? manual
+            ? "No spots assigned. Check payment, availability, adjacent numbers and rear clearance."
+            : "This change conflicts with current reservations. Resolve assignments first. To suspend link access, use Revoke selection access."
           : "Unable to save spot selection access. Try again.",
       );
     } finally {
@@ -234,6 +291,13 @@ export function VendorBookingAccess({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             request_id: crypto.randomUUID(),
+            ...(access?.footprint_required
+              ? {
+                  expected_quantity: count,
+                  expected_depth_ft: depth,
+                  wave_confirmed: waveReady,
+                }
+              : {}),
             template_revision: revision,
             edit: editing
               ? {
@@ -350,10 +414,14 @@ export function VendorBookingAccess({
               <>
                 <div className="vendor-spot-count">
                   <div className="vendor-decision-heading">
-                    <h3>Spots</h3>
+                    <h3>
+                      {access.footprint_required ? "Front spots" : "Spots"}
+                    </h3>
                   </div>
                   <span className="vendor-spot-requested">
-                    Requested: {requestedCount ?? "—"}
+                    {access.paid_pair
+                      ? "$950 paid · 20 × 10 ft"
+                      : `Requested: ${requestedCount ?? "—"}`}
                   </span>
                   <div
                     className="vendor-spot-stepper"
@@ -363,7 +431,7 @@ export function VendorBookingAccess({
                     <button
                       type="button"
                       aria-label="Decrease spots"
-                      disabled={pending || count <= minimum}
+                      disabled={pending || access.paid_pair || count <= minimum}
                       onClick={() => setCount(count - 1)}
                     >
                       <Minus size={15} />
@@ -372,13 +440,66 @@ export function VendorBookingAccess({
                     <button
                       type="button"
                       aria-label="Increase spots"
-                      disabled={pending || count >= 100}
+                      disabled={pending || access.paid_pair || count >= maximum}
                       onClick={() => setCount(count + 1)}
                     >
                       <Plus size={15} />
                     </button>
                   </div>
                 </div>
+                {access.footprint_required && (
+                  <div className="booth-access">
+                    <strong>{count * 10} ft facing the public aisle</strong>
+                    <label>
+                      Booth depth
+                      <select
+                        value={depth ?? ""}
+                        disabled={pending || access.paid_pair}
+                        onChange={(e) =>
+                          setDepth(Number(e.target.value) || null)
+                        }
+                      >
+                        <option value="">Check the paid layout</option>
+                        <option value="10">10 ft · Front only</option>
+                        <option value="20">20 ft · Requires rear space</option>
+                      </select>
+                    </label>
+                    {!access.payment_verified && (
+                      <p role="alert">
+                        Verify the full payment and invoice before proceeding.
+                      </p>
+                    )}
+                    {mode === "edit" && !access.assigned_count && (
+                      <label>
+                        Assign numbered spots now (optional)
+                        <input
+                          placeholder="e.g. 23, 24"
+                          value={labels}
+                          disabled={pending}
+                          onChange={(e) => setLabels(e.target.value)}
+                        />
+                        <span>
+                          Use only after the vendor confirms. Enter all adjacent
+                          numbers or leave blank to save the layout only.
+                        </span>
+                      </label>
+                    )}
+                    {mode === "send" && !fullyAssigned && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={waveReady}
+                          onChange={(e) => setWaveReady(e.target.checked)}
+                        />{" "}
+                        Returning requests are resolved and this vendor is in
+                        the current selection wave.
+                      </label>
+                    )}
+                    {mode === "send" && editing && summary && (
+                      <p>Added to the invitation automatically: {summary}</p>
+                    )}
+                  </div>
+                )}
                 {fullyAssigned && (
                   <p className="muted" role="status">
                     All authorized spots are already assigned.
@@ -427,7 +548,18 @@ export function VendorBookingAccess({
                   ) : (
                     <VendorEmailPreview
                       email={email}
-                      draft={access.preview}
+                      draft={
+                        summary
+                          ? {
+                              ...access.preview,
+                              body_html:
+                                access.preview.body_html +
+                                "<p>" +
+                                summary +
+                                "</p>",
+                            }
+                          : access.preview
+                      }
                       files={access.preview.attachments}
                     />
                   ))}
@@ -467,7 +599,11 @@ export function VendorBookingAccess({
                   }
                   onClick={() => void submit()}
                 >
-                  {mode === "send" ? "Send email" : "Save access"}
+                  {mode === "send"
+                    ? "Send email"
+                    : manual
+                      ? "Assign spots"
+                      : "Save access"}
                 </button>
               </>
             ) : (
