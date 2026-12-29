@@ -79,6 +79,12 @@ const workflowSchema = vendorDraftSchema.extend({
   updated_at: z.string().nullable(),
   attachments: attachmentList,
 });
+export const letterAudiences = new Map([
+  ["booth_reminder", "Accepted 2027 vendors with verified zero payment"],
+  ["application_invitation", "2026 vendors without a 2027 application"],
+  ["returning_spot", "Paid returning vendors with a matching 2026 location"],
+]);
+
 function workflowTemplate(
   record: z.infer<typeof workflowSchema>,
 ): OutreachTemplate {
@@ -90,7 +96,7 @@ function workflowTemplate(
     fields: record.fields,
     workflow: { required: record.required },
     revision: record.revision,
-    audience: "Vendor applicants",
+    audience: letterAudiences.get(record.key) ?? "Vendor applicants",
     signature: record.signature,
     attachments: record.attachments,
     edited: record.updated_at
@@ -129,6 +135,11 @@ function editorTemplate(
     edited: new Date(record.updated_at).toLocaleString(),
   };
 }
+const previousInvitations = new Map([
+  ["Invitation to apply", "Join us for Mexica New Year"],
+  ["Application reminder", "A reminder for {vendor_name}"],
+]);
+
 export async function fetchTemplates(signal: AbortSignal) {
   const [workflow, custom] = await Promise.all([
     apiFetch(workflowBase, { signal })
@@ -136,7 +147,18 @@ export async function fetchTemplates(signal: AbortSignal) {
       .then((data) => workflowSchema.array().parse(data).map(workflowTemplate)),
     fetchCustomTemplates(signal),
   ]);
-  return [...workflow, ...custom];
+  const hasInvitation = workflow.some(
+    (item) => item.id === "application_invitation",
+  );
+  return [
+    ...workflow,
+    ...custom.filter(
+      (item) =>
+        !hasInvitation ||
+        item.audience !== "Eligible past vendors" ||
+        previousInvitations.get(item.name) !== item.subject,
+    ),
+  ];
 }
 async function fetchCustomTemplates(signal: AbortSignal) {
   const items: OutreachTemplate[] = [];

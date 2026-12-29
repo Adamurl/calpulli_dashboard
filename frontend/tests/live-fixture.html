@@ -395,6 +395,11 @@
         authorization: headers.get("Authorization"),
         body: options.body,
       });
+      if (
+        parameters.has("letter-preview") &&
+        url.pathname.startsWith("/api/v1/mny/vendor-templates")
+      )
+        return browserFetch(input, options);
       if (url.pathname === "/api/v1/mny/vendor-templates")
         return reply(200, vendorTemplates);
       if (url.pathname.startsWith("/api/v1/mny/vendor-templates/")) {

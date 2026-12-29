@@ -23,6 +23,7 @@ import type { OutreachTemplate } from "./templates";
 import {
   fetchTemplate,
   fetchTemplates,
+  letterAudiences,
   saveOutreachTemplate,
 } from "./outreachApi";
 import { errorMessage } from "../presentations/api/presentationApi";
@@ -38,7 +39,15 @@ const templateColumns = [
   { id: "edited", label: "Last edited" },
   { id: "status", label: "Status" },
 ] as const;
+const letterPriority = new Map(
+  [...letterAudiences.keys()].map((id, index) => [id, index]),
+);
 const templateSortOptions = [
+  {
+    id: "priority",
+    label: "Outreach priority",
+    directions: ["Highest first", "Lowest first"],
+  },
   { id: "name", label: "Template name", directions: ["A to Z", "Z to A"] },
 ] as const;
 
@@ -182,8 +191,8 @@ export function VendorOutreach({
   const [search, setSearch] = useState("");
   const columnSettings = useTableColumns(templateColumns);
   const [status, setStatus] = useState("");
-  const [sort, setSort] = useState<TableSort<"name">>({
-    field: "name",
+  const [sort, setSort] = useState<TableSort<"priority" | "name">>({
+    field: "priority",
     ascending: true,
   });
   const active =
@@ -198,7 +207,15 @@ export function VendorOutreach({
         .toLowerCase()
         .includes(search.toLowerCase()),
     )
-    .sort((a, b) => (sort.ascending ? 1 : -1) * a.name.localeCompare(b.name));
+    .sort((a, b) => {
+      const direction = sort.ascending ? 1 : -1;
+      if (sort.field === "priority") {
+        const first = letterPriority.get(a.id) ?? letterPriority.size;
+        const second = letterPriority.get(b.id) ?? letterPriority.size;
+        return direction * (first - second) || a.name.localeCompare(b.name);
+      }
+      return direction * a.name.localeCompare(b.name);
+    });
   const index = matches.findIndex((item) => item.id === activeId);
   async function update(draft: OutreachTemplate) {
     const saved = await saveOutreachTemplate(draft);
