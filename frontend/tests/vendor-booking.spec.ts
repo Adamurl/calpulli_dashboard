@@ -59,6 +59,32 @@ async function previewItem(page: Page, name: string, group?: string) {
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 
+test("expired link preview offers help without sending codes", async ({
+  page,
+}) => {
+  await page.goto(previewFixture);
+  await previewItem(page, "Expired link");
+  await expect(
+    page.getByRole("heading", { name: "This link has expired" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Send verification code" }),
+  ).toHaveCount(0);
+  await expect(page.locator(".booking-intro a")).toHaveAttribute(
+    "href",
+    /^mailto:/,
+  );
+  await page.getByRole("button", { name: "Español" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Este enlace ha vencido" }),
+  ).toBeVisible();
+  await previewItem(page, "Email");
+  await expect(
+    page.getByRole("button", { name: "Enviar código de verificación" }),
+  ).toBeEnabled();
+  await expectNoBookingRequests(page);
+});
+
 test("vendors can switch languages throughout the booking flow", async ({
   page,
 }) => {

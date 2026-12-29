@@ -20,6 +20,7 @@ import {
 } from "../vendors/map/spotLayout";
 import { PreviewControls, type Step } from "./PreviewControls";
 import { ReceiptMap } from "./ReceiptMap";
+import { matchingGroups } from "./matchingGroups";
 import "./vendor-booking.css";
 
 const initialMapZoom = 1.5;
@@ -37,6 +38,7 @@ const spotSchema = z.object({
   id: z.string(),
   label: z.string().nullable(),
   status: z.string(),
+  rear_extension_allowed: z.boolean().optional(),
   next_spot_id: z.string().nullish(),
   position: boundsSchema.extend({ rotation: z.number() }).nullish(),
   hold_expires_at: z.string().nullable().optional(),
@@ -51,6 +53,7 @@ const bookingSchema = z.object({
   vendor_name: z.string(),
   event_year: z.number(),
   authorized_count: z.number().int().nonnegative(),
+  authorized_depth_ft: z.literal([10, 20]).nullish(),
   spots: z.array(spotSchema),
 });
 type Booking = z.infer<typeof bookingSchema> & { receiptEmailSent?: boolean };
@@ -208,7 +211,11 @@ export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
     "MNY Vendor Spot Selection",
     "Selección de espacios para vendedores MNY",
   );
-  const intro = step === "link" || step === "code" || step === "details";
+  const intro =
+    step === "expired" ||
+    step === "link" ||
+    step === "code" ||
+    step === "details";
   const message = translatedMessage(error || notice);
   useEffect(() => {
     if (!error && !notice) return;
@@ -374,6 +381,41 @@ export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
     0,
     (booking?.authorized_count ?? 0) - reserved.length,
   );
+  const depth = booking?.authorized_depth_ft;
+  const dimensions =
+    booking && depth
+      ? t(
+          `${booking.authorized_count * 10} ft facing the public × ${depth} ft deep`,
+          `${booking.authorized_count * 10} pies de frente al público × ${depth} pies de fondo`,
+        )
+      : null;
+  const boothDetails = dimensions && (
+    <div>
+      <dt>{t("Your booth", "Tu puesto")}</dt>
+      <dd>{dimensions}</dd>
+    </div>
+  );
+  const groups =
+    booking && depth
+      ? matchingGroups(
+          booking.spots.map((spot) =>
+            spot.status === "mine_reserved" || spot.status === "mine_held"
+              ? { ...spot, status: "available" }
+              : spot,
+          ),
+          booking.authorized_count * 10,
+          depth,
+        ).filter((group) => reserved.every((spot) => group.includes(spot.id)))
+      : null;
+  const compatibleIds = groups && new Set(groups.flat());
+  function fits(spot: Booking["spots"][number]) {
+    return !compatibleIds || compatibleIds.has(spot.id);
+  }
+  const completeSelection =
+    selected.length > 0 &&
+    (!groups ||
+      (selected.length === remaining &&
+        groups.some((group) => selected.every((id) => group.includes(id)))));
   const locked = busy || Boolean(expires) || timeLeft === 0;
   const bounds = booking?.bounds ?? MAP_BACKGROUND_BOUNDS;
   const markers =
@@ -567,6 +609,27 @@ export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
                   : selectionTitle}
               </div>
             )}
+            {step === "expired" && (
+              <section className="booking-intro">
+                <h1>{t("This link has expired", "Este enlace ha vencido")}</h1>
+                <p>
+                  {t(
+                    "If you’ve already confirmed your spots, your reservation is still valid.",
+                    "Si ya confirmaste tus espacios, tu reservación sigue vigente.",
+                  )}
+                </p>
+                <p>
+                  {t(
+                    "If you still need to choose your spots, request a new link from ",
+                    "Si todavía necesitas elegir tus espacios, solicita un nuevo enlace a ",
+                  )}
+                  <a href={`mailto:${vendorContact.email}`}>
+                    {vendorContact.email}
+                  </a>
+                  .
+                </p>
+              </section>
+            )}
             {step === "link" && (
               <section className="booking-intro">
                 <h1>
@@ -745,6 +808,7 @@ export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
                     <dt>{t("Approved spots", "Espacios aprobados")}</dt>
                     <dd>{booking.authorized_count}</dd>
                   </div>
+                  {boothDetails}
                 </dl>
                 <p className="booking-hint">
                   {t(
@@ -864,6 +928,7 @@ export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
                     <dt>{t("Spot numbers", "Números de espacio")}</dt>
                     <dd>{receiptLabels}</dd>
                   </div>
+                  {boothDetails}
                 </dl>
                 {receiptMarkers.length > 0 &&
                 receiptMarkers.length === receiptSpots.length ? (
@@ -903,12 +968,33 @@ export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
                       : selectionTitle}
                   </div>
                   <h1>{t("Choose your spots", "Elige tus espacios")}</h1>
+                  {dimensions && (
+                    <p>
+                      <strong>{dimensions}</strong>
+                    </p>
+                  )}
                   <p>
                     {t(
-                      `Welcome, ${booking.vendor_name}. Choose up to ${booking.authorized_count} ${booking.authorized_count === 1 ? "spot" : "spots next to each other"}. Holds last up to 5 minutes and end when the timer runs out.`,
-                      `Bienvenido/a, ${booking.vendor_name}. Elige hasta ${booking.authorized_count} ${booking.authorized_count === 1 ? "espacio" : "espacios contiguos"}. El apartado dura hasta 5 minutos y termina al agotarse el tiempo.`,
+                      `Welcome, ${booking.vendor_name}. Choose ${depth ? "" : "up to "}${remaining} ${remaining === 1 ? "spot" : "spots next to each other"}. Holds last up to 5 minutes and end when the timer runs out.`,
+                      `Bienvenido/a, ${booking.vendor_name}. Elige ${depth ? "" : "hasta "}${remaining} ${remaining === 1 ? "espacio" : "espacios contiguos"}. El apartado dura hasta 5 minutos y termina al agotarse el tiempo.`,
                     )}
                   </p>
+                  {depth === 20 && (
+                    <p>
+                      {t(
+                        "Only spots with room for a rear extension can be selected.",
+                        "Solo puedes elegir espacios con lugar para una ampliación hacia atrás.",
+                      )}
+                    </p>
+                  )}
+                  {groups?.length === 0 && (
+                    <p role="status">
+                      {t(
+                        "No available location fits your booth right now. Refresh availability or contact the event team.",
+                        "Por ahora no hay lugar disponible para tu puesto. Actualiza la disponibilidad o contacta al equipo del evento.",
+                      )}
+                    </p>
+                  )}
                 </div>
                 {timeLeft !== null && (
                   <div
@@ -989,7 +1075,7 @@ export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
                       {expires && seconds > 0 ? (
                         <button
                           className="booking-primary"
-                          disabled={busy}
+                          disabled={busy || !completeSelection}
                           onClick={() =>
                             void perform(async () => {
                               let receiptNotice = "Reservation saved.";
@@ -1072,7 +1158,7 @@ export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
                       ) : (
                         <button
                           className="booking-primary"
-                          disabled={busy || selected.length === 0}
+                          disabled={busy || !completeSelection}
                           onClick={() =>
                             void perform(async () => {
                               if (preview)
@@ -1122,7 +1208,8 @@ export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
                       {booking.spots.map((spot) => {
                         const isSelected = selected.includes(spot.id);
                         const available =
-                          spot.status === "available" || isSelected;
+                          fits(spot) &&
+                          (spot.status === "available" || isSelected);
                         return (
                           <button
                             key={spot.id}
@@ -1246,7 +1333,8 @@ export function VendorBookingPage({ preview = false }: { preview?: boolean }) {
                                 const state = spot.item;
                                 const chosen = selected.includes(state.id);
                                 const available =
-                                  state?.status === "available" || chosen;
+                                  fits(state) &&
+                                  (state.status === "available" || chosen);
                                 return (
                                   <g
                                     key={state.id}

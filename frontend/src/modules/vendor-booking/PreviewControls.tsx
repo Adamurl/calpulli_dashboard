@@ -5,6 +5,7 @@ import { DropdownMenuContent } from "../../shared/ui/dropdown-menu";
 
 const screens = [
   ["link", "Email"],
+  ["expired", "Expired link"],
   ["code", "Code"],
   ["details", "Details"],
   ["spots", "Spots"],
