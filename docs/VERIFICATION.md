@@ -1,5 +1,36 @@
 # Verification record
 
+## 2026-12-29 Vendor release candidate
+
+The isolated candidate excluded ongoing bulk send history work and retained the schema through 0028. The fresh PostgreSQL upgrade and schema comparison passed, along with Ruff, 754 backend tests, frontend formatting and build, 62 navigation assertions and 113 focused Chrome tests. Browser checks used fictional records and simulated delivery. The built guide and attachment had identical SHA-256 hashes. Docker was unavailable locally for Compose validation.
+
+The approved correction to one existing 2027 authorization was verified separately. The confirmed spot permits a rear extension. Readback confirmed one front spot at 20 feet deep with unchanged payment data, assignment and invitation. A completed booking cannot select additional spots. No email was sent.
+
+## 2026-12-29 Supabase bulk send storage
+
+Verified that the configured database and Supabase Auth point to Calpulli Tonalehqueh. Applied Alembic revision 0028 through the Supabase migration tool after checking revision 0027 and the existing private tables. Readback confirmed revision 0028, `mny_outreach_jobs.template_name`, and `mny_outreach_deliveries.subject` and `body_text`. Row-level security remains enabled on both tables and `mny_vendor_events`. Neither browser role has direct read or write access.
+
+Before and after the migration there were zero bulk jobs and zero delivery rows. Vendor activity contained 46 sent and 3 failed email events. These are separate from the batch totals. No message bodies were inspected, no data was backfilled and no email was sent. Application and worker deployment remain separate.
+
+## 2026-12-29 Template recipient segments
+
+All 753 backend tests passed using a dedicated PostgreSQL test database. Coverage includes rejecting incompatible segments, respecting automatic exclusions in custom lists and stopping delivery after a membership change. Ruff, Prettier and the frontend build passed. All 21 focused Chrome tests passed, including inline membership editing, draft preservation, narrow screens, first-save selection and individual review with simulated delivery. Checked the three defaults in the local preview with fictional contacts. The staff directory check was read-only. No live delivery, membership updates or deployment occurred.
+
+## 2026-12-29 Vendor Outreach letters
+
+Checked the three numbered templates, signature, links and PDF in local Chrome with fictional vendors. The approved attachment matches the public PDF byte for byte. All 18 focused browser tests passed, including English and Spanish map references, stale edits and confirmation before individual delivery. The frontend build, Prettier, Ruff and isolated PostgreSQL checks passed. The backend suite passed 741 tests before the final historical matching checks. Follow-up tests covered conflicting 2026 numbers, prior campaign attempts, an application arriving between preview and delivery, and duplicate sends. All delivery tests used a fake provider. The public host still returned HTML for the guide and 404 for the map API when checked. No deployment, live message or payment update was performed for the template changes.
+
+## 2026-12-28 Mexica New Year email history
+
+The local staff history passed 56 focused backend tests using isolated PostgreSQL revision 0025, 20 browser tests with synthetic mail and 62 navigation assertions. The frontend build and Ruff checks passed. Chrome checks at 1280 and 390 pixels covered the sent table and mobile filters. No live mailbox access, provider changes, production import or delivery took place.
+
+Two independent [B03](BACKLOG.md#b03-mailbox-ingestion-and-follow-ups) design probes were rerun. Neither finding was dropped.
+
+| Probe | Observed output | Required behavior |
+| --- | --- | --- |
+| Sol, fake Gmail provider returning a successful individual send | `provider message ID persisted: False` and `provider thread ID persisted: False` | The import cannot assume old dashboard sends have Gmail IDs. Match by exact recorded identifiers where available and review ambiguities. |
+| Terra, synthetic two-vendor thread assigned by any matching address | Both synthetic vendor histories contained both private quotes | Associate each message separately and hold ambiguous matches for admin review. This demonstrates a proposed rule’s failure, not an observed disclosure. |
+
 ## 2026-12-24 PDF cards and automatic document storage
 
 Locked sync, Ruff, 689 backend tests on isolated PostgreSQL, the frontend build, focused formatting checks and 32 Chrome tests passed. A two-page test PDF verified that the thumbnail showed page one. Browser checks covered automatic upload, cancel, retry, cross-draft reuse and the toolbar layout on small screens. Storage tests used a simulated private bucket for all supported file types. No live files were uploaded, messages sent or changes deployed.
@@ -162,3 +193,21 @@ Observed checks:
 - API snapshots were regenerated from synthetic settings, local documentation links were checked, and the final diff passed whitespace review.
 
 No real Google consent, external credential change, email send, production configuration verification, deployment, or CI run was performed for this change. Initial server OAuth prerequisites and Gmail administrator membership still need to be configured before the connection button can complete consent.
+
+## 2026-12-29 · Nonfood vendor outreach and booth placement
+
+- Ran locked dependency sync, Ruff checks and formatting, then the full backend suite on a dedicated local PostgreSQL test database. All 735 tests passed. The existing Starlette TestClient deprecation warning remains.
+- Migrated a fresh database through 0026 and ran Alembic check. Rehearsed downgrade to 0025 and upgrade on a separate synthetic 2027 layout. There were 176 numbered spots, 97 allowing extensions and 79 front-only. No shared schema changes, payment writes, deliveries or publication.
+- The frontend production build and Prettier check passed. Vite reported large assets. The full Chrome run recorded 165 passes and 12 failures. A focused run passed all 33 checks, including the three earlier failures in vendor header, approval preview and document selection. The nine remaining failures also occurred on an isolated copy of commit d98a1d9. These cover three presentation checks and six vendor list, profile, navigation and bulk-edit checks. No CI result was observed. Docker was unavailable for Compose validation.
+- Verified the local public preview rendered 176 numbered markers, served the PDF, and showed the draft segment page and manual booth controls with sample data. See [staff rollout](mny/2027-vendor-rollout.md).
+
+## 2026-12-29 · Vendor segment directory
+
+- Applied 0027 on a fresh local PostgreSQL test database after 0026. Alembic found no drift. Downgrade to 0026 and reapplication passed. The locked environment check, Ruff checks and all 737 backend tests passed.
+- All 18 Chrome tests covering segments, outreach and navigation passed with synthetic records. The frontend build, changed-file formatting checks and 62 navigation assertions passed. Docker was unavailable and CI was not observed.
+- Applied approved migration 0027 to the configured Supabase database. Verified revision 0027, row-level security and denial of browser-role access on both new tables. A read-only directory check returned all four automatic lists. No live membership edits, email delivery or application deployment.
+
+## 2026-12-29 · 2027 segment scope and payment email
+
+- Verified 2027-only membership, historical placement checks and payment email preview with fictional records. The full backend suite passed 738 tests. All 25 template and segment tests passed again after clarifying the instructions for existing selection links.
+- The production frontend build, changed-file formatting, backend Ruff checks and 33 Chrome tests for outreach, segments and booking access passed. No deployment or email delivery was performed.

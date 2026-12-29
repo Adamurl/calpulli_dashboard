@@ -26,13 +26,17 @@ Acceptance: reviewed target and configuration, observed end-to-end delivery and 
 
 ## B03 Mailbox ingestion and follow-ups
 
-Status: needs decision.
+Status is in progress. The first [Emails view](mny/emails.md) covers dashboard sends. Gmail ingestion requires separate authorization. The source is only `vendors@aztecadancers.com`. Staff see only Mexica New Year correspondence. Gmail admins review uncertain matches privately.
 
-The Outlook frontend is removed; backend Graph routes remain. Gmail sending, OAuth, and vendor outreach workers already exist. Choose the supported mailbox experience and provider before adding a replacement or removing backend Graph support. Home email metrics remain unavailable until a real source exists.
+The goal is a searchable conversation history for each vendor and season. Staff should see messages sent manually in Gmail, including Adriana’s BCC announcements, alongside personalized dashboard mail, vendor questions and replies.
 
-For Gmail ingestion, define reply matching, threading, durable synchronization progress, idempotent processing, authenticated Pub/Sub notifications, periodic reconciliation, bounded retries, and full resynchronization after history expiry. Define event-specific matching and messages needing replies so unrelated mail does not appear as presentation or MNY work. Clarify scheduled delivery waves separately from the existing immediate approved job worker.
+1. **Connect and reconcile.** Keep sending available independently. Request [read-only Gmail access](https://developers.google.com/workspace/gmail/api/auth/scopes) through an explicit admin reconnection, verify the granted scope and mailbox, and confirm the import window before copying mail. Record Gmail message and thread IDs on future successful sends. Reconcile existing sends with exact RFC Message-ID matches where available. Require review for uncertain duplicates. Keep the redacted dashboard copy when a Gmail copy contains a booking link.
+2. **Import safely.** Start with a dry run reporting counts only. Exclude draft, spam and trash. Uniquely identify each message by mailbox and Gmail message ID. Process bounded pages, commit a durable cursor only after saving the page, and resume with [Gmail history](https://developers.google.com/workspace/gmail/api/guides/sync). Retry transient failures with backoff. Reconcile periodically and rescan on expired history. Verify Pub/Sub notifications before using them as a sync trigger. Keep credentials, addresses, message content and tokens out of logs. Use private migrations and deny browser database access.
+3. **Decide visibility per message.** An exact dashboard reference or an approved MNY label can establish event scope. Link incoming replies through verified parent IDs and participants. Treat subject keywords, a familiar address, or a Gmail thread ID alone as hints. Exclude unrelated mail. Hold uncertain matches for an admin to assign a vendor and event year or dismiss. Record decisions and preserve them on resync. Keep unapproved mail out of staff counts, search, previews and vendor timelines. Render imported bodies as escaped text, remove verification codes and private booking links including quoted copies, and block remote images.
+4. **Group conversations.** Use Gmail thread IDs for display after checking individual messages. Store a sent BCC announcement once, with one relationship per confirmed recipient from the sender’s copy. If BCC headers are missing, leave the audience unknown. Never expose fellow recipients on a vendor record or in replies. Keep each response tied to its author. Collapse dashboard outreach by job ID with individual personalized copies available. Offer Inbox, Sent and Needs reply views, plus season, vendor, topic and staff tags. Keep workflow status separate from topic. Leave sending and Gmail read state unchanged.
+5. **Acceptance.** Run fake-provider tests for replay, stale cursors, missing BCC headers, shared addresses, mixed threads, duplicate sends, quoted links, access denial, admin review and withdrawal of consent. Demonstrate a single announcement with two private replies and no cross-vendor attribution. Require a separately authorized mailbox smoke test before rollout. Show unavailable metrics until the source is healthy.
 
-Acceptance: fake-provider recovery and duplicate tests, permission checks, honest unavailable metrics, and a separately authorized mailbox smoke test. References: [Gmail provider](email/gmail-provider.md), [OAuth](email/gmail-oauth.md), [retained Outlook API](email/outlook.md).
+Dependencies include [Gmail provider](email/gmail-provider.md), [OAuth](email/gmail-oauth.md), Google consent requirements and a reviewed database migration. Presentation mailbox support, the [retained Outlook API](email/outlook.md) and scheduled delivery waves remain separate decisions.
 
 ## B04 Outreach operations and attachments
 
@@ -49,6 +53,10 @@ Add an explicitly selected current-applicant audience and stage-appropriate mess
 Verify [attachment delivery](mny/outreach-operations.md#save-and-review-a-template) with the approved provider and recipient during live acceptance. The December 6 request specifies editable staff review for acceptance letters; provider-backed delivery, sent status, and retries remain open. Invitation delivery must never imply vendor acceptance.
 
 Acceptance: PostgreSQL and browser evidence for applicant selection, test sends, bounded retries, and recovery; a reviewed hosting and monitoring procedure; plus the separately authorized single-email checklist in [outreach operations](mny/outreach-operations.md). No automatic resend after ambiguous provider acceptance. Dependencies: B03 for reply matching; B06 for hosting and operational ownership.
+
+### B04.1 Custom outreach segments and communications navigation
+
+Status is in progress. [Vendor segments](mny/2027-vendor-rollout.md) support named lists, per-list membership and automatic exclusions. Year selection is deferred. Add a year selector that scopes segment counts, contacts, exclusions and custom memberships to the chosen season. Verify that switching years preserves saved lists without exposing records from other years. The main directory covers 2027. The invitation template has a separate directory for eligible 2026 vendors. All template editors support inline segment management. The next step is a main Communications page with source tags for Vendors and Presentation contacts. Keep the records separate when email addresses match. Staff should be able to filter by source, open the original record, reuse saved filters, review duplicates and exclusions, and check final recipients before a separately approved send. Decide how Inbox, Outreach and sent Emails fit into that navigation. Depends on B03, B04, B05 and [B10](#b10-shared-contacts-members-tasks-and-reporting).
 
 ## B05 Staff roles, audit coverage, and data policy
 
@@ -114,6 +122,10 @@ Acceptance: staff can edit subjects and formatted messages, preserve required fi
 
 Dependencies: B07.2 and Alembic revision 0023. The configured Supabase database is at 0024. Application rollout is pending.
 
+### B07.4 Approve the 2027 vendor rollout
+
+Status: needs supervisor decision. Confirm the offered nonfood layouts, pricing by frontage and depth, rear canopy charges, legacy 10 × 15 and 10 × 30 requests, concessions, refunds and charge corrections. Define proof of payment, cutoff time, handling of late replies, conflicting claims, relocation priority and wave order. Confirm whether all payments after December 31, 2026 require regular selection, including returning vendors. Verify receipt dates and exceptions before automating this rule. Acceptance requires a reconciled staff ledger, resolution of prior claims and open invitations, a physical check for overlapping rear clearances and accessible aisles, and agreement across the form, guide and drafts. Depends on B04, B07 and B08. See the [rollout sequence](mny/2027-vendor-rollout.md).
+
 ## B08 Event workspace and map
 
 Status: open; the legacy spot map and rolling 30-day year-over-year signup trends are implemented locally. Layout confirmation and a year-to-date view remain open.
@@ -126,11 +138,15 @@ Yearly layout acceptance: load reviewed layout data for each year and render it 
 
 The map's top bar displays the Applications page's selected-year metrics: applications, total paid, requested spots, and assigned spots.
 
-Keep Mexica New Year as an event workspace. The Applications page compares the selected event year’s total with prior-year applications through the same date. Add a year-to-date view for application totals and trends. Confirm authoritative map coordinates and add links to vendor records. Add event email and outstanding follow-ups after B03 defines matching.
+Keep Mexica New Year as an event workspace. The Applications page compares the selected event year’s total with prior-year applications through the same date. Add a year-to-date view for application totals and trends. Confirm authoritative map coordinates and add links to vendor records. See B03 for email history and outstanding follow-ups.
 
 Define volunteer, dancer, parking, Día de Muertos, participant, and logistics workflows before adding modules. Consider a cross-event Vendors section only when another event needs it. A shared vendor profile must keep event-specific applications, decisions, payments, and assignments separate.
 
 Acceptance: the initial map displays the reviewed layout, supports accessible spot selection and details, and accurately represents available inventory or its absence. Full event workspace acceptance requires agreed workflows and authoritative map/inventory data. Dependencies: source layout review; B03 and B07 where applicable.
+
+### B08.1 Move the public vendor map to aztecadancers.com
+
+Status: deferred. Serve the [bilingual map and guide](mny/2027-vendor-rollout.md) at the approved main-site address. Preserve existing links, anonymous read-only access and private booking separation. Verify mobile use, Spanish links, PDF delivery, fresh inventory, cache behavior and redirects. Depends on B06, B07.4, site access and separately approved hosting changes.
 
 ## B09 Presentation scheduling and coordination
 

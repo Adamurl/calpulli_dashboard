@@ -59,6 +59,7 @@ The [OpenAPI snapshot](api/openapi.json) declares the current operations. `{requ
 | POST | `/api/gmail/test-send` | 200, mock or test acceptance status, recipient, message and thread IDs | [Gmail OAuth](email/gmail-oauth.md) |
 | GET | `/api/v1/health` | 200, health object | [Health](health/README.md) |
 | GET | `/api/v1/health/ready` | 200, readiness object | [Health](health/README.md) |
+| GET | `/api/v1/mny/emails` | 200, staff-only sent message history | [MNY Emails](mny/emails.md) |
 | GET | `/api/v1/mny/vendors` | 200, year-scoped vendor page | [Vendors](mny/vendors.md#staff-api) |
 | GET | `/api/v1/mny/vendors/{vendor_id}` | 200, vendor detail | [Vendors](mny/vendors.md#staff-api) |
 | PATCH | `/api/v1/mny/vendors/{vendor_id}` | 200, updated vendor detail | [Vendors](mny/vendors.md#staff-api) |
@@ -147,3 +148,28 @@ Swagger UI is `/docs` and runtime OpenAPI is `/openapi.json` when enabled. Docum
 Generated schemas do not describe every runtime validator, authorization error, workflow refusal, or delivery outcome. The streaming Wix body and dynamic email panel/capability outputs require the feature references. The snapshot is the code's declaration, not proof of deployment or exhaustive runtime behavior.
 
 Explicit custom-recipient tests and the staff-only `/api/v1/mny/outreach/capabilities` readiness endpoint are described in [production email testing](email/production-testing.md). The custom-test setting does not enable bulk jobs.
+
+### 2027 nonfood vendor placement
+
+- Anonymous `GET /api/v1/mny/booking/public-map` returns 2027 numbered labels as public IDs, bounds, positions, next numbers, rear eligibility and availability. No vendor details, internal IDs or hold deadlines are included. The response uses `no-store`.
+- Staff `GET /api/v1/mny/outreach/segments` returns 2027 vendor contacts (ID, name, email, phone and year), segment names, creation timestamps, membership IDs and automatic exclusions. Staff create a list with `POST` to the same path using `name` and `member_ids`. The response includes the new `id`. Staff set membership with `PUT /api/v1/mny/outreach/segments/{segment_id}/members/{vendor_id}` and a boolean `included`. For multiple contacts, use `PUT /api/v1/mny/outreach/segments/{segment_id}/members` with `member_ids` and a boolean `included`. The entire selection must be valid before any changes are saved. Automatic groups only allow exclusion and restoration of matching vendors. These operations send no messages.
+- Use `?audience=invitation` on the segment GET, POST and both membership PUT routes to manage eligible 2026 vendors without a 2027 application. The default `current` directory excludes these lists. List names must be unique across both directories.
+- Vendor detail adds `booth_payment_status` for 2027 nonfood vendors. Staff spot records for 2027 include `rear_extension_allowed`.
+- Staff `GET /api/v1/mny/booking/staff/{vendor_id}?event_year=2027` includes `footprint_required`, `payment_verified`, `paid_pair` and `depth_ft`. PUT accepts `quantity` (front spots), `paid` and `depth_ft` (10 or 20), with optional `assign_labels` for a complete manual assignment in the same transaction. A conflict rolls back the whole operation. A positive authorization requires independent payment verification. The invite request must include `expected_quantity`, `expected_depth_ft` and staff acknowledgement `wave_confirmed: true` when a footprint is required.
+- Private booking inventory adds `authorized_depth_ft` and per-spot `rear_extension_allowed`. Holds and confirmation enforce adjacency, full remaining frontage, payment and depth. See the [staff instructions](mny/2027-vendor-rollout.md).
+
+
+Staff can edit the `payment` template under `/api/v1/mny/vendor-templates`. Its draft and the individual email endpoint check 2027 acceptance, full payment, nonfood eligibility and absence of assigned spots. Saving payment information does not trigger delivery.
+
+### 2027 vendor letters
+
+Under staff-only `/api/v1/mny/vendor-templates/{key}`, the keys `booth_reminder`, `application_invitation` and `returning_spot` support these operations.
+
+- `POST /sample` accepts an edited subject and HTML body and renders a fictional preview with local public links. No delivery or template write occurs.
+- `GET /recipients` returns eligible vendor IDs, years, names and email addresses for individual review.
+- `GET /draft?vendor_id=…&event_year=…` uses the saved template, attached files and configured public origin. Invitations use the 2026 source record and describe the 2027 celebration. The other two letters require a 2027 record.
+- `POST /api/v1/mny/vendors/{id}/email?event_year=…` rechecks the recipient, revision, rendered subject and body, payment and placement eligibility as applicable. Application invitations share the existing outreach campaign lock and history.
+
+Pass the chosen `segment_id` as a query parameter to `/recipients` and `/draft`, then in the JSON body of the individual email request. Omitting it uses the letter’s automatic audience. A custom list narrows that audience and preserves exclusions. A missing or out-of-scope list returns 404. An incompatible automatic list or a vendor who lost eligibility before delivery results in a conflict. The separate bulk campaign workflow does not use the template picker.
+
+See the [staff walkthrough](mny/2027-vendor-rollout.md#reviewing-the-three-letters) for the review and delivery sequence.

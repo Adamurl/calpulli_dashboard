@@ -1,5 +1,7 @@
 # Vendor spot selection
 
+For 2027 nonfood bookings, follow the [placement and outreach sequence](2027-vendor-rollout.md) before inviting anyone. Revision 0026 adds the paid depth and rear clearance checks described there.
+
 The vendor detail page offers **Send selection email** after acceptance, approval email and payment clearance. Use the minus and plus buttons to adjust the authorized spot count, then review the email card and attachments below it. **Edit email** changes the subject, body, signature and attachments for this invitation only. Keep `{selection_link}` exactly once in the body. **Cancel edit** restores the saved template. The staff invite endpoint accepts an optional `edit` with the preview’s `template_revision` and validates it before issuing a private link. **Send email** saves any changed count before requesting a private invitation. A failed save stops the send. The dashboard uses the existing payment decision and the booking API records access separately. **Authorized spots** lets staff save a count without sending an email. The count must cover existing assignments. **Revoke selection access** disables the invitation while preserving assignments. The staff activity timeline records spot authorization, link creation and the email outcome separately. An authorized count alone does not mean an invitation went out.
 
 **Send email** closes the dialog immediately. The top notification shows progress while the count is saved and the invitation is requested. A check means Gmail accepted the email. A red X explains a failed or unconfirmed send. If delivery is unconfirmed, check Gmail Sent before trying again. An HTTP 503 with error code `booking_not_configured` means the server stopped before creating the invitation. Check `BOOKING_PUBLIC_ORIGIN`, `BOOKING_CODE_SECRET`, the vendor Gmail connection and the test recipient settings. Staff see Gmail configuration, permission, availability or rate limit errors when available.
@@ -68,7 +70,7 @@ Use **Email vendor** on a vendor record to write a one-off message with the temp
 
 ### Editing vendor templates
 
-Open **Mexica New Year → Vendor Outreach**. Choose the approval, denial, individual message, selection invitation, verification code or receipt to edit its subject and formatted message. These templates keep their fixed names and original revisions. Custom outreach templates appear in the same list.
+Open **Mexica New Year → Vendor Outreach**. Choose a workflow template to edit its subject and formatted message. See [the three 2027 outreach letters](2027-vendor-rollout.md#reviewing-the-three-letters) for outreach previews and recipient eligibility. These templates keep their fixed names and original revisions. Custom outreach templates appear in the same list.
 
 Write greetings directly in the body, for example `Hello {contact_name},` or `Hey {contact_name},`. The app fills in the name. Missing names and phone numbers without letters produce “Hello there,” with the default greeting. Hold is an internal decision. Staff can still use **Email vendor** when a personal follow-up is appropriate.
 
