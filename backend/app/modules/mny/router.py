@@ -19,8 +19,10 @@ from sqlalchemy.orm import Session
 from app.core.reporting import MAX_REPORTING_DAYS, REPORTING_ZONE
 from app.core.security import require_staff_access
 from app.db.session import get_session
+from app.modules.mny.booking import uses_footprint
 from app.modules.mny.booking_access_models import BookingInvitation
 from app.modules.mny.booking_models import BookingAllocation
+from app.modules.mny.booth_payment import PaymentStatus, payment_status
 from app.modules.mny.categories import VENDOR_CATEGORIES, validate_category
 from app.modules.mny.legacy import LegacyVendorFacts, requested_spot_count
 from app.modules.mny.models import VendorApplication
@@ -74,6 +76,7 @@ class VendorSummary(BaseModel):
     contact_name: str | None
     requested_spot_count: int | None
     assigned_spot_labels: list[str] | None
+    booth_payment_status: PaymentStatus | None
     paid_before_deadline: bool | None
     stage: VendorStage
 
@@ -95,6 +98,7 @@ class VendorSummary(BaseModel):
             contact_name=record.contact_name,
             requested_spot_count=requested_spot_count(record.responses, facts.requested_spot_count),
             assigned_spot_labels=_merge_labels(facts.assigned_spot_labels, labels),
+            booth_payment_status=payment_status(record) if uses_footprint(record) else None,
             paid_before_deadline=facts.paid_before_deadline,
             stage=stage,
         )

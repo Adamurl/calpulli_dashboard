@@ -63,6 +63,9 @@ export const vendorSummarySchema = z.object({
   contact_name: z.string().nullable(),
   requested_spot_count: count.nullable(),
   assigned_spot_labels: z.array(z.string()).nullable(),
+  booth_payment_status: z
+    .enum(["paid", "unpaid", "partial", "review"])
+    .nullish(),
   paid_before_deadline: z.boolean().nullable(),
 });
 export const vendorListSchema = z.object({

@@ -382,18 +382,29 @@ export function VendorRecord({
     displayCents,
     openPayment: initializePayment,
   } = useVendorPayment(vendor, profile.requested_space, staff, legacy);
-  const fullyPaid =
-    (paidCents !== null && total !== null && paidCents >= total) ||
-    assumedPaidInFull ||
-    (legacy.payment_status === "paid" && paidCents !== null);
-  const outstandingPayment =
-    total !== null && paidCents !== null && paidCents > 0 && paidCents < total;
+  const [invoice, setInvoice] = useState("");
+  const fullyPaid = vendor.booth_payment_status
+    ? vendor.booth_payment_status === "paid"
+    : (paidCents !== null && total !== null && paidCents >= total) ||
+      assumedPaidInFull ||
+      (legacy.payment_status === "paid" && paidCents !== null);
+  const outstandingPayment = vendor.booth_payment_status
+    ? vendor.booth_payment_status === "partial"
+    : total !== null &&
+      paidCents !== null &&
+      paidCents > 0 &&
+      paidCents < total;
   const hasAssignedSpots =
     spots.size > 0 || (vendor.assigned_spot_labels?.length ?? 0) > 0;
   const selectionStep =
     vendor.stage === "accepted" && approvalSent && fullyPaid;
   function openPayment(mode: "details" | "partial") {
     setError("");
+    setInvoice(
+      typeof staff.payment_subtotal_cents === "number"
+        ? (staff.payment_subtotal_cents / 100).toFixed(2)
+        : "",
+    );
     initializePayment(mode);
   }
   const stage = vendorStages[vendor.stage];
@@ -419,7 +430,14 @@ export function VendorRecord({
                     icon: MapPin,
                     color: "neutral",
                   }
-                : { label: "Payment due", icon: Receipt, color: "amber" };
+                : {
+                    label:
+                      vendor.booth_payment_status === "review"
+                        ? "Payment needs review"
+                        : "Payment due",
+                    icon: Receipt,
+                    color: "amber",
+                  };
   const StatusIcon = statusDisplay.icon;
 
   useEffect(() => {
@@ -960,17 +978,36 @@ export function VendorRecord({
             <section className="card detail-facts" aria-label="Payment">
               <div className="vendor-payment-heading">
                 <h3>Payment</h3>
+                {vendor.booth_payment_status === "review" && (
+                  <span className="vendor-partial-badge">
+                    Verify payment and invoice
+                  </span>
+                )}
                 {outstandingPayment && (
                   <span className="vendor-partial-badge">Partial payment</span>
                 )}
               </div>
+              {vendor.event_year === 2027 && vendor.category !== "FOOD" && (
+                <p className="muted">
+                  {fullyPaid && paidCents === 95000
+                    ? "Paid layout · 20 ft facing the public aisle × 10 ft deep. Two front spots."
+                    : !fullyPaid
+                      ? "Verify the chosen frontage, depth and price before recording payment. The requested size alone doesn’t confirm a layout."
+                      : "Check the paid frontage and depth under Authorized spots."}
+                </p>
+              )}
               <div className="vendor-payment-summary">
                 <div>
                   <span className="vendor-payment-label">Subtotal</span>
                   <span>
-                    {requestedCount === null
-                      ? ""
-                      : `${requestedCount} ${requestedCount === 1 ? "booth" : "booths"}`}
+                    {vendor.event_year === 2027 &&
+                    fullyPaid &&
+                    paidCents === 95000 &&
+                    vendor.category !== "FOOD"
+                      ? "2 front spots"
+                      : requestedCount === null
+                        ? ""
+                        : `${requestedCount} ${requestedCount === 1 ? "booth" : "booths"}`}
                   </span>
                   <span>{displayCents(subtotal)}</span>
                 </div>
@@ -998,7 +1035,10 @@ export function VendorRecord({
                   >
                     {assumedPaidInFull
                       ? "Paid in full (assumed)"
-                      : displayCents(paidCents ?? 0)}
+                      : vendor.booth_payment_status === "review" &&
+                          paidCents === null
+                        ? "Unknown"
+                        : displayCents(paidCents ?? 0)}
                   </span>
                 </div>
               </div>
@@ -1291,7 +1331,11 @@ export function VendorRecord({
       )}
       {paymentEdit && (
         <Modal
-          title={paymentEdit === "partial" ? "Partial payment" : "Edit payment"}
+          title={
+            paymentEdit === "partial" && !vendor.booth_payment_status
+              ? "Partial payment"
+              : "Edit payment"
+          }
           close={() => setPaymentEdit(null)}
         >
           <form
@@ -1309,8 +1353,9 @@ export function VendorRecord({
                 setPaymentDraft({
                   payment_paid_cents: paid,
                   payment_discount_cents: nextDiscount,
-                  payment_subtotal_cents:
-                    paid !== null && nextTotal !== null && paid >= nextTotal
+                  payment_subtotal_cents: vendor.booth_payment_status
+                    ? cents(invoice)
+                    : paid !== null && nextTotal !== null && paid >= nextTotal
                       ? subtotal
                       : null,
                 });
@@ -1322,6 +1367,25 @@ export function VendorRecord({
             }}
           >
             <div className="composer-body vendor-payment-form">
+              {paymentEdit === "partial" && vendor.booth_payment_status && (
+                <label>
+                  Confirmed invoice subtotal before discounts
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    max="21474836.47"
+                    value={invoice}
+                    required
+                    onChange={(e) => setInvoice(e.target.value)}
+                  />
+                  <span>
+                    Enter the agreed price. A $0 invoice with $0 received counts
+                    as paid. For an unpaid booth, enter the price and $0
+                    received.
+                  </span>
+                </label>
+              )}
               {paymentEdit === "partial" && (
                 <label>
                   Total amount paid
@@ -1486,7 +1550,7 @@ export function VendorRecord({
       )}
       {paymentDraft && (
         <EditConfirmationBar
-          message={`Confirm payment of ${displayCents(paymentDraft.payment_paid_cents ?? null)}?`}
+          message={`Confirm payment of ${displayCents(paymentDraft.payment_paid_cents ?? null)}${vendor.booth_payment_status ? " against a subtotal of " + displayCents(paymentDraft.payment_subtotal_cents ?? null) : ""}?`}
           saving={saving}
           onCancel={() => {
             setPaymentDraft(null);

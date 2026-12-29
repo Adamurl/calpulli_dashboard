@@ -164,6 +164,11 @@
       requested_spot_count: 1,
       assigned_spot_labels:
         parameters.has("spot-map-test") && index === 2 ? ["12", "f3"] : null,
+      booth_payment_status:
+        (parameters.has("spot-map-test") || parameters.has("paid-pair")) &&
+        index === 2
+          ? "paid"
+          : "review",
       paid_before_deadline: null,
       follower_count: index ? null : 5000,
     }));
@@ -178,6 +183,7 @@
       submitted_at: null,
       assigned_spot_labels: ["f14", "15"],
       paid_before_deadline: true,
+      booth_payment_status: null,
       follower_count: null,
     };
     const vendorDetails = new Map();
@@ -761,6 +767,14 @@
                 ],
               }
             : {
+                ...(parameters.has("paid-pair")
+                  ? {
+                      staff_details: {
+                        payment_paid_cents: 95000,
+                        payment_subtotal_cents: 95000,
+                      },
+                    }
+                  : {}),
                 ...(parameters.has("waived-fee")
                   ? {
                       staff_details: {
@@ -835,9 +849,21 @@
           email: "fixture@example.invalid",
           phone: null,
           ...vendor,
+          ...(vendor.category === "FOOD" ? { booth_payment_status: null } : {}),
           previous_id: candidates[position - 1]?.id ?? null,
           next_id: candidates[position + 1]?.id ?? null,
           follower_response: historic ? null : "About 5k",
+          ...(parameters.has("paid-pair") || parameters.has("waived-fee")
+            ? { booth_payment_status: "paid" }
+            : {}),
+          ...(parameters.has("partial-invoice")
+            ? {
+                booth_payment_status: responses.staff_details
+                  ?.payment_paid_cents
+                  ? "partial"
+                  : "review",
+              }
+            : {}),
           approval_email_sent:
             historic || (parameters.has("imported-approval") && position === 2),
           responses,

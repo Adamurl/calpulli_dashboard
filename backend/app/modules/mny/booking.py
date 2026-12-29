@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.mny.booking_access_models import BookingInvitation
 from app.modules.mny.booking_models import BookingAllocation
+from app.modules.mny.categories import imported_category
 from app.modules.mny.models import VendorApplication
 from app.modules.mny.spot_inventory import Spot, SpotPosition, VendorSpot
 
@@ -60,6 +61,10 @@ def revoke_invitations(session: Session, event_year: int, vendor_id: UUID) -> in
         .values(revoked_at=func.clock_timestamp())
     )
     return result.rowcount
+
+
+def uses_footprint(vendor: VendorApplication) -> bool:
+    return vendor.event_year == 2027 and imported_category(vendor.category)[0] != "FOOD"
 
 
 def set_entitlement(

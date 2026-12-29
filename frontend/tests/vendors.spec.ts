@@ -300,7 +300,9 @@ test("the vendor table paginates and searches independently of year totals", asy
   await expect(page.getByText("Handmade baskets")).toBeVisible();
   await expect(page.getByText("5,000", { exact: true })).toBeVisible();
   const payment = page.getByRole("region", { name: "Payment" });
-  await expect(payment.locator(".vendor-payment-paid")).toContainText("-");
+  await expect(payment.locator(".vendor-payment-paid")).toContainText(
+    "Unknown",
+  );
   await page.goBack();
   await expect(
     page.getByRole("textbox", { name: "Search vendors" }),

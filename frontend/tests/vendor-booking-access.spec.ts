@@ -23,7 +23,7 @@ test("an imported approval advances the review card to payment without resending
     "/tests/live-fixture.html?imported-approval&path=/mexica-new-year/applications/33333333-3333-4333-8333-000000000002",
   );
   const review = page.getByRole("region", { name: "Application review" });
-  await expect(review.getByRole("heading")).toHaveText("Payment due");
+  await expect(review.getByRole("heading")).toHaveText("Payment needs review");
   await expect(review.getByRole("button", { name: "Send email" })).toHaveCount(
     0,
   );
@@ -572,4 +572,34 @@ test("sent history matches the preview size and shows the saved signature once",
   await expect(page.getByRole("group", { name: "Attachments" })).toContainText(
     "guide.pdf",
   );
+});
+
+test("verified payment keeps the invoice even for partial payments", async ({
+  page,
+}) => {
+  await mockVendorActivity(page);
+  await page.goto(
+    "/tests/live-fixture.html?imported-approval&partial-invoice&path=/mexica-new-year/applications/33333333-3333-4333-8333-000000000002",
+  );
+  await expect(page.getByText("Payment needs review")).toBeVisible();
+  await page.getByRole("button", { name: "Update payment" }).click();
+  await page.getByLabel(/Confirmed invoice subtotal/).fill("950");
+  await page.getByLabel("Total amount paid").fill("300");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  const bar = page.getByRole("region", { name: "Unsaved changes" });
+  await expect(bar).toContainText("$950.00");
+  await bar.getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByText("Partial payment", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Send selection email" }),
+  ).toHaveCount(0);
+  const patch = await page.evaluate(
+    () => window.fixture.calls.find((c) => c.method === "PATCH")?.body,
+  );
+  expect(JSON.parse(patch!)).toMatchObject({
+    payment_subtotal_cents: 95000,
+    payment_paid_cents: 30000,
+  });
 });

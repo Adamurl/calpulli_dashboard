@@ -287,6 +287,16 @@ def test_staff_can_edit_a_vendor_without_changing_imported_responses(
         )
         assert payment.status_code == 200
         assert payment.json()["responses"]["staff_details"]["payment_paid_cents"] == 0
+        for amount, expected in [(0, "unpaid"), (10000, "partial"), (20000, "paid")]:
+            result = client.patch(
+                url, params=params, headers=headers, json={"payment_paid_cents": amount}
+            )
+            assert result.json()["booth_payment_status"] == expected
+            rows = client.get(API, params=params, headers=headers).json()["items"]
+            assert (
+                next(row for row in rows if row["id"] == first["id"])["booth_payment_status"]
+                == expected
+            )
         profile = client.patch(
             url,
             params=params,
