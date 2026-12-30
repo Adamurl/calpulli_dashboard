@@ -315,13 +315,7 @@ def invitation_candidates(
         ):
             continue
         category, hold = imported_category(vendor.category)
-        if (
-            not category
-            or category == "FOOD"
-            or hold
-            or emails[candidate.email] != 1
-            or names[business_key(vendor)] > 1
-        ):
+        if not category or hold or emails[candidate.email] != 1 or names[business_key(vendor)] > 1:
             continue
         results.append(vendor)
     return results

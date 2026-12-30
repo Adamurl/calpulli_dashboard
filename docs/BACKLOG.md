@@ -138,11 +138,7 @@ Depends on B07.4 and reliable vendor matching. See [vendor outreach](mny/2027-ve
 
 ### B07.6 Send food vendor invitations separately
 
-Status: deferred until the food vendor application process opens. The Dec 19 invitation list excludes eight food vendors from rows 42–49 of the private Not Applied Yet worksheet.
-
-Acceptance: recheck the eight contacts against current applications, duplicate addresses and prior outreach. Prepare a separate food vendor invitation with the correct application link and deadlines. Preview the final recipients and obtain staff approval before sending.
-
-Depends on the food vendor team's schedule and application instructions. See the [outreach walkthrough](mny/2027-vendor-rollout.md#staff-walkthrough).
+Status: superseded by the decision to include food vendors in regular invitation outreach. The eight contacts on the reviewed worksheet use the same eligibility checks as other vendors. See the [outreach walkthrough](mny/2027-vendor-rollout.md#staff-walkthrough).
 
 ## B08 Event workspace and map
 

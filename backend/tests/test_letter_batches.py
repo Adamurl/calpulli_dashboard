@@ -85,19 +85,19 @@ def test_reviewed_invitation_uses_selected_history_and_rechecks_applications(
     def audience(segment):
         return {row["id"] for row in preview(client, INVITATION, segment)[0]["recipients"]}
 
-    assert audience("apply") == {str(ordinary.id)}
-    assert audience(key) == {str(shared.id), str(unknown.id)}
+    assert audience("apply") == {str(ordinary.id), str(food.id)}
+    assert audience(key) == {str(shared.id), str(unknown.id), str(food.id)}
     directory = client.get(SEGMENTS, params={"audience": "invitation"}).json()
     saved = next(s for s in directory["segments"] if s["id"] == key)
     assert set(saved["member_ids"]) == audience(key)
     path = f"{SEGMENTS}/{key}/members/{unknown.id}?audience=invitation"
     assert client.put(path, json={"included": False}).status_code == 204
-    assert audience(key) == {str(shared.id)}
+    assert audience(key) == {str(shared.id), str(food.id)}
     assert client.put(path, json={"included": True}).status_code == 422
 
     _, approval = preview(client, INVITATION, key)
     job = queue(client, INVITATION, approval)
-    pg_session.add(applicant("shared"))
+    pg_session.add_all([applicant("shared"), applicant("food")])
     pg_session.flush()
     assert client.post(f"{JOBS}/{job['id']}/process").is_success
     assert not client.app.state.email_provider.messages

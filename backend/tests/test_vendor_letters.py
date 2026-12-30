@@ -128,14 +128,14 @@ def test_invitation_suppressed_after_application_and_payment_reminders_require_z
     complimentary.responses["staff_details"]["payment_subtotal_cents"] = 0
     pg_session.add_all([old, food, partial, unknown, unpaid, complimentary])
     pg_session.flush()
-    assert [v for v, _ in recipients(pg_session, "application_invitation")] == [old]
+    assert {v.id for v, _ in recipients(pg_session, "application_invitation")} == {old.id, food.id}
     assert [v for v, _ in recipients(pg_session, "booth_reminder")] == [unpaid]
     current = applicant("returning")
     current.email = "changed@example.org"
     current.responses = {}
     pg_session.add(current)
     pg_session.flush()
-    assert not recipients(pg_session, "application_invitation")
+    assert [v for v, _ in recipients(pg_session, "application_invitation")] == [food]
 
 
 @pytest.mark.integration
@@ -248,10 +248,11 @@ def test_invitation_directory_is_isolated_and_exclusions_apply_to_custom_lists(
     pg_session, staff_auth
 ):
     old = applicant("former", 2026)
+    old.category = "FOOD"
     current = applicant("current")
-    food = applicant("food", 2026)
-    food.category = "FOOD"
-    pg_session.add_all([old, current, food])
+    held = applicant("held", 2026)
+    held.category = "FOOD HOLD"
+    pg_session.add_all([old, current, held])
     pg_session.flush()
     app = outreach_app(staff_auth, booking_public_origin=ORIGIN)
     app.dependency_overrides[get_session] = lambda: pg_session
@@ -260,7 +261,7 @@ def test_invitation_directory_is_isolated_and_exclusions_apply_to_custom_lists(
         directory = client.get(invitations).json()
         assert [(c["year"], c["id"]) for c in directory["contacts"]] == [(2026, str(old.id))]
         assert [s["id"] for s in directory["segments"]] == ["apply"]
-        for invalid in [current, food]:
+        for invalid in [current, held]:
             payload = {"name": "Invalid", "member_ids": [str(invalid.id)]}
             assert client.post(invitations, json=payload).status_code == 422
         payload = {"name": "Past applicants", "member_ids": [str(old.id)]}
