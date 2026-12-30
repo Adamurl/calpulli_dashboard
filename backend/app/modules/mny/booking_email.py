@@ -82,26 +82,16 @@ DEFAULTS = {
             subject="Mexica New Year {event_year} | Early pricing ends December 31",
             body_html=SALUTATION
             + "<p>We’re looking forward to welcoming <strong>{vendor_name}</strong> to Mexica "
-            "New Year in San José, March 12–14, {event_year}. We’ve accepted your application "
-            "and haven’t yet recorded your payment. If you’ve already paid, please don’t pay "
-            "again.</p>"
+            "New Year in San José, <strong>March 12–14, {event_year}</strong>. We’ve accepted "
+            "your application and haven’t yet received your payment.</p>"
             "<p><strong>Early pricing ends December 31, 2026.</strong> Returning vendors who "
-            "pay in full by the deadline have the option to keep their 2026 booth location. "
-            "If you expand your booth or change its orientation, we may not be "
-            "able to offer you the same spot you had last year.</p>"
-            "<p>Before you pay, check the {map_link} to see which spots allow a rear extension.</p>"
-            "<p><strong>PAYMENT INSTRUCTIONS</strong><br>"
-            "Choose your booth size and orientation from the attached "
-            "<strong>Vendor Pricing &amp; Payment Guide</strong>. "
-            "Send the amount listed for your payment date <strong>via Zelle</strong> to "
-            "<strong>aztecadancers@gmail.com</strong>.</p>"
-            "<p>Include both items in your Zelle payment note.</p>"
-            "<ul><li>Your <strong>business name</strong> exactly as it appears on your "
-            "application.</li>"
-            "<li>Your <strong>booth size</strong> in feet (width × depth).</li></ul>"
-            "<p><em>Example: James&#x27; Crafts, 10x20</em></p>"
-            "<p>Please save your receipt. We’ll email you at a later date about spot selection.</p>"
-            f"<p>{THANK_YOU} for being part of our community.</p>",
+            "<strong>pay in full by the deadline</strong> can keep their 2026 booth location.</p>"
+            "<p>If you’d like a larger booth, please check the map before you pay. "
+            "Booths <strong>outlined in red</strong> cannot be extended to the rear.</p>"
+            "<p>Check the <strong>{map_link}</strong> for more details.</p>"
+            "<p>See the attached <strong>Vendor Pricing &amp; Payment Guide</strong> "
+            "for instructions on how to pay.</p>"
+            f"<p>{THANK_YOU},</p>",
             fields=LETTER_FIELDS,
             attachments=[PAYMENT_GUIDE],
         ),

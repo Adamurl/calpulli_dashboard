@@ -91,25 +91,14 @@ def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_
                 assert body.count("href=") == 1
             if key == "booth_reminder":
                 assert '<a href="/vendor-map">Vendor Map</a>' in body
-                assert "both attached" not in body and "please don’t pay again" in body
-                assert body.count("Early pricing ends") == 1
-                assert body.index("Early pricing ends") < body.index("Before you pay")
-                assert "same spot you had last year" in body
-                assert "$" not in body and "Please reply" not in body
-                assert "Español en la página 2" not in body
-                assert "English on page 1" not in body
-                assert "</ul><p><em>Example: James&#x27; Crafts, 10x20</em></p>" in body
-                instructions = body.split("PAYMENT INSTRUCTIONS", 1)[1].split("</p>", 1)[0]
-                assert "Choose your booth size and orientation" in instructions
-                assert "Vendor Pricing &amp; Payment Guide" in instructions
-                assert "The first number" not in body and "The second is" not in body
-                assert "amount listed for your payment date" in instructions
-                assert "via Zelle" in instructions
-                assert "<strong>aztecadancers@gmail.com</strong>" in instructions
-                assert "Zelle payment note" in body and "exactly as it appears" in body
-                assert "width × depth" in body and "Please save your receipt" in body
-                assert "December 31, 2026" in body
-                assert "We’ll email you at a later date about spot selection." in body
+                assert body.count("Early pricing ends December 31, 2026.") == 1
+                assert "pay in full by the deadline" in body
+                assert "can keep their 2026 booth location" in body
+                assert "outlined in red" in body and "cannot be extended to the rear" in body
+                assert body.count("href=") == 1
+                assert "for instructions on how to pay" in body
+                assert "Zelle" not in body and "James" not in body
+                assert "<strong>Tlazocamati</strong> (thank you)," in body
             assert "2027" in result["subject"]
             assert "?spots=" not in body
             assert (APPLICATION in result["body_html"]) == (key == "application_invitation")
