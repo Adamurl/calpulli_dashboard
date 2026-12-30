@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Popover } from "@base-ui/react/popover";
 import { Eye, Plus, ChevronUp, ChevronDown, Send, Search } from "lucide-react";
+import { Toaster } from "../../shared/ui/toast";
 import { ApiError } from "../../shared/api/apiClient";
 import { errorMessage } from "../presentations/api/presentationApi";
 import { signatureOption } from "../vendors/components/VendorEmailBranding";
@@ -52,6 +53,7 @@ export function TemplateEditor({
   const [fieldSearch, setFieldSearch] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const signature = signatureOption(template.signature);
@@ -157,10 +159,12 @@ export function TemplateEditor({
           <span className="outreach-test-label">Preview email</span>
         </button>
       )}
-      {!template.workflow && (
+      {(!template.workflow || reminderTest) && (
         <button
-          disabled={saving || reading}
-          className="button primary"
+          disabled={
+            saving || reading || testing || (!!template.workflow && dirty)
+          }
+          className={reminderTest ? "button" : "button primary"}
           aria-label="Send test email"
           title="Send test email"
           onClick={() => {
@@ -193,6 +197,7 @@ export function TemplateEditor({
   );
   return (
     <div className="detail-page live-detail outreach-detail">
+      <Toaster />
       {headerTarget ? createPortal(header, headerTarget) : header}
       <div className="detail-grid">
         <div className="detail-main">
@@ -255,7 +260,9 @@ export function TemplateEditor({
           {letterAudiences.has(template.id) && (
             <button
               className="button primary bulk-send-button"
-              disabled={saving || reading || dirty || !picker.selected}
+              disabled={
+                saving || reading || dirty || testing || !picker.selected
+              }
               title={
                 dirty
                   ? "Save changes before sending"
@@ -264,15 +271,6 @@ export function TemplateEditor({
               onClick={() => setBulkOpen(true)}
             >
               <Send size={16} aria-hidden /> Send
-            </button>
-          )}
-          {reminderTest && (
-            <button
-              className="button bulk-send-button"
-              disabled={saving || reading || dirty}
-              onClick={() => setTestOpen(true)}
-            >
-              <Send size={16} aria-hidden /> Send test email
             </button>
           )}
           <section aria-label="Personalization fields">
@@ -427,6 +425,14 @@ export function TemplateEditor({
         <BulkSendDialog
           template={savedTemplate}
           segment={picker.selected}
+          openTest={
+            reminderTest
+              ? () => {
+                  setBulkOpen(false);
+                  setTestOpen(true);
+                }
+              : undefined
+          }
           close={() => setBulkOpen(false)}
           openBatch={openBatch}
         />
@@ -434,6 +440,7 @@ export function TemplateEditor({
       {testOpen && reminderTest && (
         <ReminderTestDialog
           template={savedTemplate}
+          setTesting={setTesting}
           segmentId={picker.id}
           close={() => setTestOpen(false)}
         />

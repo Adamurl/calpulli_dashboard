@@ -52,7 +52,9 @@ export function BulkSendDialog({
   segment,
   close,
   openBatch,
+  openTest,
 }: {
+  openTest?: () => void;
   template: OutreachTemplate;
   segment: { id: string; name: string };
   close: () => void;
@@ -149,6 +151,34 @@ export function BulkSendDialog({
             onClick={() => openBatch(job.id)}
           >
             View sending progress
+          </button>
+        </div>
+      </Modal>
+    );
+  }
+  if (
+    openTest &&
+    preview &&
+    count === 0 &&
+    preview.revision === template.revision
+  ) {
+    return (
+      <Modal title="Review bulk email" close={close}>
+        <div className="bulk-notice">
+          <p>
+            The vendor in <strong>{segment.name}</strong> isn’t eligible for a
+            payment reminder. You can still preview a single test email.
+          </p>
+        </div>
+        <div className="modal-footer">
+          <button className="button vendor-email-action" onClick={close}>
+            Cancel
+          </button>
+          <button
+            className="button primary vendor-email-action"
+            onClick={openTest}
+          >
+            Preview test email
           </button>
         </div>
       </Modal>

@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { apiFetch } from "../../shared/api/apiClient";
+import {
+  finishEmailToast,
+  startEmailToast,
+  toast,
+} from "../../shared/ui/toast";
+import { ApiError, apiFetch } from "../../shared/api/apiClient";
 import { Modal } from "../../shared/components/WorkspacePrimitives";
 import {
   VendorEmailPreview,
@@ -22,16 +27,16 @@ const reviewSchema = z.object({
 export function ReminderTestDialog({
   template,
   segmentId,
+  setTesting,
   close,
 }: {
   template: OutreachTemplate;
   segmentId: string;
+  setTesting: (busy: boolean) => void;
   close: () => void;
 }) {
   const [review, setReview] = useState<z.infer<typeof reviewSchema>>();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -53,8 +58,10 @@ export function ReminderTestDialog({
     return () => controller.abort();
   }, [segmentId, template.revision]);
   async function send() {
-    if (!review?.can_test || busy || result || error) return;
-    setBusy(true);
+    if (!review?.can_test || error) return;
+    setTesting(true);
+    close();
+    const id = startEmailToast();
     try {
       const response = await apiFetch(`${base}/test`, {
         method: "POST",
@@ -70,24 +77,31 @@ export function ReminderTestDialog({
           recipient: z.string(),
         })
         .parse(await response.json());
-      setResult(
-        data.status === "mock"
-          ? "Test simulated. No email was sent."
-          : `Test email sent to ${data.recipient}.`,
-      );
-    } catch {
-      setError(
-        "Delivery couldn’t be confirmed. Check the sent mailbox before reopening this test.",
+      if (data.status === "mock") {
+        toast.update(id, {
+          title: "Test simulated. No email was sent.",
+          type: "info",
+          timeout: 5000,
+        });
+      } else {
+        finishEmailToast(id, true);
+      }
+    } catch (reason) {
+      finishEmailToast(
+        id,
+        false,
+        reason instanceof ApiError && [409, 422].includes(reason.status)
+          ? "Test blocked. Reopen the preview and check the recipient."
+          : "Delivery unconfirmed. Check Gmail before retrying.",
       );
     } finally {
-      setBusy(false);
+      setTesting(false);
     }
   }
   return (
-    <Modal wide title="Send test email" close={close} busy={busy}>
+    <Modal wide title="Send test email" close={close}>
       <div className="composer-body">
         {error && <p role="alert">{error}</p>}
-        {result && <p role="status">{result}</p>}
         {!review && !error && <VendorPreviewSkeleton />}
         {review && (
           <>
@@ -123,18 +137,18 @@ export function ReminderTestDialog({
       <div className="modal-footer vendor-access-actions">
         <button
           className="button vendor-email-action"
-          disabled={busy}
+
           onClick={close}
         >
-          {result || error ? "Close" : "Cancel"}
+          {error ? "Close" : "Cancel"}
         </button>
-        {review?.can_test && !result && !error && (
+        {review?.can_test && !error && (
           <button
             className="button primary vendor-email-action"
-            disabled={busy}
+
             onClick={() => void send()}
           >
-            {busy ? "Sending…" : "Send test"}
+            Send test
           </button>
         )}
       </div>

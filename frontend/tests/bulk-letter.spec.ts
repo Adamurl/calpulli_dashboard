@@ -357,7 +357,12 @@ test("custom one-person segment previews a test before sending without a bulk jo
       },
     });
   });
-  await page.route("**/booth_reminder/test", (route) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/booth_reminder/test", async (route) => {
+    await pending;
     sent.push(route.request().postDataJSON());
     return route.fulfill({
       json: { status: "test_sent", recipient: recipients[0].email },
@@ -366,6 +371,11 @@ test("custom one-person segment previews a test before sending without a bulk jo
   await expect(testButton).toHaveCount(0);
   await page.getByRole("button", { name: "Select recipient segment" }).click();
   await page.getByText("One recipient", { exact: true }).click();
+  await expect(
+    page
+      .locator(".outreach-header-actions")
+      .getByRole("button", { name: "Send test email" }),
+  ).toHaveClass("button");
   await testButton.click();
   const dialog = page.getByRole("dialog");
   await expect(
@@ -378,11 +388,28 @@ test("custom one-person segment previews a test before sending without a bulk jo
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(sent).toEqual([]);
-  await testButton.click();
+  await page.route("**/bulk-preview?segment_id=custom-one", (route) =>
+    route.fulfill({
+      json: { ...state.preview, recipients: [], can_send: false },
+    }),
+  );
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await dialog.getByRole("button", { name: "Preview test email" }).click();
+  await expect(
+    dialog.getByText("[TEST] Booth for vendor 0", { exact: false }),
+  ).toBeVisible();
+  expect(sent).toEqual([]);
   await dialog.getByRole("button", { name: "Send test", exact: true }).click();
   await expect(
-    dialog.getByText("Test email sent to vendor0@example.org."),
+    page.getByRole("dialog", { name: "Send test email" }),
+  ).toHaveCount(0);
+  await expect(
+    page.locator(".workspace-toast-loading [data-slot=spinner]"),
   ).toBeVisible();
+  await expect(testButton).toBeDisabled();
+  release();
+  await expect(page.locator(".workspace-toast-success")).toHaveText("Sent");
+  await expect(testButton).toBeEnabled();
   expect(sent).toEqual([
     { segment_id: "custom-one", fingerprint: "c".repeat(64) },
   ]);
