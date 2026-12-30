@@ -107,7 +107,7 @@ def vendor_body(
     return VendorBody(
         text,
         '<div style="background:#fff;color:#171717;font:16px/1.5 Arial,sans-serif;'
-        f'max-width:600px;padding:16px">{html}</div>',
+        f'overflow-wrap:break-word;padding:16px">{html}</div>',
         logo,
         content_html,
     )
