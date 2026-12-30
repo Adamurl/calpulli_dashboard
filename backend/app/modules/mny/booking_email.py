@@ -85,12 +85,12 @@ DEFAULTS = {
             "New Year in San José, <strong>March 12–14, {event_year}</strong>. We’ve accepted "
             "your application and haven’t yet received your payment.</p>"
             "<p><strong>Early pricing ends December 31, 2026.</strong> Returning vendors who "
-            "<strong>pay in full by the deadline</strong> can keep their 2026 booth location.</p>"
-            "<p>If you’d like a larger booth, please check the map before you pay. "
-            "Booths <strong>outlined in red</strong> cannot be extended to the rear.</p>"
-            "<p>Check the <strong>{map_link}</strong> for more details.</p>"
-            "<p>See the attached <strong>Vendor Pricing &amp; Payment Guide</strong> "
-            "for instructions on how to pay.</p>"
+            "<strong>pay in full by the deadline</strong> have the benefit to keep their 2026 "
+            "booth location. However, if you would like a larger space, there are certain places "
+            "in the park where we cannot extend backwards. We have highlighted those booth "
+            "locations in <strong>RED</strong> on our MNY map in the link below.</p>"
+            "<p>Check the <strong>{map_link}</strong> for more details</p>"
+            "<p>Check <strong>attached PDF</strong> for instructions how to pay.</p>"
             f"<p>{THANK_YOU},</p>",
             fields=LETTER_FIELDS,
             attachments=[PAYMENT_GUIDE],

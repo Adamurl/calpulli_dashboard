@@ -13,6 +13,7 @@ import { letterAudiences } from "./outreachApi";
 import { TemplateSegments, useTemplateSegments } from "./TemplateSegments";
 import { BulkSendDialog } from "./BulkSendDialog";
 import { LetterPreview } from "./LetterPreview";
+import { ReminderTestDialog } from "./ReminderTestDialog";
 import { TestEmailDialog } from "./TestEmailDialog";
 import { emailFields } from "./templates";
 import type { OutreachTemplate } from "./templates";
@@ -138,6 +139,11 @@ export function TemplateEditor({
   function insertVariable(key: string) {
     applyCommand("insertText", `{${key}}`);
   }
+  const reminderTest =
+    template.id === "booth_reminder" &&
+    picker.selected &&
+    !picker.selected.automatic &&
+    picker.selected.member_ids.length === 1;
   const header = (
     <div className="detail-actions outreach-header-actions">
       {letterAudiences.has(template.id) && (
@@ -258,6 +264,15 @@ export function TemplateEditor({
               onClick={() => setBulkOpen(true)}
             >
               <Send size={16} aria-hidden /> Send
+            </button>
+          )}
+          {reminderTest && (
+            <button
+              className="button bulk-send-button"
+              disabled={saving || reading || dirty}
+              onClick={() => setTestOpen(true)}
+            >
+              <Send size={16} aria-hidden /> Send test email
             </button>
           )}
           <section aria-label="Personalization fields">
@@ -416,7 +431,14 @@ export function TemplateEditor({
           openBatch={openBatch}
         />
       )}
-      {testOpen && (
+      {testOpen && reminderTest && (
+        <ReminderTestDialog
+          template={savedTemplate}
+          segmentId={picker.id}
+          close={() => setTestOpen(false)}
+        />
+      )}
+      {testOpen && !template.workflow && (
         <TestEmailDialog
           segmentContacts={picker.id ? picker.contacts : undefined}
           template={template}

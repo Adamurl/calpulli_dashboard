@@ -172,7 +172,7 @@ def test_named_letters_keep_distinct_claims_and_deliver_reviewed_files(batch_cli
     pg_session.add(current)
     pg_session.flush()
     reminder = deliver(REMINDER, "unpaid", current, (PAYMENT_GUIDE,))
-    assert "Vendor Pricing & Payment Guide" in reminder.body_text
+    assert "Check attached PDF for instructions how to pay." in reminder.body_text
     assert "aztecadancers@gmail.com" not in reminder.body_text
     assert ORIGIN + "/vendor-map" in reminder.body_text
     pg_session.refresh(current)

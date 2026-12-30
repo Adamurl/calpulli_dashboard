@@ -66,6 +66,14 @@ async function setup(page: Page, key = "booth_reminder") {
               member_ids: recipients.map(({ id }) => id),
               excluded_ids: [],
             },
+            {
+              id: "custom-one",
+              name: "One recipient",
+              automatic: false,
+              created_at: stamp,
+              member_ids: [recipients[0].id],
+              excluded_ids: [],
+            },
           ],
         },
       });
@@ -328,4 +336,55 @@ test("reopening a pending letter batch resumes work and stops on expired access"
   await page.getByRole("button", { name: "Resume batch" }).click();
   await expect.poll(() => controls.processes).toBe(2);
   expect(controls.requests).toHaveLength(0);
+});
+
+test("custom one-person segment previews a test before sending without a bulk job", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  const testButton = page.getByRole("button", { name: "Send test email" });
+  const sent: unknown[] = [];
+  await page.route("**/booth_reminder/test-preview?*", (route) => {
+    expect(new URL(route.request().url()).searchParams.get("segment_id")).toBe(
+      "custom-one",
+    );
+    return route.fulfill({
+      json: {
+        ...recipients[0],
+        can_test: true,
+        revision: 0,
+        fingerprint: "c".repeat(64),
+      },
+    });
+  });
+  await page.route("**/booth_reminder/test", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { status: "test_sent", recipient: recipients[0].email },
+    });
+  });
+  await expect(testButton).toHaveCount(0);
+  await page.getByRole("button", { name: "Select recipient segment" }).click();
+  await page.getByText("One recipient", { exact: true }).click();
+  await testButton.click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByText("[TEST] Booth for vendor 0", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    dialog
+      .getByText("Vendor Pricing & Payment Guide.pdf", { exact: false })
+      .first(),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(sent).toEqual([]);
+  await testButton.click();
+  await dialog.getByRole("button", { name: "Send test", exact: true }).click();
+  await expect(
+    dialog.getByText("Test email sent to vendor0@example.org."),
+  ).toBeVisible();
+  expect(sent).toEqual([
+    { segment_id: "custom-one", fingerprint: "c".repeat(64) },
+  ]);
+  expect(state.requests).toEqual([]);
 });

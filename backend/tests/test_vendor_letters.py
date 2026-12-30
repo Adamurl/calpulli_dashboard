@@ -75,7 +75,7 @@ def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_
             assert "{" not in result["body_html"]
             body = result["body_html"]
             assert ("Vendor Guide" in body) == (GUIDE in expected)
-            assert ("Vendor Pricing &amp; Payment Guide" in body) == (PAYMENT_GUIDE in expected)
+            assert ("attached PDF" in body) == (PAYMENT_GUIDE in expected)
             assert ("attached" in body.lower()) == bool(expected)
             if key == "application_invitation":
                 assert "first-come, first-served" in body and "December 31, 2026" in body
@@ -93,10 +93,10 @@ def test_letters_match_attachments_to_audience_and_samples_are_staff_only(staff_
                 assert '<a href="/vendor-map">Vendor Map</a>' in body
                 assert body.count("Early pricing ends December 31, 2026.") == 1
                 assert "pay in full by the deadline" in body
-                assert "can keep their 2026 booth location" in body
-                assert "outlined in red" in body and "cannot be extended to the rear" in body
+                assert "have the benefit to keep their 2026 booth location" in body
+                assert "cannot extend backwards." in body and "<strong>RED</strong>" in body
                 assert body.count("href=") == 1
-                assert "for instructions on how to pay" in body
+                assert "for instructions how to pay" in body
                 assert "Zelle" not in body and "James" not in body
                 assert "<strong>Tlazocamati</strong> (thank you)," in body
             assert "2027" in result["subject"]
@@ -343,3 +343,52 @@ def test_invitation_rechecks_new_applications_and_records_delivery(pg_session, s
         assert (
             old.responses["individual_email_sends"][payload["request_id"]]["segment_id"] == segment
         )
+
+
+@pytest.mark.integration
+def test_paid_vendor_can_receive_only_a_reviewed_single_segment_test(pg_session, staff_auth):
+    paid = applicant("paid", paid=95000)
+    other = applicant("other", paid=0)
+    pg_session.add_all([paid, other])
+    pg_session.flush()
+    app = outreach_app(staff_auth, **GMAIL_CONFIG, booking_public_origin=ORIGIN)
+    app.dependency_overrides[get_session] = lambda: pg_session
+    captured = []
+    with TestClient(app, headers=HEADERS) as client:
+        app.state.email_provider = SimpleNamespace(
+            provider_name="gmail", send_email=captured.append
+        )
+        path = ROOT + "/booth_reminder"
+        segment = client.post(SEGMENTS, json={"name": "Test", "member_ids": [str(paid.id)]}).json()[
+            "id"
+        ]
+        params = {"segment_id": segment}
+        assert not client.get(path + "/recipients", params=params).json()
+        assert client.get(path + "/test-preview", params={"segment_id": "paid"}).status_code == 409
+        review = client.get(path + "/test-preview", params=params).json()
+        assert review["can_test"] and review["email"] == paid.email
+        payload = params | {"fingerprint": review["fingerprint"]}
+        assert not captured
+        assert (
+            client.post(path + "/test", json=payload | {"recipient": other.email}).status_code
+            == 422
+        )
+        assert client.post(path + "/test", json=payload).status_code == 200
+        assert len(captured) == 1
+        message = captured[0]
+        assert message.subject == "[TEST] " + review["subject"]
+        assert message.recipient_email == paid.email
+        assert message.attachments == (PAYMENT_GUIDE,)
+        assert ORIGIN + "/vendor-map" in message.body_html
+        paid.email = "changed@example.org"
+        pg_session.flush()
+        assert client.post(path + "/test", json=payload).status_code == 409
+        assert (
+            client.put(
+                f"{SEGMENTS}/{segment}/members/{other.id}", json={"included": True}
+            ).status_code
+            == 204
+        )
+        assert client.get(path + "/test-preview", params=params).status_code == 409
+        assert client.post(path + "/test", json=payload).status_code == 409
+        assert len(captured) == 1

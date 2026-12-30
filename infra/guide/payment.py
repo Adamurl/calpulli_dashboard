@@ -84,12 +84,28 @@ def payment_page(pdf: Canvas, spanish: bool) -> None:
     y = paragraph(
         pdf,
         y - 17,
-        "En la nota de Zelle, escribe el nombre de tu negocio (tal como aparece en la solicitud) "
-        "y las medidas que quieres (frente × fondo)."
+        "En la nota de pago de Zelle, incluye:"
         if spanish
-        else "In the Zelle note, include your business name (exactly as it appears on your "
-        "application) and the booth size you want (width × depth).",
+        else "In your zelle payment note, include:",
     )
+    items = (
+        (
+            ("El nombre de tu negocio", " tal como aparece en la solicitud."),
+            ("Las medidas de tu puesto", " en pies (frente × fondo)."),
+        )
+        if spanish
+        else (
+            ("Your business name", " exactly as it appears on your application."),
+            ("Your booth size", " in feet (width × depth)."),
+        )
+    )
+    for label, detail in items:
+        pdf.drawString(62, y, "•")
+        pdf.setFont(BOLD, 10.5)
+        pdf.drawString(74, y, label)
+        pdf.setFont(REGULAR, 10.5)
+        pdf.drawString(74 + pdf.stringWidth(label, BOLD, 10.5), y, detail)
+        y -= 14
     pdf.setFont(ITALIC, 10.5)
     pdf.drawString(
         54, y - 4, "Ejemplo: James' Crafts, 10x20" if spanish else "Example: James' Crafts, 10x20"
@@ -101,17 +117,15 @@ def payment_page(pdf: Canvas, spanish: bool) -> None:
         y,
         "4.  ELIGE LA UBICACIÓN DE TU PUESTO" if spanish else "4.  CHOOSE YOUR BOOTH LOCATION",
     )
-    pdf.setFont(BOLD, 9)
-    instructions = (
+    y = paragraph(
+        pdf,
+        y - 17,
         "Una vez que recibamos tu pago, te enviaremos un correo con instrucciones "
         "para confirmar el lugar de tu puesto."
         if spanish
         else "Once we have received your payment, we will send you an email with instructions "
-        "to confirm your booth space."
+        "to confirm your booth space.",
     )
-    for line in simpleSplit(instructions, BOLD, 9, 504):
-        y -= 17
-        pdf.drawString(54, y, line)
     if y < 62:
         raise ValueError("Payment guide exceeds one page per language")
     page_footer(pdf, spanish)
