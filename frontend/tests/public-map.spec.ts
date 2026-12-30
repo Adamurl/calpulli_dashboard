@@ -45,6 +45,17 @@ test("public map shows only rear extension rules even with older inventory data"
       node.scrollLeft,
       node.scrollTop,
     ]);
+  const note = page.getByText(/Any booth with a red outline/);
+  await expect(note).toHaveCSS("font-size", "16px");
+  const noteBox = await note.boundingBox();
+  const resetBox = await page
+    .getByRole("button", { name: "Reset map" })
+    .boundingBox();
+  expect(
+    Math.abs(
+      noteBox!.y + noteBox!.height / 2 - resetBox!.y - resetBox!.height / 2,
+    ),
+  ).toBeLessThan(2);
   const initial = await view();
   await page.getByRole("button", { name: "Zoom in" }).click();
   expect((await view())[0]).toBeGreaterThan(initial[0]);

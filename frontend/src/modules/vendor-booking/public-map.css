@@ -3,12 +3,18 @@
   width: min(1080px, calc(100% - 40px));
   padding-block: 20px;
 }
+.public-map .booking-brand {
+  font-size: 17px;
+}
+.public-map .booking-language {
+  font-size: 15px;
+}
 .public-heading,
 .public-guide {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 12px;
+  font-size: 15px;
 }
 .public-heading {
   flex-wrap: wrap;
@@ -17,12 +23,12 @@
   margin-right: auto;
 }
 .public-map .booking-eyebrow {
-  font-size: 12px;
+  font-size: 15px;
   margin-bottom: 3px;
 }
 .public-map h1 {
   margin: 0;
-  font-size: 17px;
+  font-size: 24px;
 }
 .public-guide {
   gap: 6px;
@@ -36,18 +42,21 @@
   background: #dededf;
 }
 .public-intro {
-  margin-top: 12px;
-  max-width: 100ch;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 10px;
   line-height: 1.5;
   color: #484848;
 }
 .public-intro p {
-  margin: 0 0 6px;
+  margin: 0;
 }
 .public-inventory {
   margin-top: 12px;
-  font-size: 13px;
+  font-size: 16px;
   --reference-color: #1356e8;
 }
 .public-reference {
@@ -69,14 +78,21 @@
   outline: 3px solid var(--reference-color);
 }
 .public-map .spot-map-controls {
-  justify-content: flex-end;
-  margin-bottom: 8px;
+  margin-left: auto;
+}
+.public-map .spot-map-controls .button,
+.public-map .spot-map-controls .icon-button {
+  height: 36px;
+  font-size: 15px;
+}
+.public-map .spot-zoom-group .icon-button {
+  width: 40px;
 }
 .public-map .spot-map-legend {
   margin-top: 12px;
   gap: 8px 16px;
   color: #444;
-  font-size: 12px;
+  font-size: 15px;
 }
 .public-map [data-state] {
   --outline: #64748b;
